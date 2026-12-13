@@ -153,7 +153,7 @@ private fun SafePanel(state: AppState) {
         "It does not wipe data or contact anyone.", color = Mx.Text, fontSize = 14.sp)
     Spacer(Modifier.height(12.dp))
     BigButton(if (state.safeMode) "SAFE MODE ON — tap to exit" else "ENTER SAFE MODE",
-        { state.setSafeMode(!state.safeMode) }, Modifier.fillMaxWidth(),
+        { state.updateSafeMode(!state.safeMode) }, Modifier.fillMaxWidth(),
         color = if (state.safeMode) Mx.Amber else Mx.Bad)
     Spacer(Modifier.height(10.dp))
     Card(Modifier.fillMaxWidth()) {

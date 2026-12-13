@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 31) perms += Manifest.permission.BLUETOOTH_SCAN
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         permLauncher.launch(perms.toTypedArray())
-        if (state.scanning) state.setScanning(true)
+        if (state.scanning) state.updateScanning(true)
         setContent { SecMonApp(state) }
     }
 }

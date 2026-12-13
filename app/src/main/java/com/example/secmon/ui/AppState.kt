@@ -29,14 +29,14 @@ class AppState(ctx: Context) {
             statuses = scanner.statuses
         }
     }
-    fun setScanning(on: Boolean) {
+    fun updateScanning(on: Boolean) {
         scanning = on; store.scanOn = on
         val intent = Intent(appCtx, ScanService::class.java)
         if (on) { appCtx.startForegroundService(intent); scanner.startBle(); refresh() }
         else { appCtx.stopService(intent); scanner.stopBle() }
         store.log("scan", if (on) "scanning on" else "scanning off")
     }
-    fun setSafeMode(on: Boolean) {
+    fun updateSafeMode(on: Boolean) {
         safeMode = on; store.safeMode = on
         store.log("safe", if (on) "Safe Mode ON" else "Safe Mode off")
     }

@@ -8,3 +8,6 @@ OSINT hybrid street map (100ft-3+blk, range-ring signal plotting, floating reado
 Network discovery + abstract topology, Console with command chips, straight Termux
 bridge (paired token, localhost), Keystore Vault (new format), Network Core, APK
 Analyzer quick-look with jadx via Bridge, Timeline case log.
+
+## 1.0.1
+Fix compile: AppState setScanning/setSafeMode clashed with property setters (platform declaration clash) — renamed updateScanning/updateSafeMode.

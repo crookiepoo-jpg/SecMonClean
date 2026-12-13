@@ -30,7 +30,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(if (state.scanning) "Stop scan" else "Start scan", { state.setScanning(!state.scanning) }, Modifier.weight(1f))
+                BigButton(if (state.scanning) "Stop scan" else "Start scan", { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
                 BigButton("Refresh", { state.refresh() }, Modifier.weight(1f))
             }
         }
@@ -50,7 +50,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         }
         Spacer(Modifier.height(14.dp))
         BigButton(if (state.safeMode) "SAFE MODE ON — tap to exit" else "SAFE MODE",
-            { state.setSafeMode(!state.safeMode) }, Modifier.fillMaxWidth(),
+            { state.updateSafeMode(!state.safeMode) }, Modifier.fillMaxWidth(),
             color = if (state.safeMode) Mx.Amber else Mx.Bad)
         SectionTitle("Go")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
