@@ -52,6 +52,8 @@ fun NetworkScreen(state: AppState) {
             BigButton("Approve all shown", { shown.forEach { state.approve(it.id) } }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
+        BigButton("▶ Pentest this network (own LAN)", { state.panel = "pentest" }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
         if (shown.isEmpty()) Text("Nothing discovered yet. Start scanning on Home, then Rescan.", color = Mx.Dim, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f)) {
             items(shown, key = { it.id }) { s ->

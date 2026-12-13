@@ -1,21 +1,33 @@
 package com.example.secmon.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.Source
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(state: AppState, go: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    var layoutMsg by remember { mutableStateOf("") }
+    val refreshTick = tick
+    LaunchedEffect(Unit) { while (true) { tick++; delay(3000) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("SECMON", color = Mx.Phosphor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("clean 1.0 · situation", color = Mx.Dim, fontSize = 12.sp)
+        Text("clean 1.2 · situation · drag tiles to make it yours", color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -24,20 +36,55 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 Pill("${state.signals.size} signals", Mx.Phosphor)
             }
             Spacer(Modifier.height(6.dp))
-            if (state.statuses.isEmpty()) Text("No scan yet — turn scanning on.", color = Mx.Dim, fontSize = 13.sp)
-            state.statuses.forEach { s ->
-                KV(s.name, "${s.state} — ${s.detail}")
-            }
+            if (state.statuses.isEmpty()) Text("No scan yet — tap Start scan.", color = Mx.Dim, fontSize = 13.sp)
+            state.statuses.forEach { s -> KV(s.name, "${s.state} — ${s.detail}") }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(if (state.scanning) "Stop scan" else "Start scan", { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
                 BigButton("Refresh", { state.refresh() }, Modifier.weight(1f))
             }
         }
+
+        // Plug-and-play health checklist: one-tap fix each.
+        SectionTitle("Health — tap Fix")
+        Card(Modifier.fillMaxWidth()) {
+            val seenAgo = if (state.bridge.helperLastSeen == 0L) null
+                else (System.currentTimeMillis() - state.bridge.helperLastSeen) / 1000
+            LayoutLogic.health(state.scanning, state.bridge.running, seenAgo,
+                corePermsOk(ctx), state.store.setupDone).forEach { h ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (h.ok) "✓" else "!", color = if (h.ok) Mx.Phosphor else Mx.Amber,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(h.label, color = Mx.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(h.detail, color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    Chip(h.fixLabel, h.ok) {
+                        when (h.id) {
+                            "scan" -> if (state.scanning) state.refresh() else state.updateScanning(true)
+                            "bridge" -> if (state.bridge.running) go("console")
+                                else { state.bridge.start(); state.store.bridgeOn = true }
+                            "helper" -> state.showSetup = true
+                            "perms" -> state.requestPerms(buildList {
+                                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                add(Manifest.permission.READ_PHONE_STATE)
+                                if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_SCAN)
+                                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                            })
+                            "setup" -> state.showSetup = true
+                        }
+                    }
+                }
+            }
+        }
+
         val attention = state.signals.filter { !it.approved && (it.rssi ?: -999) > -60 }
         SectionTitle("Attention")
         Card(Modifier.fillMaxWidth()) {
-            if (attention.isEmpty()) Text("Nothing strong and unapproved nearby.", color = Mx.Dim, fontSize = 13.sp)
+            if (attention.isEmpty()) Text("Nothing strong and unapproved nearby. Refresh scan to re-check.",
+                color = Mx.Dim, fontSize = 13.sp)
             attention.take(6).forEach { s ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
@@ -52,26 +99,39 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         BigButton(if (state.safeMode) "SAFE MODE ON — tap to exit" else "SAFE MODE",
             { state.updateSafeMode(!state.safeMode) }, Modifier.fillMaxWidth(),
             color = if (state.safeMode) Mx.Amber else Mx.Bad)
-        SectionTitle("Go")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("OSINT Map", { go("map") }, Modifier.weight(1f))
-            BigButton("Network", { go("network") }, Modifier.weight(1f))
+
+        SectionTitle("Tools — long-press drag to reorder")
+        val tools: Map<String, Pair<String, () -> Unit>> = mapOf(
+            "pentest" to ("▶ Pentest — recon · Wi-Fi · exposure · findings" to { state.panel = "pentest" }),
+            "map" to ("OSINT Map — street map + signals" to { go("map") }),
+            "network" to ("Network — discovery + topology" to { go("network") }),
+            "console" to ("Console — Termux bridge shell" to { go("console") }),
+            "timeline" to ("Timeline — case log" to { go("timeline") }),
+            "vault" to ("Vault — encrypted store" to { state.panel = "vault" }),
+            "safe" to ("Safe Mode info" to { state.panel = "safe" }),
+            "netcore" to ("Network Core — carrier/cell" to { state.panel = "netcore" }),
+            "apk" to ("APK Analyzer — jadx via Bridge" to { state.panel = "apk" }),
+            "setup" to ("Setup wizard — plug-and-play" to { state.showSetup = true }),
+        )
+        ReorderableColumn(state.homeOrder, key = { it }, itemHeightDp = 60,
+            onMove = { f, t -> state.reorder("home", f, t) }) { id ->
+            val (label, action) = tools[id] ?: (id to {})
+            Row(Modifier.fillMaxSize().clickable { action() },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("⠿", color = Mx.Dim, fontSize = 18.sp, modifier = Modifier.width(32.dp))
+                Text(label, color = Mx.Phosphor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        SectionTitle("Scan & test")
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Console", { go("console") }, Modifier.weight(1f))
-            BigButton("Timeline", { go("timeline") }, Modifier.weight(1f))
+            BigButton("Undo layout", {
+                layoutMsg = if (state.undoLayout()) "layout restored" else "nothing to undo"
+            }, Modifier.weight(1f))
+            BigButton("Reset layout", { state.resetLayout(); layoutMsg = "layout reset to defaults" },
+                Modifier.weight(1f))
         }
-        SectionTitle("Evidence")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Vault", { state.panel = "vault" }, Modifier.weight(1f))
-            BigButton("Safe Mode info", { state.panel = "safe" }, Modifier.weight(1f))
-        }
-        SectionTitle("Analyze")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Network Core", { state.panel = "netcore" }, Modifier.weight(1f))
-            BigButton("APK Analyzer", { state.panel = "apk" }, Modifier.weight(1f))
-        }
+        if (layoutMsg.isNotBlank()) Text(layoutMsg, color = Mx.Phosphor, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(16.dp))
         Text("Wi-Fi ${state.signals.count { it.source == Source.WIFI }} · BLE ${state.signals.count { it.source == Source.BLE }} · " +
             "Cell ${state.signals.count { it.source == Source.CELL }} · LAN ${state.signals.count { it.source == Source.LAN }}",

@@ -1,6 +1,7 @@
 package com.example.secmon.data
 
 import android.content.Context
+import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.TimelineEvent
 import java.security.SecureRandom
 
@@ -16,6 +17,20 @@ class Store(ctx: Context) {
     var mapBase: String get() = prefs.getString("map_base", "hybrid") ?: "hybrid"; set(v) = prefs.edit().putString("map_base", v).apply()
     var approvedIds: Set<String> get() = prefs.getStringSet("approved", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("approved", v).apply()
+    // Plug-and-play + drag-and-drop layout (v1.2)
+    var setupDone: Boolean get() = prefs.getBoolean("setup_done", false); set(v) = prefs.edit().putBoolean("setup_done", v).apply()
+    var tvEndpoint: String get() = prefs.getString("tv_endpoint", "") ?: ""; set(v) = prefs.edit().putString("tv_endpoint", v.trim()).apply()
+    var widgetDx: Float get() = prefs.getFloat("widget_dx", 0f); set(v) = prefs.edit().putFloat("widget_dx", v).apply()
+    var widgetDy: Float get() = prefs.getFloat("widget_dy", 0f); set(v) = prefs.edit().putFloat("widget_dy", v).apply()
+    var widgetWide: Boolean get() = prefs.getBoolean("widget_wide", false); set(v) = prefs.edit().putBoolean("widget_wide", v).apply()
+    var pinnedFindings: Set<String> get() = prefs.getStringSet("pinned_findings", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("pinned_findings", v).apply()
+    fun order(key: String, defaults: List<String>): List<String> =
+        LayoutLogic.reconcile(LayoutLogic.decode(prefs.getString("order_$key", null)), defaults)
+    fun setOrder(key: String, ids: List<String>) =
+        prefs.edit().putString("order_$key", LayoutLogic.encode(ids)).apply()
+    var layoutUndo: String get() = prefs.getString("layout_undo", "") ?: ""
+        set(v) = prefs.edit().putString("layout_undo", v).apply()
 
     fun token(): String {
         var t = prefs.getString("bridge_token", null)
@@ -27,6 +42,16 @@ class Store(ctx: Context) {
         val b = ByteArray(24); SecureRandom().nextBytes(b)
         return b.joinToString("") { "%02x".format(it) }
     }
+    private val pentestFile = ctx.filesDir.resolve("pentest-report.md")
+    fun savePentest(report: String, summary: String) {
+        runCatching { pentestFile.writeText(report) }
+        prefs.edit().putString("pentest_summary", summary)
+            .putLong("pentest_ts", System.currentTimeMillis()).apply()
+    }
+    fun pentestSummary(): String = prefs.getString("pentest_summary", "") ?: ""
+    fun pentestReport(): String = runCatching {
+        if (pentestFile.exists()) pentestFile.readText() else ""
+    }.getOrDefault("")
     fun log(kind: String, text: String) {
         runCatching { timelineFile.appendText("${System.currentTimeMillis()}\t$kind\t${text.replace('\t',' ').replace('\n',' ')}\n") }
     }

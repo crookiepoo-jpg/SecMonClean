@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.secmon.core.Geo
+import com.example.secmon.core.LayoutLogic
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -41,9 +44,10 @@ fun MapScreen(state: AppState) {
     val ctx = LocalContext.current
     var rangeM by remember { mutableStateOf(state.store.mapRangeM) }
     var base by remember { mutableStateOf(state.store.mapBase) }
-    var widgetWide by remember { mutableStateOf(false) }
-    var widgetDx by remember { mutableStateOf(0f) }
-    var widgetDy by remember { mutableStateOf(0f) }
+    var widgetWide by remember { mutableStateOf(state.store.widgetWide) }
+    var widgetDx by remember { mutableStateOf(state.store.widgetDx) }
+    var widgetDy by remember { mutableStateOf(state.store.widgetDy) }
+    val haptic = LocalHapticFeedback.current
     val loc = remember { lastLocation(ctx) }
     val zoom = when { rangeM <= 40 -> 19; rangeM <= 90 -> 18; rangeM <= 200 -> 17; rangeM <= 400 -> 16; else -> 15 }
     var tiles by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
@@ -100,18 +104,41 @@ fun MapScreen(state: AppState) {
         // Floating readout widget: drag to move, tap width toggle. Map stays full-screen.
         Box(Modifier.align(Alignment.BottomStart).offset(x = widgetDx.dp, y = widgetDy.dp).padding(12.dp)
             .width(if (widgetWide) 320.dp else 210.dp)
-            .pointerInput(Unit) { detectDragGestures { _, drag -> widgetDx += drag.x / 3; widgetDy += drag.y / 3 } }) {
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    onDragEnd = {
+                        // Snap to anchors, clamp, persist — widget stays where you put it.
+                        val (cx, cy) = LayoutLogic.clampWidget(widgetDx, widgetDy)
+                        widgetDx = LayoutLogic.snap(cx, listOf(0f, 90f, 180f))
+                        widgetDy = LayoutLogic.snap(cy, listOf(0f, -140f, -280f, -400f))
+                        state.store.widgetDx = widgetDx; state.store.widgetDy = widgetDy
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                ) { _, drag ->
+                    val (cx, cy) = LayoutLogic.clampWidget(widgetDx + drag.x / 3, widgetDy + drag.y / 3)
+                    widgetDx = cx; widgetDy = cy
+                }
+            }) {
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Readout", color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Chip(if (widgetWide) "Narrow" else "Wide", false) { widgetWide = !widgetWide }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip(if (widgetWide) "Narrow" else "Wide", false) {
+                            widgetWide = !widgetWide; state.store.widgetWide = widgetWide
+                        }
+                        Chip("Snap home", false) {
+                            widgetDx = 0f; widgetDy = 0f
+                            state.store.widgetDx = 0f; state.store.widgetDy = 0f
+                        }
+                    }
                 }
                 Text("range ${rangeM}m · base $base · zoom $zoom", color = Mx.Dim, fontSize = 11.sp)
                 state.signals.take(if (widgetWide) 8 else 4).forEach { s ->
                     Text("${s.source} ${s.label} ~${s.estRangeM.toInt()}m ${Geo.bearingLabel(Geo.spreadAngle(s.id))}?",
                         color = Mx.Text, fontSize = 11.sp, maxLines = 1)
                 }
-                Text("Direction unknown — ring position is range estimate, bearing spread for legibility.",
+                Text("Drag readout to move (snaps + saved). Direction unknown — ring is range estimate.",
                     color = Mx.Dim, fontSize = 10.sp)
             }
         }

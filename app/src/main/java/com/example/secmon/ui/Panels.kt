@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PanelHost(state: AppState) {
     val panel = state.panel ?: return
+    if (panel == "pentest") { PentestScreen(state); return }
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(panel.replaceFirstChar { it.uppercase() }, color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)

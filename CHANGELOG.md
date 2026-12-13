@@ -1,5 +1,40 @@
 # SecMon changelog
 
+## 1.2.0 — drag-and-drop + plug-and-play ease of use
+- Drag-and-drop everywhere: Home tool tiles, bottom nav (sideways), Console quick
+  chips, Pentest phase cards — long-press, lift (scale/shadow/haptic), live swap,
+  order persisted. Undo + Reset layout on Home. Findings pin-to-top (persisted).
+- Map readout widget: drag with snap anchors + clamp, position/width persisted,
+  Snap home button.
+- Plug-and-play setup wizard (first run, re-runnable Home/Console `setup`):
+  permissions one-by-one with why, scanning on, bridge token by clipboard +
+  helper --doctor guidance, optional TV Agent endpoint, pentest scope.
+  Auto-skips steps already done; no permission blast on first launch.
+- Home health checklist (scan/bridge/helper/permissions/setup) with one-tap Fix.
+- Console command search; plain labels, big targets, empty states with action.
+- All v1.1 pentest/library functionality retained.
+
+## 1.1.0 — streamlined pentest + Android check library
+- Pentest screen (Home tool + Network button, bottom nav unchanged): scope-confirm
+  gate (own LAN only), one-tap Run with phases/progress/cancel, persisted results.
+  1 Recon (own /24 sweep, MAC/vendor) 2 Top-port connect + banner (rate-limited)
+  3 Passive Wi-Fi audit (encryption/WPS/evil-twin) 4 Exposure findings ranked
+  CRITICAL→INFO with evidence + fix + library link. APK checks folded in
+  (dangerous perms, exported surface, debuggable/backup/cleartext, overlay).
+- Bridge deep scan: nmap via Termux straight bridge (command shown), output parsed
+  into findings; graceful skip if helper offline.
+- Report export: markdown share; Timeline entry per run.
+- Android pentest check/reference library (26 entries): exported components, deep
+  links, WebView JS bridges, insecure storage, cleartext, backup/debuggable,
+  provider permissions, tapjacking, accessibility, root/debug posture, TLS pinning,
+  hardcoded-secret patterns, ADB exposure, BLE, NFC + network/Wi-Fi checks.
+  Searchable/filterable by category/severity; findings link to entries.
+- How-to everywhere: every library entry has Use it / Steps in SecMon / Reading
+  results / Fix; phase help in Pentest screen; README pentest quick-start.
+- Boundary: detection, safe validation on own device/apps/network, education only.
+  No exploit code, no privilege escalation, no credential attacks/theft, no
+  deauth/jamming, no bypass tooling for third-party apps, no other-network targeting.
+
 ## 1.0 (clean rebuild)
 Fresh implementation, not a patch on v0.57. Single-activity Compose, ui/core/data layers,
 one theme-token file, every text field through one visible-text component.

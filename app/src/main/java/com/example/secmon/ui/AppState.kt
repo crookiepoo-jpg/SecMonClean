@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import com.example.secmon.core.*
 import com.example.secmon.data.Store
 import java.io.File
+import kotlinx.coroutines.*
 
 /** One state holder, hoisted to MainActivity. Screens are stateless readers + callbacks. */
 class AppState(ctx: Context) {
@@ -18,8 +19,61 @@ class AppState(ctx: Context) {
     var statuses by mutableStateOf<List<SourceStatus>>(emptyList())
     var scanning by mutableStateOf(store.scanOn)
     var safeMode by mutableStateOf(store.safeMode)
-    var consoleOut by mutableStateOf("SecMon clean 1.0. Type help.")
-    var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe
+    var consoleOut by mutableStateOf("SecMon clean 1.2. Type help.")
+    var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe | pentest
+    // Drag-and-drop layout + plug-and-play (v1.2)
+    var homeOrder by mutableStateOf(store.order("home", LayoutLogic.HOME_TOOLS))
+    var navOrder by mutableStateOf(store.order("nav", LayoutLogic.NAV_TABS))
+    var chipOrder by mutableStateOf(store.order("chips", LayoutLogic.CONSOLE_CHIPS))
+    var phaseOrder by mutableStateOf(store.order("phases", LayoutLogic.PENTEST_PHASES))
+    var pinnedFindings by mutableStateOf(store.pinnedFindings)
+    var showSetup by mutableStateOf(!store.setupDone)
+    var requestPerms: (List<String>) -> Unit = {}
+    private fun snapshotLayout() {
+        store.layoutUndo = listOf(homeOrder, navOrder, chipOrder, phaseOrder)
+            .joinToString("|") { LayoutLogic.encode(it) }
+    }
+    fun reorder(kind: String, from: Int, to: Int) {
+        snapshotLayout()
+        when (kind) {
+            "home" -> { homeOrder = LayoutLogic.move(homeOrder, from, to); store.setOrder("home", homeOrder) }
+            "nav" -> { navOrder = LayoutLogic.move(navOrder, from, to); store.setOrder("nav", navOrder) }
+            "chips" -> { chipOrder = LayoutLogic.move(chipOrder, from, to); store.setOrder("chips", chipOrder) }
+            "phases" -> { phaseOrder = LayoutLogic.move(phaseOrder, from, to); store.setOrder("phases", phaseOrder) }
+        }
+    }
+    fun resetLayout() {
+        snapshotLayout()
+        homeOrder = LayoutLogic.HOME_TOOLS; navOrder = LayoutLogic.NAV_TABS
+        chipOrder = LayoutLogic.CONSOLE_CHIPS; phaseOrder = LayoutLogic.PENTEST_PHASES
+        store.setOrder("home", homeOrder); store.setOrder("nav", navOrder)
+        store.setOrder("chips", chipOrder); store.setOrder("phases", phaseOrder)
+        store.widgetDx = 0f; store.widgetDy = 0f; store.widgetWide = false
+        store.log("layout", "reset to defaults")
+    }
+    fun undoLayout(): Boolean {
+        val parts = store.layoutUndo.split("|")
+        if (parts.size != 4) return false
+        homeOrder = LayoutLogic.reconcile(LayoutLogic.decode(parts[0]), LayoutLogic.HOME_TOOLS)
+        navOrder = LayoutLogic.reconcile(LayoutLogic.decode(parts[1]), LayoutLogic.NAV_TABS)
+        chipOrder = LayoutLogic.reconcile(LayoutLogic.decode(parts[2]), LayoutLogic.CONSOLE_CHIPS)
+        phaseOrder = LayoutLogic.reconcile(LayoutLogic.decode(parts[3]), LayoutLogic.PENTEST_PHASES)
+        store.setOrder("home", homeOrder); store.setOrder("nav", navOrder)
+        store.setOrder("chips", chipOrder); store.setOrder("phases", phaseOrder)
+        return true
+    }
+    fun togglePin(findingKey: String) {
+        pinnedFindings = if (findingKey in pinnedFindings) pinnedFindings - findingKey else pinnedFindings + findingKey
+        store.pinnedFindings = pinnedFindings
+    }
+    fun finishSetup() { store.setupDone = true; showSetup = false; store.log("setup", "wizard complete") }
+    // Pentest state
+    val pentestEngine = PentestEngine(ctx)
+    var pentestRunning by mutableStateOf(false)
+    var pentestPhase by mutableStateOf(store.pentestSummary().ifBlank { "not run yet" })
+    var pentestResult by mutableStateOf<PentestResult?>(null)
+    var pentestScopeConfirmed by mutableStateOf(false)
+    private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val appCtx = ctx.applicationContext
 
     fun refresh() {
@@ -44,10 +98,66 @@ class AppState(ctx: Context) {
         store.approvedIds = store.approvedIds + id
         signals = signals.map { if (it.id == id) it.copy(approved = true) else it }
     }
+    /** One-tap pentest: scope must be confirmed in UI first (own LAN only). */
+    fun runPentest() {
+        if (pentestRunning || !pentestScopeConfirmed) return
+        pentestRunning = true; pentestPhase = "starting…"
+        pentestScope.launch {
+            refresh()
+            delay(600)
+            val base = withContext(Dispatchers.IO) {
+                pentestEngine.run(signals) { ph -> pentestScope.launch { pentestPhase = ph } }
+            }
+            val apkFindings = withContext(Dispatchers.IO) {
+                runCatching { Apk.auditFindings(appCtx) }.getOrDefault(emptyList())
+            }
+            val merged = base.copy(
+                findings = PentestLogic.rank(base.findings + apkFindings),
+                phases = base.phases + "APK checks: ${apkFindings.size} findings")
+            pentestResult = merged
+            pentestPhase = "done · ${merged.hosts.size} hosts · ${merged.findings.size} findings"
+            pentestRunning = false
+            val summary = "last run: ${merged.hosts.size} hosts, ${merged.findings.size} findings (" +
+                Severity.values().joinToString(" ") { sv -> "${sv.label} ${merged.findings.count { it.severity == sv }}" } + ")"
+            store.savePentest(PentestLogic.reportMarkdown(merged), summary)
+            store.log("pentest", summary + " scope ${merged.scope}")
+        }
+    }
+    fun cancelPentest() { pentestEngine.cancelled = true; pentestPhase = "cancelling…" }
+    /** Optional deep scan: nmap in Termux via straight bridge, own /24 only. */
+    fun pentestDeepScanCmd(): String {
+        val scope = pentestResult?.scope?.substringBefore(" ") ?: "192.168.4.0/24"
+        return "nmap -sV --top-ports 100 -T4 $scope"
+    }
+    fun queueDeepScan(): String {
+        val cmd = pentestDeepScanCmd()
+        val job = bridge.enqueue("command -v nmap >/dev/null || pkg install -y nmap; $cmd")
+        store.log("pentest", "deep scan queued ${job.id}: $cmd")
+        return "queued ${job.id}: $cmd — helper must be polling, then Import bridge output"
+    }
+    fun importBridgeNmap(): String {
+        val done = bridge.jobs.lastOrNull { it.state == "done" && it.output.contains("Nmap scan report") }
+            ?: return "no finished nmap job yet — queue deep scan, wait, retry"
+        val (hosts, findings) = PentestLogic.parseNmap(done.output)
+        val cur = pentestResult
+        val merged = if (cur == null) PentestResult(System.currentTimeMillis(), "bridge nmap",
+            hosts, findings, listOf("bridge nmap imported: ${hosts.size} hosts"))
+        else cur.copy(hosts = (cur.hosts + hosts).distinctBy { it.ip },
+            findings = PentestLogic.rank(cur.findings + findings),
+            phases = cur.phases + "bridge nmap imported: ${hosts.size} hosts, ${findings.size} findings")
+        pentestResult = merged
+        store.savePentest(PentestLogic.reportMarkdown(merged),
+            "last run + bridge: ${merged.hosts.size} hosts, ${merged.findings.size} findings")
+        store.log("pentest", "bridge nmap imported ${hosts.size} hosts")
+        return "imported ${hosts.size} hosts, ${findings.size} findings"
+    }
     fun runConsole(raw: String): String {
         val cmd = raw.trim()
         val out = when {
-            cmd == "help" -> "bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help"
+            cmd == "setup" -> { showSetup = true; "opening setup wizard" }
+            cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
+            cmd == "pentest" -> { panel = "pentest"; "opening Pentest (confirm own-LAN scope, then Run)" }
+            cmd == "help" -> "setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

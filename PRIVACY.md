@@ -5,3 +5,10 @@ no cloud sync. Vault is AES-256-GCM with a Keystore-bound key; export is your ba
 Bridge listens on 127.0.0.1 only and requires the paired token; paired token + helper
 running = full Termux shell on your phone. Rotate token in Console if exposed.
 Location/Wi-Fi/BLE/cell data stays on the phone unless you export/share it.
+
+## Pentest (1.1.0)
+Pentest probes only your confirmed own Wi-Fi /24 (TCP connect + banner),
+audits Wi-Fi passively from scan results, and statically checks installed
+user apps. Reports stay on-device unless you share them. Optional bridge
+deep scan runs nmap in your Termux on your confirmed subnet. No data is
+sent to SecMon servers (there are none).

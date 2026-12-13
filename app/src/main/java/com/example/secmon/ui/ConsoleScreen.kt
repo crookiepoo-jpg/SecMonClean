@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,9 +50,23 @@ fun ConsoleScreen(state: AppState) {
             }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("bridge status", "shell ping", "scan status", "help").forEach { c ->
-                Chip(c, false) { input = c }
+        var helpQuery by remember { mutableStateOf("") }
+        Field("Search commands / help", helpQuery, { helpQuery = it })
+        Spacer(Modifier.height(6.dp))
+        val allCmds = listOf("setup", "layout reset", "pentest", "bridge status", "shell run <cmd>",
+            "shell cancel", "shell ping", "token rotate", "scan status", "net status", "lan list", "help")
+        val shownCmds = allCmds.filter { helpQuery.isBlank() || it.contains(helpQuery, true) }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            shownCmds.forEach { c -> Chip(c, input == c) { input = c.removeSuffix(" <cmd>") + if (c.contains("<cmd>")) " " else "" } }
+        }
+        if (shownCmds.isEmpty()) Text("No command matches — try: bridge, shell, scan, setup", color = Mx.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("Quick chips — long-press drag to reorder", color = Mx.Dim, fontSize = 11.sp)
+        ReorderableColumn(state.chipOrder, key = { it }, itemHeightDp = 44,
+            onMove = { f, t -> state.reorder("chips", f, t) }) { c ->
+            Row(Modifier.fillMaxSize().clickable { input = c },
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("⠿  $c", color = Mx.Phosphor, fontSize = 14.sp)
             }
         }
         Spacer(Modifier.height(8.dp))

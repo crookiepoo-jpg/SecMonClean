@@ -1,6 +1,6 @@
 package com.example.secmon
 
-import com.example.secmon.core.Geo
+import com.example.secmon.core.*
 import com.example.secmon.core.Signal
 import com.example.secmon.core.Source
 import org.junit.Assert.*
@@ -24,6 +24,89 @@ class PureLogicTest {
     @Test fun rangeEstimate() {
         assertEquals(5.0, Signal("a", Source.WIFI, "x", "", -40).estRangeM, 0.01)
         assertEquals(140.0, Signal("a", Source.WIFI, "x", "", -95).estRangeM, 0.01)
+    }
+    @Test fun portSeverityAndRanking() {
+        val adb = PentestLogic.portFinding("192.168.4.23", OpenPort(5555, "ADB"))!!
+        assertEquals(Severity.CRITICAL, adb.severity); assertEquals("adb-exposure", adb.libraryId)
+        val https = PentestLogic.portFinding("192.168.4.1", OpenPort(443, "HTTPS"))!!
+        val ranked = PentestLogic.rank(listOf(https, adb, adb))
+        assertEquals(2, ranked.size); assertEquals(Severity.CRITICAL, ranked[0].severity)
+        assertEquals("SMB", PentestLogic.serviceFor(445))
+    }
+    @Test fun wifiAudit() {
+        val open = Signal("wifi:aa", Source.WIFI, "Cafe", "aa · 2412 MHz · [ESS]", -50)
+        val wep = Signal("wifi:bb", Source.WIFI, "Old", "bb · 2412 MHz · [WEP][ESS]", -60)
+        val twin1 = Signal("wifi:cc", Source.WIFI, "Home", "cc · 5180 MHz · [WPA2-PSK-CCMP][ESS]", -55)
+        val twin2 = Signal("wifi:dd", Source.WIFI, "Home", "dd · 2412 MHz · [ESS]", -52)
+        val f = PentestLogic.wifiFindings(listOf(open, wep, twin1, twin2))
+        assertTrue(f.any { it.severity == Severity.CRITICAL })
+        assertTrue(f.any { it.title.contains("evil twin", true) })
+    }
+    @Test fun nmapParseAndReport() {
+        val text = """
+            Nmap scan report for tv.lan (192.168.4.23)
+            Host is up (0.01s latency).
+            5555/tcp open  adb
+            8008/tcp open  http    Chromecast
+            MAC Address: D8:EB:46:11:22:33 (TCL)
+            Nmap scan report for 192.168.4.1
+            443/tcp open  https
+        """.trimIndent()
+        val (hosts, findings) = PentestLogic.parseNmap(text)
+        assertEquals(2, hosts.size); assertEquals("TCL", hosts[0].vendor)
+        assertTrue(findings.any { it.severity == Severity.CRITICAL })
+        val report = PentestLogic.reportMarkdown(PentestResult(0, "192.168.4.0/24", hosts, findings, listOf("phase")))
+        assertTrue(report.contains("CRITICAL")); assertTrue(report.contains("192.168.4.23"))
+    }
+    @Test fun librarySearchAndLinks() {
+        assertTrue(Library.entries.size >= 20)
+        assertTrue(Library.search("adb", null, null).any { it.id == "adb-exposure" })
+        assertTrue(Library.search("", "Wi-Fi", null).all { it.category == "Wi-Fi" })
+        assertTrue(Library.search("", null, Severity.HIGH).all { it.severity.rank <= Severity.HIGH.rank })
+        // every finding library link used by port/wifi logic resolves
+        listOf(5555, 23, 445, 1900, 554).forEach { port ->
+            val id = PentestLogic.portFinding("h", OpenPort(port, ""))!!.libraryId
+            assertNotNull("missing library $id", Library.byId(id))
+        }
+        Library.entries.forEach { e ->
+            assertTrue(e.useIt.isNotBlank() && e.steps.isNotBlank() && e.reading.isNotBlank() && e.fix.isNotBlank())
+        }
+        assertTrue(Library.phaseHelp.size >= 6)
+    }
+    @Test fun vendorDecode() {
+        assertEquals("Raspberry Pi", PentestLogic.vendorForMac("b8:27:eb:00:00:01"))
+        assertEquals("", PentestLogic.vendorForMac(""))
+    }
+    @Test fun layoutOrderPersistence() {
+        val defaults = LayoutLogic.HOME_TOOLS
+        // encode/decode round-trip
+        assertEquals(defaults, LayoutLogic.decode(LayoutLogic.encode(defaults)))
+        // saved order wins, unknowns dropped, new defaults appended, nothing lost
+        val saved = listOf("apk", "pentest", "bogus", "apk")
+        val reconciled = LayoutLogic.reconcile(saved, defaults)
+        assertEquals(listOf("apk", "pentest"), reconciled.take(2))
+        assertEquals(defaults.toSet(), reconciled.toSet())
+        assertEquals(defaults.size, reconciled.size)
+        // empty/corrupt saved -> defaults
+        assertEquals(defaults, LayoutLogic.reconcile(LayoutLogic.decode(null), defaults))
+        assertEquals(defaults, LayoutLogic.reconcile(LayoutLogic.decode(",,,"), defaults))
+        // move semantics + bounds
+        assertEquals(listOf("b", "c", "a"), LayoutLogic.move(listOf("a", "b", "c"), 0, 2))
+        assertEquals(listOf("a", "b", "c"), LayoutLogic.move(listOf("a", "b", "c"), 0, 9))
+        assertEquals(LayoutLogic.NAV_TABS, LayoutLogic.reconcile(LayoutLogic.NAV_TABS, LayoutLogic.NAV_TABS))
+    }
+    @Test fun widgetSnapAndHealth() {
+        assertEquals(0f, LayoutLogic.snap(10f, listOf(0f, 90f)), 0.001f)
+        assertEquals(90f, LayoutLogic.snap(70f, listOf(0f, 90f)), 0.001f)
+        assertEquals(50f, LayoutLogic.snap(50f, listOf(0f, 90f)), 0.001f)
+        val (cx, cy) = LayoutLogic.clampWidget(999f, -999f)
+        assertEquals(220f, cx, 0.001f); assertEquals(-420f, cy, 0.001f)
+        val h = LayoutLogic.health(true, true, 5, true, true)
+        assertTrue(h.all { it.ok })
+        val bad = LayoutLogic.health(false, false, null, false, false)
+        assertTrue(bad.none { it.ok }); assertTrue(bad.all { it.fixLabel.isNotBlank() })
+        assertEquals(1, LayoutLogic.firstPendingStep(listOf(true, false, true)))
+        assertEquals(-1, LayoutLogic.firstPendingStep(listOf(true, true)))
     }
     @Test fun mgrsShape() { assertTrue(Geo.mgrsApprox(32.9, -96.9).matches(Regex("\\d{2}[A-Z] \\d{5} \\d{5}"))) }
 }

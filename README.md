@@ -1,6 +1,14 @@
-# SecMon clean 1.0
+# SecMon clean 1.2
 Fresh rebuild — not a patch on the v0.43-v0.57 line. Kotlin + Jetpack Compose,
 package com.example.secmon (installs over existing SecMon with same signing key).
+
+## Ease of use (1.2)
+- First run: setup wizard, one step at a time, done steps auto-skipped.
+  Re-run: Home tool "Setup wizard" or Console `setup`.
+- Drag-and-drop: long-press Home tiles / bottom nav / Console chips / Pentest
+  phase cards and drag; order saves. Home Undo/Reset layout if you mess it up.
+- Map readout: drag it, it snaps and remembers. Findings: Pin to keep on top.
+- Home Health checklist: anything broken shows a one-tap Fix.
 
 ## Screens
 Home (situation, scan, attention, Safe Mode, grouped tools) | Network (discovery,
@@ -37,3 +45,40 @@ Then Console: bridge status / shell run <full Termux syntax>.
 ## Build
 GitHub Actions (gradle 8.9, JDK 17) testReleaseUnitTest + assembleRelease.
 Signing via KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD secrets.
+
+## Pentest quick-start (own LAN, end to end)
+Goal: find what your home network exposes and fix the worst first. ~2 minutes.
+1. Join your home Wi-Fi. Home → **Pentest** (or Network → Pentest this network).
+2. Read Scope, tap **Confirm scope: my own LAN**. Run stays honest: active
+   probes only go to your current Wi-Fi /24, rate-limited, no logins/exploits.
+3. Tap **▶ Run pentest**. Watch phases: 1 Recon (hosts/MAC/vendor) →
+   2 Ports & banners → 3 Wi-Fi audit (passive) → 4 Exposure & ranking.
+   Cancel anytime; partial results still rank.
+4. Read findings top-down (CRITICAL first). Example good/bad:
+   - CRITICAL "ADB open" on the TV = debugging left on; anyone on Wi-Fi gets a
+     shell. Fix: TV Settings → debugging OFF, re-run to verify it disappears.
+   - HIGH Telnet/FTP/SMB = cleartext or file-sharing exposure; disable/patch.
+   - INFO HTTPS = expected service; just confirm it is yours.
+5. Tap any finding → library entry with Use it / Steps / Reading results / Fix.
+6. Optional deep scan: Console bridge status (helper alive) → Pentest →
+   **Deep scan (bridge)** runs `nmap -sV --top-ports 100 -T4 <your>/24` in
+   Termux (command shown on screen) → **Import bridge nmap output** merges
+   service versions into findings. Helper offline? Native results still count.
+7. **Share report** exports markdown (findings, evidence, fixes, hosts).
+   Run is logged to Timeline; last report persists on the Pentest screen.
+8. Fix the top finding, re-run, confirm it is gone. Repeat weekly.
+
+### Android pentest library — how to use
+Pentest screen → **Android pentest library**: search (e.g. "adb", "webview"),
+filter by category (Network/Wi-Fi/Android app/Device/Radio) or severity.
+Tap an entry for: what it is, when to use it, exact SecMon taps/commands
+(incl. bridge/Termux grep over jadx output), how SecMon detects it safely,
+evidence fields, how to read results (good vs bad), fix, and references
+(OWASP MASVS/MASTG, CWE, CVE). APK Analyzer + Pentest findings link straight
+to the matching entry.
+
+### Pentest boundary (read this)
+Detection, safe validation on your own device/apps/network, and education
+only. No weaponized exploit code, no privilege-escalation payloads, no
+credential attacks or theft, no deauth/jamming, no bypass tooling for
+third-party apps, no SS7/IMSI, no targeting networks you do not own.
