@@ -11,6 +11,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -108,7 +112,7 @@ object Mx {
 /** Explicit copy button with ✓ feedback. Copies exactly [text]. */
 @Composable fun CopyChip(label: String, text: String) {
     val clipboard = LocalClipboardManager.current
-    var done by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableStateOf(false) }
+    var done by remember(text) { mutableStateOf(false) }
     Chip(if (done) "✓ Copied" else label, done) {
         clipboard.setText(AnnotatedString(text)); done = true
     }
