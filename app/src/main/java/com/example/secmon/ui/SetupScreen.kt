@@ -142,9 +142,11 @@ fun SetupScreen(state: AppState) {
                     Text("Optional: TV Agent source-change notifications endpoint. " +
                         "Leave blank to skip — nothing breaks.", color = Mx.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
-                    Field("TV endpoint (e.g. http://192.168.4.28:8787/tv-event)", tv, { tv = it })
-                    Spacer(Modifier.height(8.dp))
-                    BigButton("Save endpoint", { state.store.tvEndpoint = tv }, Modifier.fillMaxWidth())
+                    var tvSaved by remember { mutableStateOf(false) }
+                    ActionField("TV endpoint (e.g. http://192.168.4.28:8787/tv-event)", tv, { tv = it; tvSaved = false },
+                        "Save", { state.store.tvEndpoint = tv; tvSaved = true },
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done)
+                    if (tvSaved) Text("✓ Endpoint saved", color = Mx.Phosphor, fontSize = 12.sp)
                 }
                 else -> {
                     Text("Pentest runs only against your own LAN, scope confirmed each time. " +

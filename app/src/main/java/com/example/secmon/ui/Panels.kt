@@ -49,9 +49,15 @@ private fun VaultPanel(state: AppState) {
         "Key does not survive factory reset or phone transfer; export is the backup.",
         color = Mx.Amber, fontSize = 12.sp)
     Spacer(Modifier.height(10.dp))
-    Field("Entry name", name, { name = it })
+    ActionField("Entry name", name, { name = it }, "Store", {
+            if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored $name"; tick++ }
+        })
     Spacer(Modifier.height(8.dp))
     Field("Content", body, { body = it }, singleLine = false)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CopyChip("Copy content", body)
+        Chip("Clear content", false) { body = "" }
+    }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BigButton("Store", {
@@ -67,7 +73,9 @@ private fun VaultPanel(state: AppState) {
     if (entries.isEmpty()) Text("Vault empty.", color = Mx.Dim, fontSize = 13.sp)
     entries.forEach { e ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(e, color = Mx.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            SelectableText(e, Mx.Text, 14.sp, modifier = Modifier.weight(1f))
+            CopyChip("Copy", state.vault.get(e) ?: "")
+            Spacer(Modifier.width(6.dp))
             Chip("Open", false) { name = e; body = state.vault.get(e) ?: "(decrypt failed)" }
             Spacer(Modifier.width(6.dp))
             Chip("Delete", false) { state.vault.delete(e); tick++ }
@@ -103,7 +111,11 @@ private fun NetCorePanel(state: AppState) {
         cells.forEach { KV(it.label, "${it.rssi} dBm · ${it.detail.take(80)}") }
     }
     SectionTitle("Own IMEI decode (manual entry, *#06#)")
-    Field("IMEI (15 digits)", imei, { imei = it.filter { c -> c.isDigit() }.take(15) })
+    var imeiMsg by remember { mutableStateOf("") }
+    ActionField("IMEI (15 digits)", imei, { imei = it.filter { c -> c.isDigit() }.take(15) }, "Decode", {
+        imeiMsg = if (Geo.imeiLuhnValid(imei)) "✓ valid IMEI · TAC ${Geo.tacOf(imei)}" else "not a valid 15-digit IMEI (Luhn check failed)"
+    }, imeAction = androidx.compose.ui.text.input.ImeAction.Done)
+    if (imeiMsg.isNotBlank()) SelectableText(imeiMsg, Mx.Phosphor, 12.sp)
     Spacer(Modifier.height(8.dp))
     Card(Modifier.fillMaxWidth()) {
         KV("Luhn valid", "${Geo.imeiLuhnValid(imei)}")
@@ -126,15 +138,19 @@ private fun ApkPanel(state: AppState) {
     }
     Text("Quick-look on device; real jadx decompilation runs in Termux through the Bridge.", color = Mx.Dim, fontSize = 12.sp)
     Spacer(Modifier.height(8.dp))
-    Field("Search apps", query, { query = it })
+    ActionField("Search apps", query, { query = it }, "Search", { msg = "${apps.count { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }} matching apps" }, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
     Text(msg, color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
     val shown = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
     LazyColumn(Modifier.height(520.dp)) {
         items(shown, key = { it.pkg }) { app ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(app.label, color = Mx.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(app.pkg, color = Mx.Dim, fontSize = 11.sp)
-                Text(app.detail, color = Mx.Dim, fontSize = 11.sp)
+                SelectableText(app.label, Mx.Text, 15.sp)
+                SelectableText(app.pkg, Mx.Dim, 11.sp)
+                SelectableText(app.detail, Mx.Dim, 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CopyChip("Copy package", app.pkg)
+                    CopyChip("Copy details", "${app.label}\n${app.pkg}\n${app.detail}")
+                }
                 Spacer(Modifier.height(6.dp))
                 Chip("Run jadx via Bridge", false) {
                     val job = state.bridge.enqueue(

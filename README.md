@@ -1,6 +1,16 @@
-# SecMon clean 1.2
+# SecMon clean 1.2.1
 Fresh rebuild — not a patch on the v0.43-v0.57 line. Kotlin + Jetpack Compose,
 package com.example.secmon (installs over existing SecMon with same signing key).
+
+## Ease of use (1.2.1)
+- Console: type command, tap big ▶ RUN (or keyboard Send). Tap a chip to run
+  it instantly. ↑Prev/↓Next walks command history.
+- Highlight/copy: long-press output, findings, library text, reports,
+  timeline, host details, map readout to select + copy; Copy buttons
+  throughout (Console also Copy all + Share). Drag-reorder stays on ⠿
+  handles/tiles so it never fights text selection.
+- Every field has a visible action button beside it — nothing needs the
+  keyboard Enter key alone.
 
 ## Ease of use (1.2)
 - First run: setup wizard, one step at a time, done steps auto-skipped.

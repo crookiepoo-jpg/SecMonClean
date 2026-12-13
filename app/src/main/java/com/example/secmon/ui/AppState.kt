@@ -19,7 +19,7 @@ class AppState(ctx: Context) {
     var statuses by mutableStateOf<List<SourceStatus>>(emptyList())
     var scanning by mutableStateOf(store.scanOn)
     var safeMode by mutableStateOf(store.safeMode)
-    var consoleOut by mutableStateOf("SecMon clean 1.2. Type help.")
+    var consoleOut by mutableStateOf("SecMon clean. Type help, or tap a chip.")
     var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe | pentest
     // Drag-and-drop layout + plug-and-play (v1.2)
     var homeOrder by mutableStateOf(store.order("home", LayoutLogic.HOME_TOOLS))
@@ -157,7 +157,7 @@ class AppState(ctx: Context) {
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest (confirm own-LAN scope, then Run)" }
-            cmd == "help" -> "setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help"
+            cmd == "help" -> "setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
@@ -169,7 +169,7 @@ class AppState(ctx: Context) {
             cmd.isBlank() -> ""
             else -> "unknown command: $cmd — try help"
         }
-        consoleOut = "> $cmd\n$out"
+        consoleOut = (if (consoleOut.isBlank()) "> $cmd\n$out" else "$consoleOut\n\n> $cmd\n$out").takeLast(12000)
         store.log("console", cmd)
         return out
     }

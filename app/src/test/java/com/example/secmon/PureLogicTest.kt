@@ -109,4 +109,21 @@ class PureLogicTest {
         assertEquals(-1, LayoutLogic.firstPendingStep(listOf(true, true)))
     }
     @Test fun mgrsShape() { assertTrue(Geo.mgrsApprox(32.9, -96.9).matches(Regex("\\d{2}[A-Z] \\d{5} \\d{5}"))) }
+
+    @Test fun consoleHistory() {
+        var h = LayoutLogic.pushHistory(emptyList(), "bridge status")
+        h = LayoutLogic.pushHistory(h, "help")
+        h = LayoutLogic.pushHistory(h, "bridge status") // dedupe, moves to front
+        assertEquals(listOf("bridge status", "help"), h)
+        assertEquals(h, LayoutLogic.pushHistory(h, "  ")) // blank ignored
+        assertEquals(0, LayoutLogic.historyCursor(-1, 1, h.size))
+        assertEquals(1, LayoutLogic.historyCursor(0, 1, h.size))
+        assertEquals(1, LayoutLogic.historyCursor(1, 1, h.size)) // clamped old end
+        assertEquals(-1, LayoutLogic.historyCursor(0, -1, h.size))
+        assertEquals(-1, LayoutLogic.historyCursor(-1, -1, h.size)) // clamped new end
+        assertEquals("help", LayoutLogic.historyAt(h, 1))
+        assertEquals("", LayoutLogic.historyAt(h, -1))
+        assertEquals(20, (1..30).fold(emptyList<String>()) { acc, i ->
+            LayoutLogic.pushHistory(acc, "cmd$i") }.size)
+    }
 }

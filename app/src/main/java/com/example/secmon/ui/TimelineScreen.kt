@@ -21,7 +21,10 @@ fun TimelineScreen(state: AppState) {
         Text("Timeline", color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("case log · scans, shell, safe mode, console", color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
-        BigButton("Refresh", { tick++ }, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Refresh", { tick++ }, Modifier.weight(1f))
+            CopyChip("Copy all", events.joinToString("\n") { "${fmt.format(Date(it.ts))} [${it.kind}] ${it.text}" })
+        }
         Spacer(Modifier.height(8.dp))
         if (events.isEmpty()) Text("No events yet.", color = Mx.Dim, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f)) {
@@ -30,7 +33,8 @@ fun TimelineScreen(state: AppState) {
                     Text(fmt.format(Date(e.ts)), color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.width(110.dp))
                     Pill(e.kind, Mx.Blue)
                     Spacer(Modifier.width(8.dp))
-                    Text(e.text, color = Mx.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    SelectableText(e.text, Mx.Text, 13.sp, modifier = Modifier.weight(1f))
+                    CopyChip("Copy", "${fmt.format(Date(e.ts))} [${e.kind}] ${e.text}")
                 }
             }
         }

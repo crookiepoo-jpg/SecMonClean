@@ -85,9 +85,9 @@ fun MapScreen(state: AppState) {
         }
         Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
             Text("OSINT Map", color = Mx.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(if (loc == null) "no location fix — grant location, signals still plotted by range"
+            SelectableText(if (loc == null) "no location fix — grant location, signals still plotted by range"
                  else "MGRS~ ${Geo.mgrsApprox(loc.first, loc.second)} · ${state.signals.size} signals",
-                color = Mx.Dim, fontSize = 11.sp)
+                Mx.Dim, 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(30 to "100ft", 80 to "1 blk", 160 to "2 blk", 320 to "3+ blk").forEach { (m, label) ->
@@ -101,28 +101,27 @@ fun MapScreen(state: AppState) {
                 }
             }
         }
-        // Floating readout widget: drag to move, tap width toggle. Map stays full-screen.
+        // Floating readout widget: drag the ⠿ header to move; readout text is
+        // selectable/copyable. Map stays full-screen.
         Box(Modifier.align(Alignment.BottomStart).offset(x = widgetDx.dp, y = widgetDy.dp).padding(12.dp)
-            .width(if (widgetWide) 320.dp else 210.dp)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    onDragEnd = {
-                        // Snap to anchors, clamp, persist — widget stays where you put it.
-                        val (cx, cy) = LayoutLogic.clampWidget(widgetDx, widgetDy)
-                        widgetDx = LayoutLogic.snap(cx, listOf(0f, 90f, 180f))
-                        widgetDy = LayoutLogic.snap(cy, listOf(0f, -140f, -280f, -400f))
-                        state.store.widgetDx = widgetDx; state.store.widgetDy = widgetDy
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    },
-                ) { _, drag ->
-                    val (cx, cy) = LayoutLogic.clampWidget(widgetDx + drag.x / 3, widgetDy + drag.y / 3)
-                    widgetDx = cx; widgetDy = cy
-                }
-            }) {
+            .width(if (widgetWide) 320.dp else 210.dp)) {
             Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Readout", color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onDragEnd = {
+                            val (cx, cy) = LayoutLogic.clampWidget(widgetDx, widgetDy)
+                            widgetDx = LayoutLogic.snap(cx, listOf(0f, 90f, 180f))
+                            widgetDy = LayoutLogic.snap(cy, listOf(0f, -140f, -280f, -400f))
+                            state.store.widgetDx = widgetDx; state.store.widgetDy = widgetDy
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                    ) { _, drag ->
+                        val (cx, cy) = LayoutLogic.clampWidget(widgetDx + drag.x / 3, widgetDy + drag.y / 3)
+                        widgetDx = cx; widgetDy = cy
+                    }
+                }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("⠿ Readout", color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Chip(if (widgetWide) "Narrow" else "Wide", false) {
                             widgetWide = !widgetWide; state.store.widgetWide = widgetWide
@@ -133,12 +132,15 @@ fun MapScreen(state: AppState) {
                         }
                     }
                 }
-                Text("range ${rangeM}m · base $base · zoom $zoom", color = Mx.Dim, fontSize = 11.sp)
-                state.signals.take(if (widgetWide) 8 else 4).forEach { s ->
-                    Text("${s.source} ${s.label} ~${s.estRangeM.toInt()}m ${Geo.bearingLabel(Geo.spreadAngle(s.id))}?",
-                        color = Mx.Text, fontSize = 11.sp, maxLines = 1)
+                val readoutText = buildString {
+                    append("range ${rangeM}m · base $base · zoom $zoom")
+                    state.signals.take(if (widgetWide) 8 else 4).forEach { s ->
+                        append("\n${s.source} ${s.label} ~${s.estRangeM.toInt()}m ${Geo.bearingLabel(Geo.spreadAngle(s.id))}?")
+                    }
                 }
-                Text("Drag readout to move (snaps + saved). Direction unknown — ring is range estimate.",
+                SelectableText(readoutText, Mx.Text, 11.sp)
+                CopyChip("Copy readout", readoutText)
+                Text("Drag ⠿ header to move · long-press text to highlight/copy. Direction unknown — ring is range estimate.",
                     color = Mx.Dim, fontSize = 10.sp)
             }
         }

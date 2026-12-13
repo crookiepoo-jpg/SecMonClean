@@ -60,4 +60,18 @@ object LayoutLogic {
 
     /** First wizard step that is not already done; -1 when all done (auto-skip). */
     fun firstPendingStep(done: List<Boolean>): Int = done.indexOfFirst { !it }
+
+    /** Console command history: newest first, de-duplicated, capped. Blank ignored. */
+    fun pushHistory(history: List<String>, cmd: String, cap: Int = 20): List<String> {
+        val c = cmd.trim()
+        if (c.isBlank()) return history
+        return (listOf(c) + history.filter { it != c }).take(cap)
+    }
+
+    /** History cursor: -1 = current (blank) line, 0 = newest. Clamped both ends. */
+    fun historyCursor(cursor: Int, delta: Int, size: Int): Int =
+        if (size == 0) -1 else (cursor + delta).coerceIn(-1, size - 1)
+
+    fun historyAt(history: List<String>, cursor: Int): String =
+        history.getOrNull(cursor) ?: ""
 }

@@ -1,5 +1,25 @@
 # SecMon changelog
 
+## 1.2.1 — Console RUN button + highlight/copy everywhere
+- Fix: Console command field had no visible Enter — the tall drag-chip list
+  pushed Run off-screen. Command + big mint ▶ RUN (56dp) now pinned under the
+  header, always above the keyboard (imePadding); keyboard Send submits too.
+- Tap a quick chip = runs it immediately; drag-reorder moved behind
+  "⠿ Reorder chips" toggle. Command history ↑Prev/↓Next + recent-command
+  chips; field clears after run, command echoed ("> cmd") in output, output
+  appends + auto-scrolls instead of overwriting.
+- Every input field audited: visible action button beside each (Console RUN,
+  command search Go, library/APK search, Vault Store, IMEI Decode, TV
+  endpoint Save) + IME Send/Search/Done submits. No keyboard-only submits.
+- Highlight + copy app-wide: selectable text (long-press, drag handles, Copy)
+  on Console output, pentest findings/hosts, library entries, phase help,
+  reports, Timeline, Network details, APK results, Vault entries, map
+  readout + MGRS, KV values. Explicit Copy buttons: Copy all + Share
+  (Console), Copy finding/target, Copy IP/MAC/host, Copy report/last report,
+  Copy entry, Copy package/details, Copy readout, Timeline Copy all.
+- Gestures kept distinct: text selection on text areas; drag-reorder only on
+  ⠿ handles/tiles (map readout drags by its ⠿ header now).
+
 ## 1.2.0 — drag-and-drop + plug-and-play ease of use
 - Drag-and-drop everywhere: Home tool tiles, bottom nav (sideways), Console quick
   chips, Pentest phase cards — long-press, lift (scale/shadow/haptic), live swap,

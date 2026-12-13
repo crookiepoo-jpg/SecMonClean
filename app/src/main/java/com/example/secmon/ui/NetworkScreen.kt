@@ -60,8 +60,9 @@ fun NetworkScreen(state: AppState) {
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(s.label, color = Mx.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("${s.source} · ${s.detail}", color = Mx.Dim, fontSize = 11.sp)
+                            SelectableText(s.label, Mx.Text, 15.sp)
+                            SelectableText("${s.source} · ${s.detail}", Mx.Dim, 11.sp)
+                            CopyChip("Copy", "${s.label} · ${s.source} · ${s.detail}")
                             Text("rssi ${s.rssi ?: "?"} · ~${s.estRangeM.toInt()} m · ${if (s.approved) "approved" else "unapproved"}",
                                 color = if (s.approved) Mx.Phosphor else Mx.Amber, fontSize = 11.sp)
                         }
