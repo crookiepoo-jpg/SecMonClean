@@ -19,7 +19,7 @@ class PureLogicTest {
     }
     @Test fun bearingAndSpread() {
         assertEquals("N", Geo.bearingLabel(0.0)); assertEquals("E", Geo.bearingLabel(90.0))
-        assertEquals(Geo.spreadAngle("wifi:aa"), Geo.spreadAngle("wifi:aa"))
+        assertEquals(Geo.spreadAngle("wifi:aa"), Geo.spreadAngle("wifi:aa"), 0.001)
     }
     @Test fun rangeEstimate() {
         assertEquals(5.0, Signal("a", Source.WIFI, "x", "", -40).estRangeM, 0.01)
