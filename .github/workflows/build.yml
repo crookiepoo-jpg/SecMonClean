@@ -20,10 +20,10 @@ jobs:
           KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}"
           KEY_ALIAS: "${{ secrets.KEY_ALIAS }}"
           KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}"
-        run: gradle testReleaseUnitTest assembleRelease --stacktrace
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
-        with: { name: secmon-clean, path: app/build/outputs/apk/release/*.apk }
+        with: { name: secmon-clean, path: app/build/outputs/apk/debug/*.apk }
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
-        with: { files: app/build/outputs/apk/release/*.apk }
+        with: { files: app/build/outputs/apk/debug/*.apk }
