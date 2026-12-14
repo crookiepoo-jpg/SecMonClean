@@ -1,5 +1,17 @@
 # SecMon changelog
 
+## 1.2.9 — approve mine: own network/extenders out of OSINT noise
+- Console `approve mine` / `identify mine`: identifies connected SSID/BSSID,
+  same-SSID mesh/extender BSSIDs, gateway, this phone, LAN hosts; numbered
+  list, `approve mine all` or `approve mine 1,3` to pick. Network section:
+  Identify mine + Approve mine all + per-candidate/per-row Approve/Unapprove.
+- Approved BSSIDs/SSIDs/MACs/IPs saved persistently (Store). Approved/mine
+  hidden from OSINT Map (Show mine toggle to peek) + Home attention only.
+- Pentest findings and Network/LAN still show approved gear in full,
+  labelled Approved/mine — no suppression there, real exposure stays visible.
+- Manage: `approved list`, `approved clear`. Help: Pentest phase help
+  "Approve mine (noise control)" + README how-to.
+
 ## 1.2.1 — Console RUN button + highlight/copy everywhere
 - Fix: Console command field had no visible Enter — the tall drag-chip list
   pushed Run off-screen. Command + big mint ▶ RUN (56dp) now pinned under the

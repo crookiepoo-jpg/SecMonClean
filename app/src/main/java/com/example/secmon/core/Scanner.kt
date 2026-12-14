@@ -24,6 +24,20 @@ class Scanner(private val ctx: Context) {
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
+    /** Current Wi-Fi connection: SSID/BSSID/self IP/gateway for approve-mine. */
+    @SuppressLint("MissingPermission", "DEPRECATION")
+    fun currentConnection(): ConnectionInfo = runCatching {
+        val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
+        val info = wm.connectionInfo
+        fun ip(v: Int) = if (v == 0) "" else
+            "${v and 0xff}.${v shr 8 and 0xff}.${v shr 16 and 0xff}.${v shr 24 and 0xff}"
+        ConnectionInfo(
+            ssid = (info?.ssid ?: "").removeSurrounding("\""),
+            bssid = info?.bssid ?: "",
+            ip = ip(info?.ipAddress ?: 0),
+            gateway = ip(wm.dhcpInfo?.gateway ?: 0))
+    }.getOrDefault(ConnectionInfo())
+
     fun scanOnce(onDone: () -> Unit = {}) {
         scope.launch {
             val out = mutableListOf<Signal>(); val st = mutableListOf<SourceStatus>()

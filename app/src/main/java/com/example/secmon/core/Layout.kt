@@ -5,7 +5,7 @@ package com.example.secmon.core
 object LayoutLogic {
     val HOME_TOOLS = listOf("pentest", "map", "network", "console", "timeline", "vault", "safe", "netcore", "apk", "setup")
     val NAV_TABS = listOf("home", "network", "map", "timeline", "console")
-    val CONSOLE_CHIPS = listOf("bridge status", "shell ping", "scan status", "net status", "lan list", "pentest", "help")
+    val CONSOLE_CHIPS = listOf("approve mine", "bridge status", "shell ping", "scan status", "net status", "lan list", "pentest", "help")
     val PENTEST_PHASES = listOf("Recon", "Ports & banners", "Wi-Fi audit", "Exposure & ranking", "APK checks", "Report")
 
     fun encode(ids: List<String>): String = ids.joinToString(",")

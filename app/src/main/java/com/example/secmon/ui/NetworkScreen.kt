@@ -54,6 +54,32 @@ fun NetworkScreen(state: AppState) {
         Spacer(Modifier.height(8.dp))
         BigButton("▶ Pentest this network (own LAN)", { state.panel = "pentest" }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Identify mine", { state.refresh(); state.identifyMine() }, Modifier.weight(1f))
+            BigButton("Approve mine all", { state.approveMine(null) }, Modifier.weight(1f))
+        }
+        Text("Approved/mine (${state.approved.count} keys): hidden from OSINT Map + Home attention, still shown here + in Pentest.",
+            color = Mx.Dim, fontSize = 11.sp)
+        if (state.mineCandidates.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text("My network / extenders / LAN — tap Approve per item or Approve mine all",
+                    color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                state.mineCandidates.forEach { c ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            SelectableText("[${c.kind}] ${c.label}", Mx.Text, 13.sp)
+                            SelectableText(c.detail, Mx.Dim, 11.sp)
+                        }
+                        Chip("Approve", false) {
+                            state.approved = state.approved + c.approval
+                            state.store.approved = state.approved; state.refresh()
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         if (shown.isEmpty()) Text("Nothing discovered yet. Start scanning on Home, then Rescan.", color = Mx.Dim, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f)) {
             items(shown, key = { it.id }) { s ->
@@ -63,10 +89,11 @@ fun NetworkScreen(state: AppState) {
                             SelectableText(s.label, Mx.Text, 15.sp)
                             SelectableText("${s.source} · ${s.detail}", Mx.Dim, 11.sp)
                             CopyChip("Copy", "${s.label} · ${s.source} · ${s.detail}")
-                            Text("rssi ${s.rssi ?: "?"} · ~${s.estRangeM.toInt()} m · ${if (s.approved) "approved" else "unapproved"}",
+                            Text("rssi ${s.rssi ?: "?"} · ~${s.estRangeM.toInt()} m · ${if (s.approved) "Approved/mine" else "unapproved"}",
                                 color = if (s.approved) Mx.Phosphor else Mx.Amber, fontSize = 11.sp)
                         }
-                        if (!s.approved) Chip("Approve", false) { state.approve(s.id) }
+                        if (s.approved) Chip("Unapprove", true) { state.unapprove(s.id) }
+                        else Chip("Approve", false) { state.approve(s.id) }
                     }
                 }
             }

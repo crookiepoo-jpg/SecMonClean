@@ -51,6 +51,10 @@ fun MapScreen(state: AppState) {
     val loc = remember { lastLocation(ctx) }
     val zoom = when { rangeM <= 40 -> 19; rangeM <= 90 -> 18; rangeM <= 200 -> 17; rangeM <= 400 -> 16; else -> 15 }
     var tiles by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
+    var showMine by remember { mutableStateOf(false) }
+    // Approved/mine hidden from OSINT Map by default (still in Pentest + Network/LAN)
+    val mapSignals = if (showMine) state.signals else state.signals.filter { !it.approved }
+    val hiddenMine = state.signals.size - mapSignals.size
 
     LaunchedEffect(loc, zoom, base) {
         if (loc != null) tiles = withContext(Dispatchers.IO) { fetchTiles(loc.first, loc.second, zoom, base) }
@@ -75,7 +79,7 @@ fun MapScreen(state: AppState) {
                     style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
             }
             drawCircle(Mx.Blue, 9f, c) // you
-            state.signals.forEach { s ->
+            mapSignals.forEach { s ->
                 val ang = Math.toRadians(Geo.spreadAngle(s.id))
                 val frac = (s.estRangeM / rangeM).coerceIn(0.05, 1.0)
                 val r = (frac * size.minDimension / 2).toFloat()
@@ -86,13 +90,18 @@ fun MapScreen(state: AppState) {
         Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
             Text("OSINT Map", color = Mx.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             SelectableText(if (loc == null) "no location fix — grant location, signals still plotted by range"
-                 else "MGRS~ ${Geo.mgrsApprox(loc.first, loc.second)} · ${state.signals.size} signals",
+                 else "MGRS~ ${Geo.mgrsApprox(loc.first, loc.second)} · ${mapSignals.size} signals" +
+                    if (hiddenMine > 0) " · $hiddenMine approved/mine hidden" else "",
                 Mx.Dim, 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(30 to "100ft", 80 to "1 blk", 160 to "2 blk", 320 to "3+ blk").forEach { (m, label) ->
                     Chip(label, rangeM == m) { rangeM = m; state.store.mapRangeM = m }
                 }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(if (showMine) "Hide mine" else "Show mine", showMine) { showMine = !showMine }
             }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -134,7 +143,7 @@ fun MapScreen(state: AppState) {
                 }
                 val readoutText = buildString {
                     append("range ${rangeM}m · base $base · zoom $zoom")
-                    state.signals.take(if (widgetWide) 8 else 4).forEach { s ->
+                    mapSignals.take(if (widgetWide) 8 else 4).forEach { s ->
                         append("\n${s.source} ${s.label} ~${s.estRangeM.toInt()}m ${Geo.bearingLabel(Geo.spreadAngle(s.id))}?")
                     }
                 }

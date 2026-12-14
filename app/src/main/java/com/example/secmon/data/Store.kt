@@ -1,6 +1,7 @@
 package com.example.secmon.data
 
 import android.content.Context
+import com.example.secmon.core.ApprovedSet
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.TimelineEvent
 import java.security.SecureRandom
@@ -17,6 +18,19 @@ class Store(ctx: Context) {
     var mapBase: String get() = prefs.getString("map_base", "hybrid") ?: "hybrid"; set(v) = prefs.edit().putString("map_base", v).apply()
     var approvedIds: Set<String> get() = prefs.getStringSet("approved", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("approved", v).apply()
+    // Approved own network/extenders/devices (v1.2.9): BSSIDs/SSIDs/MACs/IPs + legacy ids
+    var approved: ApprovedSet
+        get() = ApprovedSet(
+            prefs.getStringSet("approved_bssids", emptySet()) ?: emptySet(),
+            prefs.getStringSet("approved_ssids", emptySet()) ?: emptySet(),
+            prefs.getStringSet("approved_macs", emptySet()) ?: emptySet(),
+            prefs.getStringSet("approved_ips", emptySet()) ?: emptySet(),
+            approvedIds).normalized()
+        set(v) { val n = v.normalized(); approvedIds = n.ids
+            prefs.edit().putStringSet("approved_bssids", n.bssids)
+                .putStringSet("approved_ssids", n.ssids)
+                .putStringSet("approved_macs", n.macs)
+                .putStringSet("approved_ips", n.ips).apply() }
     // Plug-and-play + drag-and-drop layout (v1.2)
     var setupDone: Boolean get() = prefs.getBoolean("setup_done", false); set(v) = prefs.edit().putBoolean("setup_done", v).apply()
     var tvEndpoint: String get() = prefs.getString("tv_endpoint", "") ?: ""; set(v) = prefs.edit().putString("tv_endpoint", v.trim()).apply()

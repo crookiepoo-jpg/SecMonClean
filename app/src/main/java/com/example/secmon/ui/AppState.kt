@@ -27,6 +27,8 @@ class AppState(ctx: Context) {
     var chipOrder by mutableStateOf(store.order("chips", LayoutLogic.CONSOLE_CHIPS))
     var phaseOrder by mutableStateOf(store.order("phases", LayoutLogic.PENTEST_PHASES))
     var pinnedFindings by mutableStateOf(store.pinnedFindings)
+    var approved by mutableStateOf(store.approved)
+    var mineCandidates by mutableStateOf<List<MineCandidate>>(emptyList())
     var showSetup by mutableStateOf(!store.setupDone)
     var requestPerms: (List<String>) -> Unit = {}
     private fun snapshotLayout() {
@@ -78,8 +80,8 @@ class AppState(ctx: Context) {
 
     fun refresh() {
         scanner.scanOnce {
-            val approved = store.approvedIds
-            signals = scanner.signals.map { it.copy(approved = it.id in approved) }
+            approved = store.approved
+            signals = scanner.signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
             statuses = scanner.statuses
         }
     }
@@ -95,8 +97,52 @@ class AppState(ctx: Context) {
         store.log("safe", if (on) "Safe Mode ON" else "Safe Mode off")
     }
     fun approve(id: String) {
-        store.approvedIds = store.approvedIds + id
-        signals = signals.map { if (it.id == id) it.copy(approved = true) else it }
+        val sig = signals.firstOrNull { it.id == id }
+        approved = approved + (sig?.let { ApprovedLogic.approvalFor(it) }
+            ?: ApprovedSet(ids = setOf(id)))
+        store.approved = approved
+        signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+    }
+    fun unapprove(id: String) {
+        val sig = signals.firstOrNull { it.id == id }
+        approved = approved - (sig?.let { ApprovedLogic.approvalFor(it) }
+            ?: ApprovedSet(ids = setOf(id)))
+        store.approved = approved
+        signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+    }
+    /** Identify my network/extenders/gateway/LAN hosts; returns numbered list text. */
+    fun identifyMine(): String {
+        val conn = scanner.currentConnection()
+        mineCandidates = ApprovedLogic.identifyMine(signals, conn)
+        if (mineCandidates.isEmpty())
+            return "nothing identified — join your Wi-Fi, Start scan + Refresh, then approve mine again"
+        return buildString {
+            append("My network candidates (connected ${conn.ssid.ifBlank { "?" }} ${conn.bssid}):")
+            mineCandidates.forEachIndexed { i, c ->
+                append("\n${i + 1}. [${c.kind}] ${c.label} · ${c.detail}")
+            }
+            append("\napprove mine all  — approve everything above")
+            append("\napprove mine 1,3  — approve only those numbers")
+            append("\nApproved gear: hidden from OSINT Map + Home attention; STILL in Pentest + Network/LAN.")
+        }
+    }
+    fun approveMine(picks: List<Int>?): String {
+        if (mineCandidates.isEmpty()) identifyMine()
+        val chosen = if (picks == null) mineCandidates
+            else picks.mapNotNull { mineCandidates.getOrNull(it - 1) }
+        if (chosen.isEmpty()) return "nothing approved — run approve mine first, check numbers"
+        chosen.forEach { approved += it.approval }
+        store.approved = approved
+        signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        store.log("approved", "approved mine: ${chosen.size} candidates, ${approved.count} keys")
+        return "approved ${chosen.size} (mine). Hidden from OSINT Map + Home attention; still in Pentest + Network/LAN.\n" +
+            ApprovedLogic.describe(approved)
+    }
+    fun clearApproved(): String {
+        approved = ApprovedSet(); store.approved = approved
+        signals = signals.map { it.copy(approved = false) }
+        store.log("approved", "cleared all approvals")
+        return "all approvals cleared — everything shows everywhere again"
     }
     /** One-tap pentest: scope must be confirmed in UI first (own LAN only). */
     fun runPentest() {
@@ -156,8 +202,14 @@ class AppState(ctx: Context) {
         val out = when {
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
+            cmd == "approve mine" || cmd == "identify mine" -> { refresh(); identifyMine() }
+            cmd == "approve mine all" -> approveMine(null)
+            cmd.startsWith("approve mine ") -> approveMine(
+                cmd.removePrefix("approve mine ").split(",").mapNotNull { it.trim().toIntOrNull() })
+            cmd == "approved list" -> ApprovedLogic.describe(approved)
+            cmd == "approved clear" -> clearApproved()
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest (confirm own-LAN scope, then Run)" }
-            cmd == "help" -> "setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

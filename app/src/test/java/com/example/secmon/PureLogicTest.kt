@@ -108,6 +108,40 @@ class PureLogicTest {
         assertEquals(1, LayoutLogic.firstPendingStep(listOf(true, false, true)))
         assertEquals(-1, LayoutLogic.firstPendingStep(listOf(true, true)))
     }
+    @Test fun approvedMineMatchingAndMapSuppression() {
+        val ap1 = Signal("wifi:aa:bb:cc:00:00:01", Source.WIFI, "Henson",
+            "aa:bb:cc:00:00:01 · 5180 MHz · [WPA2-PSK-CCMP][ESS]", -40)
+        val ap2 = Signal("wifi:aa:bb:cc:00:00:02", Source.WIFI, "Henson",
+            "aa:bb:cc:00:00:02 · 2437 MHz · [ESS]", -45) // extender/backhaul-looking
+        val neighbour = Signal("wifi:dd:ee:ff:00:00:03", Source.WIFI, "Cafe",
+            "dd:ee:ff:00:00:03 · 2412 MHz · [ESS]", -70)
+        val tv = Signal("lan:192.168.4.23", Source.LAN, "192.168.4.23", "BeyondTV5")
+        val conn = ConnectionInfo("Henson", "AA:BB:CC:00:00:01", "192.168.4.28", "192.168.4.1")
+        val cands = ApprovedLogic.identifyMine(listOf(ap1, ap2, neighbour, tv), conn)
+        // connected AP + same-SSID extender + gateway + phone + LAN host; neighbour excluded
+        assertEquals(5, cands.size)
+        assertTrue(cands.any { it.kind.contains("connected") })
+        assertTrue(cands.any { it.kind == "Gateway" && it.label == "192.168.4.1" })
+        assertFalse(cands.any { it.label == "Cafe" })
+        var approved = ApprovedSet()
+        cands.forEach { approved += it.approval }
+        assertTrue(ApprovedLogic.isApproved(ap1, approved))
+        assertTrue(ApprovedLogic.isApproved(ap2, approved)) // by SSID + BSSID
+        assertTrue(ApprovedLogic.isApproved(tv, approved))  // by IP
+        assertFalse(ApprovedLogic.isApproved(neighbour, approved))
+        // OSINT/Home view hides mine; neighbour remains
+        val visible = ApprovedLogic.visibleOutsideLan(listOf(ap1, ap2, neighbour, tv), approved)
+        assertEquals(listOf(neighbour), visible)
+        // Pentest is NOT suppressed: wifi findings still include approved AP noise + real exposure
+        val findings = PentestLogic.wifiFindings(listOf(ap1, ap2))
+        assertTrue(findings.any { it.title == "Open Wi-Fi network" })
+        assertNotNull(PentestLogic.portFinding("192.168.4.1", OpenPort(1900, "UPnP/SSDP")))
+        // unapprove by subtracting one signal's keys (SSID key removed too)
+        val reduced = approved - ApprovedLogic.approvalFor(ap1)
+        assertFalse("Henson" in reduced.ssids)
+        assertTrue(ApprovedLogic.describe(ApprovedSet()).contains("approve mine"))
+        assertTrue(ApprovedLogic.describe(approved).contains("Pentest"))
+    }
     @Test fun mgrsShape() { assertTrue(Geo.mgrsApprox(32.9, -96.9).matches(Regex("\\d{2}[A-Z] \\d{5} \\d{5}"))) }
 
     @Test fun consoleHistory() {

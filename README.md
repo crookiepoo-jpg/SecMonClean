@@ -56,6 +56,17 @@ Then Console: bridge status / shell run <full Termux syntax>.
 GitHub Actions (gradle 8.9, JDK 17) testReleaseUnitTest + assembleRelease.
 Signing via KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD secrets.
 
+## Approve mine — cut OSINT noise (own network/extenders)
+1. Join home Wi-Fi, Start scan, Refresh.
+2. Console: `approve mine` — lists connected AP, same-SSID extenders,
+   gateway, this phone, LAN hosts.
+3. `approve mine all`, or pick: `approve mine 1,3`. (Or Network →
+   Identify mine → Approve per item.)
+4. Result: approved gear disappears from OSINT Map + Home attention.
+   It STILL shows in Pentest findings and Network/LAN (Approved/mine) —
+   pentest is never suppressed. Map "Show mine" peeks temporarily.
+5. Manage: `approved list`, `approved clear`, Network row Unapprove.
+
 ## Pentest quick-start (own LAN, end to end)
 Goal: find what your home network exposes and fix the worst first. ~2 minutes.
 1. Join your home Wi-Fi. Home → **Pentest** (or Network → Pentest this network).
