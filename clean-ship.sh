@@ -11,5 +11,5 @@ echo "watching run $RUN"
 gh run watch $RUN --repo crookiepoo-jpg/SecMonClean --exit-status
 rm -rf ~/downloads/clean-apk
 gh run download $RUN --repo crookiepoo-jpg/SecMonClean -D ~/downloads/clean-apk
-find ~/downloads/clean-apk -name '*.apk'
+find ~/downloads/clean-apk -name 'app-debug.apk'
 echo "BUILD PASSED - install the APK above (uninstall old SecMon first if signature mismatch)"
