@@ -8,7 +8,7 @@ android {
     signingConfigs { create("release") { if (ksPath != null) { storeFile = file(ksPath); storePassword = System.getenv("KEYSTORE_PASSWORD"); keyAlias = System.getenv("KEY_ALIAS"); keyPassword = System.getenv("KEY_PASSWORD") } } }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        if (ksPath != null) signingConfig = signingConfigs.getByName("release") } }
+        signingConfig = if (ksPath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug") } }
     lint { abortOnError = false; checkReleaseBuilds = false }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
