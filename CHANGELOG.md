@@ -1,6 +1,6 @@
 # SecMon changelog
 
-## 1.3.1 — hardcore device discovery, all sensors, Wi-Fi on/off
+## 1.3.2 — hardcore device discovery, all sensors, Wi-Fi on/off
 - Sensors: Wi-Fi BSSID/RSSI/channel/width, BLE services/tx, cell serving+neighbours,
   LAN sweep + ARP MACs + DHCP gw/dns/lease, mDNS (NsdManager), SSDP/UPnP,
   Tailscale VPN + verde tailnet/LAN node, TV vantage ports, GPS stationary status.

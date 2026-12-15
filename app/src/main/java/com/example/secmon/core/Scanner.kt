@@ -212,8 +212,8 @@ class Scanner(private val ctx: Context) {
                     val pkt = DatagramPacket(buf, buf.size)
                     try { sock.receive(pkt) } catch (e: Exception) { break }
                     val body = String(pkt.data, 0, pkt.length)
-                    val server = Regex("(?im)^SERVER:\s*(.+)").find(body)?.groupValues?.get(1)?.trim() ?: "UPnP device"
-                    val loc = Regex("(?im)^LOCATION:\s*(.+)").find(body)?.groupValues?.get(1)?.trim() ?: ""
+                    val server = Regex("""(?im)^SERVER:\s*(.+)""").find(body)?.groupValues?.get(1)?.trim() ?: "UPnP device"
+                    val loc = Regex("""(?im)^LOCATION:\s*(.+)""").find(body)?.groupValues?.get(1)?.trim() ?: ""
                     val ip = pkt.address.hostAddress ?: continue
                     if (out.none { it.id == "ssdp:$ip" })
                         out += Signal("ssdp:$ip", Source.SSDP, ip, "$server · $loc", rssi = null, confidence = 85)
