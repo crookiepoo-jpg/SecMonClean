@@ -1,6 +1,9 @@
+## 1.3.3
+- BLE scan export: Console/Bridge `ble scan [sec]` / `ble export` JSON (name/address/RSSI/kind/services/manufacturer/tx/connectable/bonded, classic bonded included) for HUB dashboard import; writes Downloads/secmon-bridge/ble.json.
+
 # SecMon changelog
 
-## 1.3.2 — hardcore device discovery, all sensors, Wi-Fi on/off
+## 1.3.3 — hardcore device discovery, all sensors, Wi-Fi on/off
 - Sensors: Wi-Fi BSSID/RSSI/channel/width, BLE services/tx, cell serving+neighbours,
   LAN sweep + ARP MACs + DHCP gw/dns/lease, mDNS (NsdManager), SSDP/UPnP,
   Tailscale VPN + verde tailnet/LAN node, TV vantage ports, GPS stationary status.

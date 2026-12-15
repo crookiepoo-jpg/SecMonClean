@@ -34,6 +34,7 @@ class Scanner(private val ctx: Context) {
     @Volatile var statuses: List<SourceStatus> = emptyList(); private set
     private var bleCallback: ScanCallback? = null
     private val bleSeen = mutableMapOf<String, Signal>()
+    private val bleDevices = mutableMapOf<String, BleDevice>()
     private val inFlight = AtomicBoolean(false)
     private val mdnsSeen = mutableMapOf<String, Signal>()
     @Volatile private var mdnsStarted = false
@@ -146,12 +147,42 @@ class Scanner(private val ctx: Context) {
         if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) return
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         if (!adapter.isEnabled) return
+        // Classic/bonded devices (audio/HID/serial paired) - every kind Android exposes.
+        if (Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            runCatching { adapter.bondedDevices.orEmpty().forEach { d ->
+                val kind = when (d.type) { 1 -> "classic bonded"; 2 -> "BLE bonded"; 3 -> "dual bonded"; else -> "bonded" }
+                synchronized(bleDevices) { bleDevices[d.address] = BleDevice(
+                    name = runCatching { d.name }.getOrNull() ?: d.address, address = d.address,
+                    kind = kind, bonded = true) }
+            } }
+        }
+        if (bleCallback != null) return
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, result: ScanResult) {
-                val name = runCatching { result.device.name }.getOrNull() ?: result.device.address
-                synchronized(bleSeen) { bleSeen["ble:${result.device.address}"] = Signal(
-                    "ble:${result.device.address}", Source.BLE, name,
-                    "${result.device.address} · ${result.scanRecord?.serviceUuids?.size ?: 0} services · tx ${result.txPower}", result.rssi, confidence = 65) }
+                val addr = result.device.address
+                val rec = result.scanRecord
+                val name = runCatching { rec?.deviceName }.getOrNull()
+                    ?: runCatching { result.device.name }.getOrNull() ?: addr
+                val services = rec?.serviceUuids.orEmpty().map { it.uuid.toString() }
+                val mfr = buildString {
+                    val data = rec?.manufacturerSpecificData
+                    if (data != null) for (i in 0 until data.size()) {
+                        val id = data.keyAt(i); val bytes = data.valueAt(i)
+                        append("%04x:".format(id))
+                        append(bytes.take(12).joinToString("") { "%02x".format(it) })
+                        append(" ")
+                    }
+                }.trim()
+                val bonded = runCatching { result.device.bondState == 12 }.getOrDefault(false)
+                val dev = BleDevice(name, addr, result.rssi,
+                    BleExportLogic.kindOf(services, mfr, bonded), services, mfr,
+                    if (result.txPower == Int.MIN_VALUE) null else result.txPower,
+                    runCatching { result.isConnectable }.getOrNull(), bonded)
+                synchronized(bleDevices) { bleDevices[addr] = dev }
+                synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
+                    "ble:$addr", Source.BLE, name,
+                    "$addr · ${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
+                    result.rssi, confidence = 70) }
             }
         }
         bleCallback = cb
@@ -162,6 +193,13 @@ class Scanner(private val ctx: Context) {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         bleCallback?.let { runCatching { adapter.bluetoothLeScanner?.stopScan(it) } }
         bleCallback = null
+    }
+    /** BLE export JSON for HUB dashboard. scanSeconds>0: (re)start scan and wait. */
+    fun bleExportJson(scanSeconds: Int = 0): String {
+        if (scanSeconds > 0) { startBle(); Thread.sleep(scanSeconds.coerceIn(1, 20) * 1000L) }
+        val st = bleStatus()
+        val devices = synchronized(bleDevices) { bleDevices.values.toList() }
+        return BleExportLogic.toJson(devices, "${st.state}: ${st.detail}")
     }
     private fun channelOf(freq: Int): Int = when {
         freq in 2412..2484 -> (freq - 2407) / 5

@@ -216,4 +216,16 @@ class PureLogicTest {
         assertEquals(1.0, PentestLogic.progress(4, 1.0), 0.001)
         assertEquals(0.0, PentestLogic.progress(1, 0.0), 0.001)
     }
+
+    @Test fun bleExportJson() {
+        val j = BleExportLogic.toJson(listOf(
+            BleDevice("TV \"remote\"", "AA:BB:CC:DD:EE:FF", -55, "HID keyboard/mouse",
+                listOf("00001812-0000-1000-8000-00805f9b34fb"), "004c:0215", -59, true, true, 123L),
+            BleDevice("beacon", "11:22:33:44:55:66", -90, "BLE peripheral")), "ok: 2 devices")
+        assertTrue(j.contains("\"source\":\"secmon-ble\"")); assertTrue(j.contains("\"count\":2"))
+        assertTrue(j.contains("TV \\\"remote\\\"")); assertTrue(j.contains("\"rssi\":-55"))
+        assertTrue(j.indexOf("AA:BB") < j.indexOf("11:22")) // strongest first
+        assertEquals("HID keyboard/mouse", BleExportLogic.kindOf(listOf("00001812-x"), "", false))
+        assertEquals("Apple device/beacon", BleExportLogic.kindOf(emptyList(), "004c:0215", false))
+    }
 }

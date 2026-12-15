@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
  *   shell done <id> <exit>-> records completion, output read from shared file
  *   ping                  -> "PONG"
  */
-class Bridge(private val store: Store, private val sharedDir: File) {
+class Bridge(private val store: Store, private val sharedDir: File, private val scanner: Scanner? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var server: ServerSocket? = null
     val jobs = ConcurrentLinkedQueue<ShellJob>()
@@ -68,6 +68,15 @@ class Bridge(private val store: Store, private val sharedDir: File) {
             val cmd = parts[1].trim()
             when {
                 cmd == "ping" -> out.write("PONG\n")
+                cmd == "ble export" || cmd == "ble status" || cmd.startsWith("ble scan") -> {
+                    val secs = if (cmd.startsWith("ble scan"))
+                        cmd.removePrefix("ble scan").trim().toIntOrNull() ?: 8 else 0
+                    val json = scanner?.bleExportJson(secs)
+                        ?: "{\"ok\":false,\"source\":\"secmon-ble\",\"status\":\"scanner unavailable\",\"count\":0,\"devices\":[]}"
+                    runCatching { sharedDir.mkdirs(); File(sharedDir, "ble.json").writeText(json) }
+                    store.log("ble", "export ${json.length} bytes scan=${secs}s")
+                    out.write(json + "\n")
+                }
                 cmd == "shell poll" -> {
                     val job = jobs.firstOrNull { it.state == "queued" }
                     if (job == null) out.write("NONE\n") else {

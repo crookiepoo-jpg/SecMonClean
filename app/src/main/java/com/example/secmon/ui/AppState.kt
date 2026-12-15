@@ -14,7 +14,7 @@ class AppState(ctx: Context) {
     val store = Store(ctx)
     val scanner = Scanner(ctx)
     val vault = Vault(ctx)
-    val bridge = Bridge(store, File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "secmon-bridge"))
+    val bridge = Bridge(store, File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "secmon-bridge"), scanner)
     var signals by mutableStateOf<List<Signal>>(emptyList())
     var statuses by mutableStateOf<List<SourceStatus>>(emptyList())
     var scanning by mutableStateOf(store.scanOn)
@@ -244,8 +244,11 @@ class AppState(ctx: Context) {
                 cmd.removePrefix("approve mine ").split(",").mapNotNull { it.trim().toIntOrNull() })
             cmd == "approved list" -> ApprovedLogic.describe(approved)
             cmd == "approved clear" -> clearApproved()
+            cmd == "ble scan" || cmd == "ble export" -> { scanner.startBle()
+                "BLE scan running - wait ~8s, then ble export (JSON for HUB dashboard). " +
+                scanner.bleExportJson(0).take(900) }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
-            cmd == "help" -> "approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
