@@ -1,0 +1,191 @@
+package com.example.secmon.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.secmon.core.VerdeLogic
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+/** CORE Verde: Portal camera + Guard + Intrusion, one tab. Samsung-only. */
+@Composable
+fun VerdeScreen(state: AppState) {
+    var seg by remember { mutableStateOf("camera") }
+    var paste by remember { mutableStateOf("") }
+    var frame by remember { mutableStateOf<Bitmap?>(null) }
+    var frameMsg by remember { mutableStateOf("") }
+    val vs = state.verdeState
+    LaunchedEffect(Unit) {
+        if (vs.phase == "IDLE") state.verdeConnect()
+        while (true) { delay(15000); state.verdeRefresh() }
+    }
+    LaunchedEffect(seg, vs.phase) {
+        if (seg != "camera") return@LaunchedEffect
+        while (true) {
+            if (state.verdeState.phase == "LIVE") {
+                val bmp = runCatching { state.verde.snapshot() }.getOrNull()
+                if (bmp != null) { frame = bmp; frameMsg = "" }
+                else frameMsg = "camera snapshot failed — VerdeCam may be restarting"
+            }
+            delay(2500)
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("VERDE", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Pill(vs.phase, if (vs.phase == "LIVE") Mx.Phosphor else Mx.Amber)
+        }
+        Text(vs.detail, color = Mx.Dim, fontSize = 12.sp)
+        if (vs.banner.isNotBlank())
+            Text(vs.banner, color = Mx.Cyan, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("camera" to "Camera", "guard" to "Guard", "intrusion" to "Intrusion")
+                .forEach { (id, label) -> Chip(label, seg == id) { seg = id } }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton(if (state.verdeBusy) "Working…" else "Connect",
+                { state.verdeConnect() }, Modifier.weight(1f))
+            BigButton("Refresh", { state.verdeRefresh() }, Modifier.weight(1f))
+        }
+        if (vs.phase == "NEED TOKEN" || vs.phase == "CONNECT FAILED") {
+            Spacer(Modifier.height(10.dp))
+            Card(Modifier.fillMaxWidth()) {
+                Text("Node token (saved encrypted, never shown again)", color = Mx.Dim, fontSize = 12.sp)
+                ActionField("Paste token", paste, { paste = it }, "Connect",
+                    { state.verdeConnect(paste.trim()); paste = "" })
+            }
+        }
+        when (seg) {
+            "camera" -> {
+                SectionTitle("Live camera — snapshot poll 2.5s")
+                Card(Modifier.fillMaxWidth()) {
+                    val bmp = frame
+                    if (bmp != null) Image(bmp.asImageBitmap(), "Verde camera",
+                        Modifier.fillMaxWidth().aspectRatio(4f / 3f),
+                        contentScale = ContentScale.Crop)
+                    else Text(if (vs.phase == "LIVE") "Waiting for frame… $frameMsg"
+                        else "CAMERA OFFLINE — connect first", color = Mx.Amber, fontSize = 14.sp)
+                    if (frameMsg.isNotBlank() && bmp != null)
+                        Text(frameMsg, color = Mx.Amber, fontSize = 11.sp)
+                }
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("boost", "balanced", "quality").forEach { mode ->
+                        Chip(mode.uppercase(), false) {
+                            state.verdeCommand("Camera $mode", "/camera/mode?mode=$mode")
+                        }
+                    }
+                }
+                vs.status?.let { st ->
+                    SectionTitle("Node status")
+                    Card(Modifier.fillMaxWidth()) {
+                        KV("route", VerdeLogic.routeLabel(vs.base) + " " + vs.base)
+                        KV("version", st.optString("version", "?"))
+                        KV("battery", st.optJSONObject("battery")?.toString()?.take(120) ?: "?")
+                        KV("power", st.optJSONObject("power_opt")?.optString("profile", "?") ?: "?")
+                        KV("uptime", st.optLong("uptime_s", -1).let {
+                            if (it < 0) "?" else "${it / 3600}h ${(it % 3600) / 60}m" })
+                    }
+                }
+            }
+            "guard" -> {
+                SectionTitle("Guard — Samsung commands only")
+                Card(Modifier.fillMaxWidth()) {
+                    val g = vs.guard
+                    KV("locked", g?.optBoolean("locked")?.toString() ?: "?")
+                    KV("enabled", g?.optBoolean("enabled")?.toString() ?: "?")
+                    KV("pending", g?.optJSONObject("pending")?.toString()?.take(100) ?: "none")
+                    KV("last command", g?.optString("last_command", "?") ?: "?")
+                    KV("checks", g?.optInt("checks", -1)?.toString() ?: "?")
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("LOCK NOW", { state.verdeCommand("LOCK NOW", "/guard/command",
+                        VerdeLogic.guardCommandBody("lock"), tokenHeader = true) },
+                        Modifier.weight(1f), color = Mx.Bad)
+                    BigButton("UNLOCK", { state.verdeCommand("UNLOCK", "/guard/command",
+                        VerdeLogic.guardCommandBody("unlock"), tokenHeader = true) },
+                        Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("CHECK NODE", { state.verdeCommand("CHECK NODE", "/guard/check",
+                        "{}", tokenHeader = true) }, Modifier.weight(1f))
+                    BigButton("RESTART NODE", { state.verdeCommand("RESTART NODE", "/guard/command",
+                        VerdeLogic.guardCommandBody("restart_node"), tokenHeader = true) },
+                        Modifier.weight(1f), color = Mx.Amber)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 15, 30).forEach { mins ->
+                        Chip("Approve ${mins}m", false) {
+                            state.verdeCommand("APPROVE ${mins}m", "/guard/approve",
+                                JSONObject().put("minutes", mins).toString(), tokenHeader = true)
+                        }
+                    }
+                    Chip("Deny", false) {
+                        state.verdeCommand("DENY", "/guard/deny", "{}", tokenHeader = true)
+                    }
+                }
+                SectionTitle("Power optimizer")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("Optimize power", { state.verdeCommand("POWER OPTIMIZE",
+                        "/power/optimize", "{}", tokenHeader = true) }, Modifier.weight(1f))
+                    BigButton("Rollback", { state.verdeCommand("POWER ROLLBACK",
+                        "/power/rollback", "{}", tokenHeader = true) }, Modifier.weight(1f))
+                }
+            }
+            else -> {
+                SectionTitle("Intrusion Center")
+                val ev = vs.events
+                Card(Modifier.fillMaxWidth()) {
+                    KV("unacked", ev?.optInt("unacked", -1)?.toString() ?: "?")
+                    KV("intrusion alerts", ev?.optBoolean("intrusion_enabled", true)?.toString() ?: "?")
+                    KV("lockdown", ev?.optBoolean("lockdown", false)?.toString() ?: "?")
+                    val arr = ev?.optJSONArray("events")
+                    if (arr == null || arr.length() == 0)
+                        Text("No events loaded — Connect + Refresh.", color = Mx.Dim, fontSize = 12.sp)
+                    else for (i in maxOf(0, arr.length() - 12) until arr.length()) {
+                        val e = arr.optJSONObject(i) ?: continue
+                        Text("${e.optString("severity", "?").uppercase()} · ${e.optString("kind", "?")} · " +
+                            "${e.optString("ip", "")} ${e.optString("detail", "").take(90)}" +
+                            if (e.optBoolean("acked")) " ✓" else "",
+                            color = if (e.optString("severity") == "critical") Mx.Bad else Mx.Text,
+                            fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("Ack all", { state.verdeCommand("ACK ALL", "/security/ack",
+                        JSONObject().put("id", "all").toString()) }, Modifier.weight(1f))
+                    BigButton("Intrusion ON/OFF", {
+                        val on = !(ev?.optBoolean("intrusion_enabled", true) ?: true)
+                        state.verdeCommand("INTRUSION ${if (on) "ON" else "OFF"}",
+                            "/security/intrusion", JSONObject().put("on", on).toString(),
+                            tokenHeader = true)
+                    }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                BigButton("LOCKDOWN toggle (confirm in banner)", {
+                    val on = !(ev?.optBoolean("lockdown", false) ?: false)
+                    state.verdeCommand("LOCKDOWN ${if (on) "ON" else "OFF"}",
+                        "/security/lockdown", JSONObject().put("on", on).toString(),
+                        tokenHeader = true)
+                }, Modifier.fillMaxWidth(), color = Mx.Bad)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

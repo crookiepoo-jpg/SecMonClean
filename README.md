@@ -1,3 +1,53 @@
+# CORE 2.0.0 — SecMon + Verde Portal + HUB, one product
+Unified redesign. Same package `com.example.secmon` + same stable signing
+keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
+prefs/token/layout/approvals survive. Verde Portal and HUB are no longer
+separate front doors: their functionality lives in CORE tabs; the verde
+node server (`node/node_server.py`, Guard v1.6 / node v2.1 endpoints) and
+HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
+
+## Tabs (5, never more)
+- **Home** — digest verdict, Verde/ADB/Bridge state, health Fix list,
+  attention, Safe Mode, drag-reorder tools.
+- **Scan** — Digest (HUB v3.1 one-screen, all sections BLE/WiFi/Cell/LAN/
+  WAN/ADB/Verde/TV/SecMon/NFC, color-coded, BLE grouped, way-in + detected
+  source per row, tap to expand) · OSINT Map · Network · Pentest.
+- **Verde** — Camera (snapshot poll, boost/balanced/quality) · Guard
+  (LOCK NOW/UNLOCK/CHECK/RESTART/APPROVE/DENY, power optimize) ·
+  Intrusion Center (events, ack-all, intrusion ON/OFF, lockdown).
+  Token login LAN `192.168.4.26:8788` then tailnet `100.86.112.88:8788`,
+  token Keystore-encrypted, deep-link `core://connect?token=…`
+  (legacy `verdeportal://connect` still works).
+- **Devices** — group table (Samsung parent, verde/TV peers), Mesh/ADB
+  shield state + WAN, fused scan devices with Approve, Timeline.
+- **Console** — Termux Bridge shell, chips, `digest`, `verde connect|lock|
+  unlock|check`, `mesh check`, `rf live`, `ble scan`, `approve mine`,
+  `pentest`, `help`. Big RUN button always visible.
+
+## Preserved, not duplicated
+- SecMon RF/BLE/cell/NFC scanner, Bridge `rf live`/`ble export` JSON for HUB,
+  pentest + library, OSINT map, Vault, Network Core, APK Analyzer.
+- Verde node endpoints exactly: `/health /api/login /status
+  /camera/snapshot|stream|mode|health /security/* /guard/* /power/*
+  /update/*`. Server-push updates verde; Portal app can be retired once
+  CORE camera/guard verified on-device (keep until then).
+- HUB digest logic ported to `HubDigest.kt` (grouping, verdict, way-in,
+  sane distance, cell carrier decode); `hub` CLI still in `scripts/hub/`.
+- Approved/mine hidden OSINT/Home attention only; Pentest + Network/LAN
+  still show them. ADB listed, never auto-used; debugging OFF steady-state.
+
+## Ship (exact SecMon 4-part, zip only)
+```bash
+ls ~/downloads/core-v2.0.0.zip
+bash ~/downloads/secmon-clean/scripts/ship.sh
+bash ~/downloads/secmon-clean/scripts/install-core.sh
+```
+APK auto-downloads exact version, opens at exact file; tap Update manually
+(installer hangs if auto-launched). Signing keys left blank as directed;
+release falls back to stable committed debug keystore.
+
+
+---
 # SecMon clean 1.3.4
 Fresh rebuild — not a patch on the v0.43-v0.57 line. Kotlin + Jetpack Compose,
 package com.example.secmon (installs over existing SecMon with same signing key).

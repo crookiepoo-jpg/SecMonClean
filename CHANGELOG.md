@@ -1,3 +1,19 @@
+# CORE changelog
+
+## 2.0.0 — unified product: SecMon + Verde Portal + HUB
+- One Samsung app, 5 tabs: Home digest / Scan (Digest·OSINT·Network·Pentest)
+  / Verde (Camera·Guard·Intrusion) / Devices (group·Mesh·Timeline) / Console.
+- HUB v3.1 digest ported in-app: all sections, color-coded, BLE grouped
+  (rotating tags collapse), way-in + detected source, sane distance, cell decode.
+- Verde Portal merged: token login LAN→tailnet, camera snapshot + modes,
+  Guard Samsung-only commands with banner feedback, Intrusion Center,
+  power optimizer. Node endpoints preserved; node_server.py (Guard v1.6)
+  + HUB scripts included in zip.
+- Devices/Mesh: group table, ADB shield check verde/TV, WAN lookup, fused
+  devices + Approve. Console: digest/verde/mesh commands + chips.
+- Same package/signing/repo: updates in place over SecMon 1.3.4.
+  Cleartext scoped to verde/TV/router IPs only (network security config).
+
 ## 1.3.4
 - Bridge RF live pull: `rf live [sec] [interval]` JSON-lines BLE/Wi-Fi/cell/NFC + diagnostics/fixes; `rf diag|status`, wifi/cell/nfc aliases. Console rf/rf live. NFC status (tag tap foreground only).
 

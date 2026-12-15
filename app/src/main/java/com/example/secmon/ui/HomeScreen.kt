@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.secmon.core.HubDigest
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.delay
@@ -26,8 +27,30 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     val refreshTick = tick
     LaunchedEffect(Unit) { while (true) { tick++; delay(3000) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("SECMON", color = Mx.Phosphor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("clean 1.2 · situation · drag tiles to make it yours", color = Mx.Dim, fontSize = 12.sp)
+        Text("CORE", color = Mx.Phosphor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("SecMon + Verde Portal + HUB · one product · drag tiles to make it yours", color = Mx.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth()) {
+            val rows = HubDigest.rows(state.signals, state.verdeState.phase == "LIVE",
+                state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("DIGEST " + HubDigest.verdict(rows),
+                    color = severityColor(HubDigest.verdict(rows)),
+                    fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Pill("Verde " + state.verdeState.phase,
+                    if (state.verdeState.phase == "LIVE") Mx.Phosphor else Mx.Amber)
+            }
+            Text(HubDigest.summaryLine(state.signals, rows), color = Mx.Dim, fontSize = 12.sp)
+            Text("ADB verde " + when (state.meshVerdeAdb) { true -> "OPEN!"; false -> "closed ✓"; null -> "?" } +
+                " · TV " + when (state.meshTvAdb) { true -> "OPEN!"; false -> "closed ✓"; null -> "?" } +
+                " · Bridge " + if (state.bridge.running) "ON" else "OFF",
+                color = Mx.Text, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Scan digest", { go("scan") }, Modifier.weight(1f))
+                BigButton("Verde camera", { go("verde") }, Modifier.weight(1f))
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -102,11 +125,14 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
 
         SectionTitle("Tools — long-press drag to reorder")
         val tools: Map<String, Pair<String, () -> Unit>> = mapOf(
+            "scan" to ("◉ Scan — digest · OSINT · Network · Pentest" to { go("scan") }),
+            "verde" to ("⬢ Verde — camera · Guard · Intrusion" to { go("verde") }),
+            "devices" to ("⬣ Devices — group · Mesh · Timeline" to { go("devices") }),
             "pentest" to ("▶ Pentest — recon · Wi-Fi · exposure · findings" to { state.panel = "pentest" }),
-            "map" to ("OSINT Map — street map + signals" to { go("map") }),
-            "network" to ("Network — discovery + topology" to { go("network") }),
+            "map" to ("OSINT Map — street map + signals" to { go("scan") }),
+            "network" to ("Network — discovery + topology" to { go("scan") }),
             "console" to ("Console — Termux bridge shell" to { go("console") }),
-            "timeline" to ("Timeline — case log" to { go("timeline") }),
+            "timeline" to ("Timeline — case log" to { go("devices") }),
             "vault" to ("Vault — encrypted store" to { state.panel = "vault" }),
             "safe" to ("Safe Mode info" to { state.panel = "safe" }),
             "netcore" to ("Network Core — carrier/cell" to { state.panel = "netcore" }),

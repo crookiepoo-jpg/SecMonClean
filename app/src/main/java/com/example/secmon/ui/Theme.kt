@@ -36,7 +36,8 @@ object Mx {
     val Bg = Color(0xFF050807); val Panel = Color(0xFF0C1210); val Surface2 = Color(0xFF14201B)
     val Line = Color(0xFF234036); val Phosphor = Color(0xFF3DFFA8); val Text = Color(0xFFE8F5EE)
     val Dim = Color(0xFF9FB8AD); val Amber = Color(0xFFFFC24D); val Bad = Color(0xFFFF5A5A)
-    val Blue = Color(0xFF4DC3FF)
+    val Blue = Color(0xFF4DC3FF); val Magenta = Color(0xFFFF4DD8); val Orange = Color(0xFFFF9F43)
+    val Violet = Color(0xFFB388FF); val Cyan = Color(0xFF4DE8FF)
 }
 
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

@@ -1,0 +1,162 @@
+package com.example.secmon.core
+
+import kotlin.math.pow
+
+/** HUB v3.1 digest logic, ported into CORE (pure, unit-testable).
+ *  One-screen, color-coded by section in UI, BLE grouped so rotating
+ *  unnamed tags never flood the screen. Raw IDs only in detail. */
+data class DigestRow(
+    val section: String, val label: String, val detail: String,
+    val rssi: Int? = null, val severity: String = "OK",
+    val wayIn: String = "", val detected: String = "",
+    val approved: Boolean = false, val count: Int = 1,
+)
+
+object HubDigest {
+    val SECTIONS = listOf("BLE", "WiFi", "Cell", "LAN", "WAN", "ADB", "Verde", "TV", "SecMon", "NFC")
+
+    /** Path-loss distance. tx defaults -59 dBm @1m; capped sane (HUB bug was 10^9 m). */
+    fun distanceM(rssi: Int?, txPower: Int? = null): Double {
+        if (rssi == null) return 0.0
+        val tx = (txPower ?: -59).coerceIn(-90, 0)
+        return 10.0.pow((tx - rssi) / 20.0).coerceIn(0.1, 80.0)
+    }
+    fun distanceLabel(rssi: Int?, txPower: Int? = null): String =
+        if (rssi == null) "" else "~%.1fm".format(distanceM(rssi, txPower))
+
+    fun bleKind(s: Signal): String =
+        s.detail.split("·").getOrNull(1)?.trim()?.ifBlank { "BLE peripheral" } ?: "BLE peripheral"
+    fun bleTx(s: Signal): Int? =
+        Regex("tx (-?\\d+)").find(s.detail)?.groupValues?.get(1)?.toIntOrNull()
+    fun isNamedBle(s: Signal): Boolean {
+        val addr = s.id.removePrefix("ble:")
+        return s.label.isNotBlank() && !s.label.equals(addr, true) &&
+            !Regex("^[0-9A-Fa-f:]{17}$").matches(s.label)
+    }
+    fun bleSeverity(s: Signal): String {
+        val d = (s.label + " " + s.detail).lowercase()
+        return when {
+            ("hid" in d || "tracker" in d || "exposure" in d) && !s.approved -> "CRITICAL"
+            !s.approved && (s.rssi ?: -999) >= -60 -> "WARNING"
+            else -> "OK"
+        }
+    }
+    fun bleLabel(s: Signal): String = when {
+        isNamedBle(s) -> s.label
+        "hid" in bleKind(s).lowercase() -> "BLE HID device"
+        "tracker" in bleKind(s).lowercase() || "exposure" in bleKind(s).lowercase() -> "BLE tracker-like"
+        "apple" in bleKind(s).lowercase() -> "Apple beacon"
+        else -> "BLE ${bleKind(s)}"
+    }
+
+    /** Named/critical/approved individual; unnamed background grouped by kind. */
+    fun bleRows(signals: List<Signal>, top: Int = 5): List<DigestRow> {
+        val ble = signals.filter { it.source == Source.BLE }
+            .sortedWith(compareByDescending<Signal> { bleSeverity(it) == "CRITICAL" }
+                .thenByDescending { it.rssi ?: -999 })
+        val individual = ble.filter { isNamedBle(it) || bleSeverity(it) == "CRITICAL" || it.approved }
+        val background = ble - individual.toSet()
+        val rows = individual.map { s ->
+            DigestRow("BLE", bleLabel(s),
+                "${bleKind(s)} · ${distanceLabel(s.rssi, bleTx(s))}" + if (s.approved) " · mine" else "",
+                s.rssi, bleSeverity(s),
+                if (bleSeverity(s) == "CRITICAL") "HID pairing / tracker following — reject pairing, locate"
+                else "BLE advertisement — identify or approve if yours",
+                "SecMon BLE advertisement scan", s.approved)
+        }.toMutableList()
+        background.groupBy { bleKind(it) }.entries
+            .sortedByDescending { it.value.maxOf { s -> s.rssi ?: -999 } }
+            .forEach { (kind, group) ->
+                val best = group.maxByOrNull { it.rssi ?: -999 }!!
+                rows += DigestRow("BLE", "${group.size}x $kind (grouped)",
+                    "strongest of ${group.size} · ${distanceLabel(best.rssi, bleTx(best))}",
+                    best.rssi, "OK", "background advertisements — expand in Scan for raw IDs",
+                    "SecMon BLE advertisement scan", count = group.size)
+            }
+        return rows.sortedWith(compareByDescending<DigestRow> { it.severity == "CRITICAL" }
+            .thenByDescending { it.rssi ?: -999 }).take(top.coerceAtLeast(1)) +
+            if (rows.size > top) listOf(DigestRow("BLE", "+${rows.size - top} more BLE rows",
+                "grouped background — tap Scan > Digest > All BLE", severity = "OK",
+                detected = "SecMon BLE advertisement scan")) else emptyList()
+    }
+
+    fun cellLabel(s: Signal): String {
+        val mcc = Regex("mMcc=(\\d+)").find(s.detail)?.groupValues?.get(1)
+        val mnc = Regex("mMnc=(\\d+)").find(s.detail)?.groupValues?.get(1)
+        val carrier = if (mcc != null && mnc != null)
+            Geo.carrierOf(mcc + mnc).takeIf { it != "unknown carrier" }
+                ?: Geo.carrierOf(mcc + mnc.padStart(3, '0')) else ""
+        return s.label + if (carrier.isNotBlank() && carrier != "unknown carrier") " · $carrier" else ""
+    }
+
+    fun verdict(rows: List<DigestRow>): String = when {
+        rows.any { it.severity == "CRITICAL" } -> "CRITICAL"
+        rows.any { it.severity == "WARNING" } -> "WARNING"
+        else -> "OK"
+    }
+
+    /** Full all-sections digest. System facts passed in; never probed here. */
+    fun rows(signals: List<Signal>, verdeUp: Boolean, verdeAdbOpen: Boolean?,
+             tvAdbOpen: Boolean?, bridgeOn: Boolean, wanIp: String = "",
+             nfcState: String = "unknown"): List<DigestRow> {
+        val out = mutableListOf<DigestRow>()
+        out += bleRows(signals)
+        signals.filter { it.source == Source.WIFI }.sortedByDescending { it.rssi ?: -999 }.take(2)
+            .forEach { s ->
+                val open = !s.detail.contains("WPA") && !s.detail.contains("WEP")
+                out += DigestRow("WiFi", s.label, s.detail.substringAfter("·").trim(),
+                    s.rssi, if (open && !s.approved) "WARNING" else "OK",
+                    if (open) "open network — evil-twin / sniffing watch" else "evil-twin watch (same SSID, new BSSID)",
+                    "SecMon Wi-Fi scan", s.approved)
+            }
+        signals.filter { it.source == Source.CELL }.sortedByDescending { it.rssi ?: -999 }.take(1)
+            .forEach { s -> out += DigestRow("Cell", cellLabel(s), "${s.rssi ?: "?"} dBm",
+                s.rssi, "OK", "rogue-tower watch (new cell, weak neighbours)",
+                "SecMon TelephonyManager cell info", s.approved) }
+        signals.filter { it.source == Source.LAN }.take(2).forEach { s ->
+            out += DigestRow("LAN", s.label, s.detail, null,
+                if (s.approved) "OK" else "WARNING",
+                "open ports (detail) — identify/approve if yours",
+                "SecMon LAN sweep + ARP", s.approved)
+        }
+        out += DigestRow("WAN", if (wanIp.isBlank()) "public IP not checked" else wanIp,
+            "router 192.168.4.1 · UPnP/remote-admin check in Devices", null,
+            if (wanIp.isBlank()) "WARNING" else "OK",
+            "WAN exposure = UPnP port maps + remote admin — keep both OFF",
+            "public-IP lookup (info only, never probed)")
+        listOf("verde 192.168.4.26" to verdeAdbOpen, "TV 192.168.4.23" to tvAdbOpen)
+            .forEach { (name, open) ->
+                out += DigestRow("ADB", "$name:5555 " + when (open) {
+                    true -> "OPEN"; false -> "closed"; null -> "not checked" },
+                    "listed, never auto-used", null,
+                    if (open == true) "CRITICAL" else if (open == null) "WARNING" else "OK",
+                    "ADB shell — Samsung gate window only, debugging OFF steady-state",
+                    "TCP 5555 check")
+            }
+        out += DigestRow("Verde", if (verdeUp) "server UP · 192.168.4.26 / 100.86.112.88" else "server DOWN/unknown",
+            "node :8788 · camera/guard/server-push", null,
+            if (verdeUp) "OK" else "WARNING",
+            "token + Samsung allowlist; guard lock Samsung-only",
+            "node /health (LAN then tailnet)")
+        val tv = signals.firstOrNull { it.source == Source.TV }
+        out += DigestRow("TV", tv?.let { "BeyondTV5 ${it.detail}" } ?: "BeyondTV5 .23 not seen this scan",
+            "TCL · Cast/receiver", null, if (tvAdbOpen == true) "CRITICAL" else "OK",
+            "Cast/ADB/receiver — ADB inside gate only", "port check 8008/8443/5555")
+        out += DigestRow("SecMon", "Bridge " + if (bridgeOn) "ON :47821" else "OFF",
+            "RF/BLE live pull for HUB + Termux shell", null,
+            if (bridgeOn) "OK" else "WARNING",
+            "localhost token — rotate if ever pasted/screenshotted",
+            "Bridge port/token-file check")
+        out += DigestRow("NFC", nfcState, "tag tap only (foreground)", null, "OK",
+            "no background tag sniffing", "NfcAdapter state")
+        return out
+    }
+
+    fun summaryLine(signals: List<Signal>, rows: List<DigestRow>): String {
+        fun n(src: Source) = signals.count { it.source == src }
+        return "${verdict(rows)} · BLE ${n(Source.BLE)} · WiFi ${n(Source.WIFI)} · " +
+            "Cell ${n(Source.CELL)} · LAN ${n(Source.LAN)} · " +
+            "${rows.count { it.severity == "CRITICAL" }} critical · " +
+            "${rows.count { it.severity == "WARNING" }} warning"
+    }
+}

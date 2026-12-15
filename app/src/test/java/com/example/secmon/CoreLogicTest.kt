@@ -1,0 +1,57 @@
+package com.example.secmon
+
+import com.example.secmon.core.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreLogicTest {
+    private fun ble(id: String, label: String, kind: String, rssi: Int, approved: Boolean = false) =
+        Signal(id, Source.BLE, label, "${id.removePrefix("ble:")} · $kind · 2 services · tx -59",
+            rssi, approved = approved)
+
+    @Test fun distanceSane() {
+        assertEquals(1.0, HubDigest.distanceM(-59), 0.01)
+        assertTrue(HubDigest.distanceM(-71) in 3.0..5.0)
+        assertTrue(HubDigest.distanceM(-130) <= 80.0)
+        assertEquals(0.0, HubDigest.distanceM(null), 0.01)
+    }
+    @Test fun bleGroupingHidesRotatingTags() {
+        val sigs = (1..30).map { ble("ble:AA:BB:CC:DD:EE:%02X".format(it),
+            "AA:BB:CC:DD:EE:%02X".format(it), "Apple device/beacon", -80 - it % 5) } +
+            ble("ble:11:22:33:44:55:66", "Platco PR1", "HID keyboard/mouse", -71) +
+            ble("ble:77:88:99:AA:BB:CC", "Galaxy Watch", "BLE peripheral", -62, approved = true)
+        val rows = HubDigest.bleRows(sigs, top = 5)
+        assertTrue(rows.any { it.label.contains("30x") && it.count == 30 })
+        assertTrue(rows.any { it.label == "Platco PR1" && it.severity == "CRITICAL" })
+        assertTrue(rows.any { it.label == "Galaxy Watch" && it.approved })
+        assertFalse(rows.any { it.label.contains("AA:BB") })
+    }
+    @Test fun digestAllSectionsWayIn() {
+        val sigs = listOf(
+            Signal("wifi:aa", Source.WIFI, "Henson", "aa · ch6 · 2437 MHz · [WPA2-PSK]", -50),
+            Signal("cell:0:x", Source.CELL, "Serving cell", "CellIdentityLte:{ mMcc=310 mMnc=260 }", -94),
+            Signal("lan:192.168.4.161", Source.LAN, "192.168.4.161", "host reachable"),
+            Signal("tv:192.168.4.23", Source.TV, "192.168.4.23", "BeyondTV5 vantage · open 8008,5555 · ADB OPEN exposure"),
+        )
+        val rows = HubDigest.rows(sigs, verdeUp = true, verdeAdbOpen = false,
+            tvAdbOpen = true, bridgeOn = true, wanIp = "203.0.113.9", nfcState = "NFC on")
+        assertEquals(HubDigest.SECTIONS.toSet(), rows.map { it.section }.toSet())
+        assertTrue(rows.all { it.wayIn.isNotBlank() && it.detected.isNotBlank() })
+        assertEquals("CRITICAL", HubDigest.verdict(rows))
+        assertTrue(rows.any { it.section == "Cell" && it.label.contains("T-Mobile") })
+        assertTrue(HubDigest.summaryLine(sigs, rows).contains("CRITICAL"))
+    }
+    @Test fun verdeLogic() {
+        assertEquals("HOME LAN", VerdeLogic.routeLabel(VerdeLogic.ENDPOINTS[0]))
+        assertEquals("TAILNET / VPN", VerdeLogic.routeLabel(VerdeLogic.ENDPOINTS[1]))
+        assertTrue(VerdeLogic.tokenLooksValid("a".repeat(32)))
+        assertFalse(VerdeLogic.tokenLooksValid("short"))
+        assertFalse(VerdeLogic.tokenLooksValid("<redacted>"))
+        assertTrue(VerdeLogic.guardCommandBody("approve", 99).contains("30"))
+        assertTrue("restart_node" in VerdeLogic.GUARD_COMMANDS)
+    }
+    @Test fun navIsUnified() {
+        assertEquals(listOf("home", "scan", "verde", "devices", "console"), LayoutLogic.NAV_TABS)
+        assertTrue("verde" in LayoutLogic.HOME_TOOLS && "scan" in LayoutLogic.HOME_TOOLS)
+    }
+}

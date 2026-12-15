@@ -30,6 +30,15 @@ class MainActivity : ComponentActivity() {
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (::state.isInitialized) state.refresh()
     }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent); setIntent(intent); handleDeepLink(intent)
+    }
+    /** Token inject compatibility: core://connect?token=… and legacy
+     *  verdeportal://connect?token=… Token saved encrypted, never shown. */
+    private fun handleDeepLink(intent: android.content.Intent?) {
+        val token = intent?.data?.getQueryParameter("token") ?: return
+        if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         state = AppState(this)
@@ -37,15 +46,18 @@ class MainActivity : ComponentActivity() {
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
         if (state.store.bridgeOn) state.bridge.start()
         if (state.scanning) state.updateScanning(true)
+        handleDeepLink(intent)
         setContent { SecMonApp(state) }
     }
 }
 
 @Composable
+// CORE unified shell
 fun SecMonApp(state: AppState) {
     var tab by remember { mutableStateOf("home") }
-    val labels = mapOf("home" to "Home", "network" to "Network", "map" to "OSINT Map",
-        "timeline" to "Timeline", "console" to "Console")
+    val labels = mapOf("home" to "Home", "scan" to "Scan", "verde" to "Verde",
+        "devices" to "Devices", "console" to "Console",
+        "network" to "Network", "map" to "OSINT", "timeline" to "Timeline")
     val haptic = LocalHapticFeedback.current
     // Insets: status + navigation bars padded; IME handled per-screen (Console imePadding).
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
@@ -56,10 +68,11 @@ fun SecMonApp(state: AppState) {
                 state.panel != null -> PanelHost(state)
                 else -> when (tab) {
                     "home" -> HomeScreen(state) { tab = it }
-                    "network" -> NetworkScreen(state)
-                    "map" -> MapScreen(state)
-                    "timeline" -> TimelineScreen(state)
+                    "scan", "network", "map" -> ScanScreen(state)
+                    "verde" -> VerdeScreen(state)
+                    "devices", "timeline" -> DevicesScreen(state)
                     "console" -> ConsoleScreen(state)
+                    else -> HomeScreen(state) { tab = it }
                 }
             }
         }

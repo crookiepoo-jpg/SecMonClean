@@ -3,9 +3,9 @@ package com.example.secmon.core
 /** Pure layout / plug-and-play logic: ordering, persistence encoding, snapping, health.
  *  Kept Android-free so it is unit-testable in CI. */
 object LayoutLogic {
-    val HOME_TOOLS = listOf("pentest", "map", "network", "console", "timeline", "vault", "safe", "netcore", "apk", "setup")
-    val NAV_TABS = listOf("home", "network", "map", "timeline", "console")
-    val CONSOLE_CHIPS = listOf("rf live", "ble scan", "approve mine", "bridge status", "shell ping", "scan status", "net status", "lan list", "pentest", "help")
+    val HOME_TOOLS = listOf("scan", "verde", "devices", "pentest", "map", "network", "console", "timeline", "vault", "safe", "netcore", "apk", "setup")
+    val NAV_TABS = listOf("home", "scan", "verde", "devices", "console")
+    val CONSOLE_CHIPS = listOf("digest", "verde connect", "mesh check", "rf live", "ble scan", "approve mine", "bridge status", "shell ping", "pentest", "help")
     val PENTEST_PHASES = listOf("Recon", "Ports & banners", "Wi-Fi audit", "Exposure & ranking", "APK checks", "Report")
 
     fun encode(ids: List<String>): String = ids.joinToString(",")

@@ -12,3 +12,9 @@ audits Wi-Fi passively from scan results, and statically checks installed
 user apps. Reports stay on-device unless you share them. Optional bridge
 deep scan runs nmap in your Termux on your confirmed subnet. No data is
 sent to SecMon servers (there are none).
+
+## CORE 2.0.0
+Verde camera/guard traffic goes only to your verde node (LAN/tailnet),
+token Keystore-encrypted on the Samsung, never embedded in APK/zip.
+WAN public-IP lookup (api.ipify.org) runs only on Mesh check.
+Cleartext HTTP is scoped to verde/TV/router IPs; everything else HTTPS.
