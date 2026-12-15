@@ -19,7 +19,9 @@ class AppState(ctx: Context) {
     var statuses by mutableStateOf<List<SourceStatus>>(emptyList())
     var scanning by mutableStateOf(store.scanOn)
     var safeMode by mutableStateOf(store.safeMode)
-    var consoleOut by mutableStateOf("CORE. Type help, or tap a chip.")
+    var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
+    var execFeedback by mutableStateOf("")
+    var execReport by mutableStateOf(store.execReport())
     var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe | pentest
     // Drag-and-drop layout + plug-and-play (v1.2)
     var homeOrder by mutableStateOf(store.order("home", LayoutLogic.HOME_TOOLS))
@@ -40,6 +42,8 @@ class AppState(ctx: Context) {
     var meshVerdeAdb by mutableStateOf<Boolean?>(null)
     var meshTvAdb by mutableStateOf<Boolean?>(null)
     var wanIp by mutableStateOf("")
+    private var meshCheckedAt = 0L
+    private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     fun verdeConnect(token: String? = null) {
         if (verdeBusy) return; verdeBusy = true
@@ -63,7 +67,11 @@ class AppState(ctx: Context) {
             verdeRefresh()
         }
     }
-    fun meshCheck() {
+    fun meshCheck(force: Boolean = false) {
+        if (meshBusy) return
+        if (!force && meshCheckedAt > 0 &&
+            System.currentTimeMillis() - meshCheckedAt < 60_000) return
+        meshBusy = true
         coreScope.launch {
             val (v, t, wan) = withContext(Dispatchers.IO) {
                 fun open(host: String, port: Int) = runCatching {
@@ -78,6 +86,7 @@ class AppState(ctx: Context) {
                 Triple(open("192.168.4.26", 5555), open("192.168.4.23", 5555), wan)
             }
             meshVerdeAdb = v; meshTvAdb = t; if (wan.isNotBlank()) wanIp = wan
+            meshCheckedAt = System.currentTimeMillis(); meshBusy = false
             store.log("mesh", "verdeAdb=$v tvAdb=$t wan=${wan.ifBlank { "?" }}")
         }
     }
@@ -283,6 +292,54 @@ class AppState(ctx: Context) {
         store.log("pentest", "bridge nmap imported ${hosts.size} hosts")
         return "imported ${hosts.size} hosts, ${findings.size} findings"
     }
+    /** Executive pipelines (v2.1): every Run shows feedback; Bridge jobs are
+     *  queued honestly (helper must poll), never faked as done. */
+    fun queuePipe(id: String): String {
+        val out = when (id) {
+            "rf-assess" -> { refresh(); meshCheck(force = true)
+                "RF assess running: scan refresh + mesh check — digest updates on Home/Exec" }
+            "pentest-deep" -> queueDeepScan()
+            "investigate" -> bridge.enqueue(
+                "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'")
+                .let { "investigate queued ${it.id} (helper must be polling)" }
+            "mesh-verify" -> { meshCheck(force = true)
+                "mesh verify running: ADB verde/TV 5555 + WAN (gate shut = both closed)" }
+            "server-push" -> bridge.enqueue(
+                "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'")
+                .let { "server-push status queued ${it.id} (helper must be polling)" }
+            "stream" -> { verdeConnect(); "verde stream connecting — camera in Verde tab" }
+            "report" -> { generateExecutiveReport(); "executive report generated below" }
+            "gate-open" -> bridge.enqueue(
+                "mesh-gate open 15m 2>/dev/null || vpn-adb-mesh open 15m 2>/dev/null || echo 'gate tool not installed — install VPN ADB Mesh, then retry'")
+                .let { "ADB gate OPEN 15m queued ${it.id} — close it when done" }
+            "gate-close" -> bridge.enqueue(
+                "mesh-gate close 2>/dev/null || vpn-adb-mesh close 2>/dev/null || echo 'gate tool not installed — debugging off on verde/TV keeps ADB shielded'")
+                .let { "ADB gate CLOSE queued ${it.id}" }
+            else -> "unknown pipeline: $id"
+        }
+        execFeedback = out; store.log("exec", "$id: $out"); return out
+    }
+    fun generateExecutiveReport(): String {
+        val crit = pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
+        val high = pentestResult?.findings?.count { it.severity == Severity.HIGH } ?: 0
+        val strong = signals.count { !it.approved && (it.rssi ?: -999) > -60 }
+        val posture = ExecutiveLogic.posture(verdeState.phase == "LIVE", meshVerdeAdb,
+            meshTvAdb, bridge.running, scanning, crit, high, strong)
+        val rows = HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb,
+            meshTvAdb, bridge.running, wanIp)
+        val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date())
+        execReport = ExecutiveLogic.report(ts, posture,
+            HubDigest.verdict(rows) + " · " + HubDigest.summaryLine(signals, rows),
+            store.pentestSummary(),
+            ExecutiveLogic.nodes(verdeState.phase, verdeState.base, meshVerdeAdb,
+                meshTvAdb, bridge.running, wanIp),
+            pentestResult?.scope ?: "192.168.4.0/24 + tailnet (own devices)")
+        store.saveExecReport(execReport)
+        execFeedback = "Executive report generated: posture ${posture.score}/100 (${posture.grade})"
+        store.log("exec", execFeedback)
+        return execReport
+    }
     fun runConsole(raw: String): String {
         val cmd = raw.trim()
         val out = when {
@@ -300,6 +357,14 @@ class AppState(ctx: Context) {
             cmd == "rf" || cmd == "rf diag" || cmd == "rf status" -> scanner.rfSnapshotJson(0, "rf_status").take(1800)
             cmd == "rf live" -> { scanner.startBle(); "RF live via Bridge: HUB hub rf 30  (BLE/Wi-Fi/cell/NFC JSON lines). Diag: " + scanner.rfDiagnosticsJson().take(900) }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
+            cmd == "exec report" || cmd == "report" -> generateExecutiveReport().take(1800)
+            cmd == "conn status" -> ExecutiveLogic.nodes(verdeState.phase, verdeState.base,
+                meshVerdeAdb, meshTvAdb, bridge.running, wanIp)
+                .joinToString("\n") { "${it.label} [${it.role}] ${it.endpoint} — ${it.state}" }
+            cmd.startsWith("pipe ") -> queuePipe(cmd.removePrefix("pipe ").trim())
+            cmd == "gate open" -> queuePipe("gate-open")
+            cmd == "gate close" -> queuePipe("gate-close")
+            cmd.startsWith("scope ") -> ScopeGuard.verdict(cmd.removePrefix("scope ").trim())
             cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,
                 HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb, meshTvAdb,
                     bridge.running, wanIp))
@@ -310,9 +375,9 @@ class AppState(ctx: Context) {
                 VerdeLogic.guardCommandBody("unlock"), tokenHeader = true); "UNLOCK sent" }
             cmd == "verde check" -> { verdeCommand("CHECK NODE", "/guard/check",
                 "{}", tokenHeader = true); "CHECK NODE sent" }
-            cmd == "mesh" || cmd == "mesh check" -> { meshCheck();
+            cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: ADB verde/TV 5555 + WAN (gate shut = both closed)" }
-            cmd == "help" -> "digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · gate open|close · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

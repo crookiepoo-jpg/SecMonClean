@@ -1,5 +1,31 @@
 # CORE changelog
 
+## 2.1.0 — whitehat executive upgrade, Console UI removed
+- Exec tab replaces Console (ConsoleScreen deleted; stale saved nav
+  reconciles console->exec via defaults). Bridge stays internal backend.
+- Executive.kt: ScopeGuard (own LAN/tailnet authorized, public refused
+  info-only), connection-manager nodes, 7 authorized pipelines, posture
+  score/grade, offense/defense playbooks, executive report generator.
+- Executive screen: posture dashboard, offense (pentest/deep/import),
+  defense (Guard LOCK/CHECK/UNLOCK, Safe Mode), connection manager +
+  Bridge toggle + two-tap ADB gate open 15m / gate close (queued via
+  Bridge, honest feedback), pipeline Run buttons, server/streaming
+  shortcuts, report generate/copy/share (persisted).
+- Internal commands: exec report, conn status, pipe <id>, gate open|close,
+  scope <host>. Same package/signing/repo, updates in place, keys blank.
+
+## 2.0.1 — build fix + audit (capability / ease / effectiveness)
+- Fix CI failure: DevicesScreen local fun calling @Composable KV extracted
+  to top-level @Composable AdbKv. No other local composable helpers remain.
+- Ease: Home tools now land on the exact segment (OSINT/Network/Pentest/
+  Timeline) instead of generic Scan/Devices; camera mode chip shows selected.
+- Effectiveness: Home runs mesh check on entry (ADB/WAN verdict real, not
+  "?"); unchecked WAN no longer false-WARNINGs the digest; NFC row shows
+  real adapter state; mesh check cached 60s + de-duplicated.
+- Safety UX: RESTART NODE and LOCKDOWN are two-tap confirm.
+- Performance: digest rows + fused devices remembered (no recompute per
+  recomposition); Home tick 5s.
+
 ## 2.0.0 — unified product: SecMon + Verde Portal + HUB
 - One Samsung app, 5 tabs: Home digest / Scan (Digest·OSINT·Network·Pentest)
   / Verde (Camera·Guard·Intrusion) / Devices (group·Mesh·Timeline) / Console.

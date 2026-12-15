@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.0.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.1.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.0.0", (ROOT/"version.txt").read_text().strip() == "2.0.0")
+check("version 2.1.0", (ROOT/"version.txt").read_text().strip() == "2.1.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -32,7 +32,7 @@ for ep in ["/api/login","/status","/security/events","/guard/status","/camera/sn
 check("token keystore encrypted", "AndroidKeyStore" in client and "AES/GCM" in client)
 
 layout = (ROOT/"app/src/main/java/com/example/secmon/core/Layout.kt").read_text()
-check("nav 5 tabs", '"home", "scan", "verde", "devices", "console"' in layout)
+check("nav 5 tabs exec", '"home", "scan", "verde", "devices", "exec"' in layout)
 ship = (ROOT/"scripts/ship.sh").read_text()
 check("ship exact 4-part", all(f'"{i}/4"' in ship for i in range(1,5)))
 check("ship core zip", "core-v*.zip" in ship)
@@ -61,5 +61,34 @@ for kt in ROOT.glob("app/src/main/java/**/*.kt"):
 for f in list(ROOT.glob("app/src/main/java/**/*.kt")) + [ROOT/"README.md"]:
     check(f"no secret blob {f.name}", not re.search(r"[A-Za-z0-9_\-]{43,}", f.read_text()
           .replace("com.example.secmon", "")))
-print(f"\n{'ALL PASS' if not fails else 'FAILURES: ' + str(fails)}")
+dev = (ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
+check("no local composable helper (v2.0.0 CI bug)", "fun adb(" not in dev and "@Composable\nprivate fun AdbKv" in dev)
+check("segment routing", "initialSeg" in dev and "scan:map" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
+check("two-tap confirms", "TAP AGAIN" in (ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text())
+# v2.1 executive + console removal
+ui = ROOT/"app/src/main/java/com/example/secmon/ui"
+check("console UI removed", not (ui/"ConsoleScreen.kt").exists())
+main = (ui/"MainActivity.kt").read_text()
+check("exec tab wired", '"exec" -> ExecutiveScreen' in main and "ConsoleScreen" not in main)
+home = (ui/"HomeScreen.kt").read_text()
+check("home exec tool", '"exec" to' in home and 'go("console")' not in home)
+exec_kt = (ROOT/"app/src/main/java/com/example/secmon/core/Executive.kt").read_text()
+check("scope guard", "object ScopeGuard" in exec_kt and "REFUSED" in exec_kt)
+check("7 pipelines", exec_kt.count('Pipe("') == 7)
+check("posture+report", "fun posture" in exec_kt and "fun report" in exec_kt)
+es = (ui/"ExecutiveScreen.kt").read_text()
+check("exec screen sections", all(s in es for s in
+      ["Posture","Offense","Defense","Connection manager","Pipelines","Executive report"]))
+check("gate two-tap", "TAP AGAIN: OPEN GATE" in es)
+app = (ui/"AppState.kt").read_text()
+check("queuePipe+report", "fun queuePipe" in app and "fun generateExecutiveReport" in app)
+check("internal exec cmds", all(s in app for s in
+      ['"exec report"','"conn status"','"gate open"','"scope "']))
+def authorized(host):
+    p=[int(x) for x in host.split(".")]
+    return p[0]==127 or p[0]==10 or (p[0]==192 and p[1]==168) or \
+        (p[0]==172 and 16<=p[1]<=31) or (p[0]==100 and 64<=p[1]<=127)
+check("scope mirror own lan", authorized("192.168.4.26") and authorized("100.86.112.88"))
+check("scope mirror public refused", not authorized("8.8.8.8") and not authorized("172.32.1.1"))
+print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

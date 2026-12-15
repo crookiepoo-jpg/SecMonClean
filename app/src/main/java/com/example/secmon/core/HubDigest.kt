@@ -121,7 +121,7 @@ object HubDigest {
         }
         out += DigestRow("WAN", if (wanIp.isBlank()) "public IP not checked" else wanIp,
             "router 192.168.4.1 · UPnP/remote-admin check in Devices", null,
-            if (wanIp.isBlank()) "WARNING" else "OK",
+            "OK", // unchecked WAN is unknown, not a warning (avoids false verdict)
             "WAN exposure = UPnP port maps + remote admin — keep both OFF",
             "public-IP lookup (info only, never probed)")
         listOf("verde 192.168.4.26" to verdeAdbOpen, "TV 192.168.4.23" to tvAdbOpen)

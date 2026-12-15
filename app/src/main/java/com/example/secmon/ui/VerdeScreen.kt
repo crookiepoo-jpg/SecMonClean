@@ -24,6 +24,8 @@ fun VerdeScreen(state: AppState) {
     var paste by remember { mutableStateOf("") }
     var frame by remember { mutableStateOf<Bitmap?>(null) }
     var frameMsg by remember { mutableStateOf("") }
+    var camMode by remember { mutableStateOf("balanced") }
+    var confirmAction by remember { mutableStateOf<String?>(null) }
     val vs = state.verdeState
     LaunchedEffect(Unit) {
         if (vs.phase == "IDLE") state.verdeConnect()
@@ -83,7 +85,8 @@ fun VerdeScreen(state: AppState) {
                 }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("boost", "balanced", "quality").forEach { mode ->
-                        Chip(mode.uppercase(), false) {
+                        Chip(mode.uppercase(), camMode == mode) {
+                            camMode = mode
                             state.verdeCommand("Camera $mode", "/camera/mode?mode=$mode")
                         }
                     }
@@ -123,9 +126,12 @@ fun VerdeScreen(state: AppState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("CHECK NODE", { state.verdeCommand("CHECK NODE", "/guard/check",
                         "{}", tokenHeader = true) }, Modifier.weight(1f))
-                    BigButton("RESTART NODE", { state.verdeCommand("RESTART NODE", "/guard/command",
-                        VerdeLogic.guardCommandBody("restart_node"), tokenHeader = true) },
-                        Modifier.weight(1f), color = Mx.Amber)
+                    BigButton(if (confirmAction == "restart") "TAP AGAIN: RESTART" else "RESTART NODE", {
+                        if (confirmAction == "restart") { confirmAction = null
+                            state.verdeCommand("RESTART NODE", "/guard/command",
+                                VerdeLogic.guardCommandBody("restart_node"), tokenHeader = true)
+                        } else confirmAction = "restart"
+                    }, Modifier.weight(1f), color = Mx.Amber)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -178,11 +184,14 @@ fun VerdeScreen(state: AppState) {
                     }, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
-                BigButton("LOCKDOWN toggle (confirm in banner)", {
-                    val on = !(ev?.optBoolean("lockdown", false) ?: false)
-                    state.verdeCommand("LOCKDOWN ${if (on) "ON" else "OFF"}",
-                        "/security/lockdown", JSONObject().put("on", on).toString(),
-                        tokenHeader = true)
+                BigButton(if (confirmAction == "lockdown") "TAP AGAIN TO CONFIRM LOCKDOWN TOGGLE"
+                    else "LOCKDOWN toggle", {
+                    if (confirmAction == "lockdown") { confirmAction = null
+                        val on = !(ev?.optBoolean("lockdown", false) ?: false)
+                        state.verdeCommand("LOCKDOWN ${if (on) "ON" else "OFF"}",
+                            "/security/lockdown", JSONObject().put("on", on).toString(),
+                            tokenHeader = true)
+                    } else confirmAction = "lockdown"
                 }, Modifier.fillMaxWidth(), color = Mx.Bad)
             }
         }

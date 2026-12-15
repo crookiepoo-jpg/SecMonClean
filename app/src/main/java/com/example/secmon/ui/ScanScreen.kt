@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,8 +27,8 @@ fun severityColor(sev: String): Color = when (sev) {
 
 /** CORE Scan: HUB digest first (one screen), then OSINT / Network / Pentest. */
 @Composable
-fun ScanScreen(state: AppState) {
-    var seg by remember { mutableStateOf("digest") }
+fun ScanScreen(state: AppState, initialSeg: String = "digest") {
+    var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,8 +52,16 @@ fun ScanScreen(state: AppState) {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    val rows = HubDigest.rows(state.signals, state.verdeState.phase == "LIVE",
-        state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp)
+    val ctx = LocalContext.current
+    val nfcState = remember {
+        val a = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
+        when { a == null -> "NFC not present"; a.isEnabled -> "NFC on"; else -> "NFC off" }
+    }
+    val rows = remember(state.signals, state.verdeState.phase, state.meshVerdeAdb,
+        state.meshTvAdb, state.bridge.running, state.wanIp, nfcState) {
+        HubDigest.rows(state.signals, state.verdeState.phase == "LIVE",
+            state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp, nfcState)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("DIGEST", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -63,7 +72,7 @@ fun DigestView(state: AppState) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(if (state.scanning) "Stop scan" else "Start scan",
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
-            BigButton("Refresh", { state.refresh(); state.meshCheck() }, Modifier.weight(1f))
+            BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
         if (state.signals.isEmpty()) {
             Spacer(Modifier.height(10.dp))

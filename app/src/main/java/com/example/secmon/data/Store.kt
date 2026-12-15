@@ -67,6 +67,14 @@ class Store(ctx: Context) {
             .putLong("pentest_ts", System.currentTimeMillis()).apply()
     }
     fun pentestSummary(): String = prefs.getString("pentest_summary", "") ?: ""
+    private val execFile = ctx.filesDir.resolve("exec-report.md")
+    fun saveExecReport(report: String) {
+        runCatching { execFile.writeText(report) }
+        prefs.edit().putLong("exec_ts", System.currentTimeMillis()).apply()
+    }
+    fun execReport(): String = runCatching {
+        if (execFile.exists()) execFile.readText() else ""
+    }.getOrDefault("")
     fun pentestReport(): String = runCatching {
         if (pentestFile.exists()) pentestFile.readText() else ""
     }.getOrDefault("")

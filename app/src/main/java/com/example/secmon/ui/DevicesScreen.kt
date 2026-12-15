@@ -15,8 +15,8 @@ import com.example.secmon.core.Source
 /** CORE Devices + Mesh: group table, Samsung parent, verde/TV peers,
  *  ADB shield state, way-in for every row. */
 @Composable
-fun DevicesScreen(state: AppState) {
-    var seg by remember { mutableStateOf("devices") }
+fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
+    var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     LaunchedEffect(Unit) { state.meshCheck() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("DEVICES", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -42,13 +42,8 @@ fun DevicesScreen(state: AppState) {
         if (seg == "mesh") {
             SectionTitle("Mesh / ADB shield")
             Card(Modifier.fillMaxWidth()) {
-                fun adb(label: String, open: Boolean?) = KV(label, when (open) {
-                    true -> "OPEN — CRITICAL, debugging OFF or gate window only"
-                    false -> "closed ✓ shielded"
-                    null -> "not checked — tap Mesh check"
-                })
-                adb("ADB verde :5555", state.meshVerdeAdb)
-                adb("ADB TV :5555", state.meshTvAdb)
+                AdbKv("ADB verde :5555", state.meshVerdeAdb)
+                AdbKv("ADB TV :5555", state.meshTvAdb)
                 KV("WAN public IP", state.wanIp.ifBlank { "not checked" })
                 KV("Bridge", if (state.bridge.running) "ON :47821 localhost token" else "OFF")
                 KV("Verde route", state.verdeState.base.ifBlank { "not connected" })
@@ -57,7 +52,7 @@ fun DevicesScreen(state: AppState) {
                     color = Mx.Amber, fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
-            BigButton("Mesh check", { state.meshCheck() }, Modifier.fillMaxWidth())
+            BigButton("Mesh check", { state.meshCheck(force = true) }, Modifier.fillMaxWidth())
             SectionTitle("Termux mesh commands")
             Card(Modifier.fillMaxWidth()) {
                 SelectableText("vpn-mesh verify\nvpn-mesh gate open 15\nvpn-mesh gate close\n" +
@@ -67,7 +62,7 @@ fun DevicesScreen(state: AppState) {
             }
         } else {
             SectionTitle("Seen this scan (fused, way-in in Scan digest)")
-            val fused = FusionLogic.fuse(state.signals)
+            val fused = remember(state.signals) { FusionLogic.fuse(state.signals) }
             Card(Modifier.fillMaxWidth()) {
                 if (fused.isEmpty()) Text("No scan yet — Scan tab > Start scan.",
                     color = Mx.Dim, fontSize = 12.sp)
@@ -94,4 +89,15 @@ fun DevicesScreen(state: AppState) {
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/** Top-level composable (a local fun calling KV caused the v2.0.0 CI failure:
+ *  composable invocations cannot happen from a non-composable local function). */
+@Composable
+private fun AdbKv(label: String, open: Boolean?) {
+    KV(label, when (open) {
+        true -> "OPEN — CRITICAL, debugging OFF or gate window only"
+        false -> "closed ✓ shielded"
+        null -> "not checked — tap Mesh check"
+    })
 }

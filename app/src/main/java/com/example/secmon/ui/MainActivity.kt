@@ -56,22 +56,24 @@ class MainActivity : ComponentActivity() {
 fun SecMonApp(state: AppState) {
     var tab by remember { mutableStateOf("home") }
     val labels = mapOf("home" to "Home", "scan" to "Scan", "verde" to "Verde",
-        "devices" to "Devices", "console" to "Console",
+        "devices" to "Devices", "exec" to "Exec",
         "network" to "Network", "map" to "OSINT", "timeline" to "Timeline")
     val haptic = LocalHapticFeedback.current
-    // Insets: status + navigation bars padded; IME handled per-screen (Console imePadding).
+    // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
     Column(Modifier.fillMaxSize().background(Mx.Bg).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.weight(1f)) {
             when {
                 state.showSetup -> SetupScreen(state)
                 state.panel != null -> PanelHost(state)
-                else -> when (tab) {
+                else -> when (tab.substringBefore(":")) {
                     "home" -> HomeScreen(state) { tab = it }
-                    "scan", "network", "map" -> ScanScreen(state)
+                    "scan", "network", "map" -> key(tab) {
+                        ScanScreen(state, tab.substringAfter(":", "digest")) }
                     "verde" -> VerdeScreen(state)
-                    "devices", "timeline" -> DevicesScreen(state)
-                    "console" -> ConsoleScreen(state)
+                    "devices", "timeline" -> key(tab) {
+                        DevicesScreen(state, tab.substringAfter(":", "devices")) }
+                    "exec" -> ExecutiveScreen(state) { tab = it }
                     else -> HomeScreen(state) { tab = it }
                 }
             }
@@ -80,7 +82,7 @@ fun SecMonApp(state: AppState) {
         Row(Modifier.fillMaxWidth().background(Mx.Panel).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->
                 val label = labels[id] ?: id
-                val sel = tab == id && state.panel == null && !state.showSetup
+                val sel = tab.substringBefore(":") == id && state.panel == null && !state.showSetup
                 val currentIndex by rememberUpdatedState(index)
                 var dragX by remember(id) { mutableStateOf(0f) }
                 var dragging by remember(id) { mutableStateOf(false) }

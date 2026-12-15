@@ -41,6 +41,12 @@ class CoreLogicTest {
         assertTrue(rows.any { it.section == "Cell" && it.label.contains("T-Mobile") })
         assertTrue(HubDigest.summaryLine(sigs, rows).contains("CRITICAL"))
     }
+    @Test fun uncheckedWanIsNotWarning() {
+        val rows = HubDigest.rows(emptyList(), verdeUp = true, verdeAdbOpen = false,
+            tvAdbOpen = false, bridgeOn = true, wanIp = "", nfcState = "NFC on")
+        assertEquals("OK", rows.first { it.section == "WAN" }.severity)
+        assertEquals("OK", HubDigest.verdict(rows))
+    }
     @Test fun verdeLogic() {
         assertEquals("HOME LAN", VerdeLogic.routeLabel(VerdeLogic.ENDPOINTS[0]))
         assertEquals("TAILNET / VPN", VerdeLogic.routeLabel(VerdeLogic.ENDPOINTS[1]))
@@ -51,7 +57,32 @@ class CoreLogicTest {
         assertTrue("restart_node" in VerdeLogic.GUARD_COMMANDS)
     }
     @Test fun navIsUnified() {
-        assertEquals(listOf("home", "scan", "verde", "devices", "console"), LayoutLogic.NAV_TABS)
+        assertEquals(listOf("home", "scan", "verde", "devices", "exec"), LayoutLogic.NAV_TABS)
         assertTrue("verde" in LayoutLogic.HOME_TOOLS && "scan" in LayoutLogic.HOME_TOOLS)
+        assertFalse("console" in LayoutLogic.HOME_TOOLS)
+    }
+    @Test fun scopeGuardOwnLanOnly() {
+        assertTrue(ScopeGuard.isAuthorized("192.168.4.26"))
+        assertTrue(ScopeGuard.isAuthorized("100.86.112.88"))
+        assertTrue(ScopeGuard.isAuthorized("10.0.0.5"))
+        assertTrue(ScopeGuard.isAuthorized("172.16.1.1"))
+        assertFalse(ScopeGuard.isAuthorized("8.8.8.8"))
+        assertFalse(ScopeGuard.isAuthorized("172.32.1.1"))
+        assertFalse(ScopeGuard.isAuthorized("example.com"))
+        assertTrue(ScopeGuard.verdict("8.8.8.8").startsWith("REFUSED"))
+    }
+    @Test fun executivePostureAndReport() {
+        val good = ExecutiveLogic.posture(true, false, false, true, true, 0, 0, 0)
+        assertEquals(100, good.score); assertEquals("A", good.grade)
+        val bad = ExecutiveLogic.posture(false, true, true, false, false, 1, 1, 3)
+        assertTrue(bad.score < 50)
+        assertEquals(7, ExecutiveLogic.PIPELINES.size)
+        val nodes = ExecutiveLogic.nodes("LIVE", "http://192.168.4.26:8788",
+            false, false, true, "203.0.113.9")
+        assertEquals(5, nodes.size)
+        val rep = ExecutiveLogic.report("2026-12-15 17:09", good, "OK digest",
+            "last run: 9 hosts", nodes, "192.168.4.0/24")
+        assertTrue(rep.contains("Posture 100/100 (A)"))
+        assertTrue(rep.contains("Authorized scope only"))
     }
 }

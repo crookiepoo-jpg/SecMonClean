@@ -3,8 +3,8 @@ package com.example.secmon.core
 /** Pure layout / plug-and-play logic: ordering, persistence encoding, snapping, health.
  *  Kept Android-free so it is unit-testable in CI. */
 object LayoutLogic {
-    val HOME_TOOLS = listOf("scan", "verde", "devices", "pentest", "map", "network", "console", "timeline", "vault", "safe", "netcore", "apk", "setup")
-    val NAV_TABS = listOf("home", "scan", "verde", "devices", "console")
+    val HOME_TOOLS = listOf("scan", "verde", "devices", "pentest", "map", "network", "exec", "timeline", "vault", "safe", "netcore", "apk", "setup")
+    val NAV_TABS = listOf("home", "scan", "verde", "devices", "exec")
     val CONSOLE_CHIPS = listOf("digest", "verde connect", "mesh check", "rf live", "ble scan", "approve mine", "bridge status", "shell ping", "pentest", "help")
     val PENTEST_PHASES = listOf("Recon", "Ports & banners", "Wi-Fi audit", "Exposure & ranking", "APK checks", "Report")
 
@@ -43,7 +43,7 @@ object LayoutLogic {
             if (scanning) "Refresh" else "Start scan"),
         HealthItem("bridge", "Bridge", bridgeOn,
             if (bridgeOn) "localhost server on" else "off — Termux shell unavailable",
-            if (bridgeOn) "Open Console" else "Turn on"),
+            if (bridgeOn) "Open Exec" else "Turn on"),
         HealthItem("helper", "Termux helper", helperSeenAgoSec != null && helperSeenAgoSec < 120,
             when {
                 helperSeenAgoSec == null -> "never seen — run helper in Termux"

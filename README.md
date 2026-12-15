@@ -1,4 +1,4 @@
-# CORE 2.0.0 — SecMon + Verde Portal + HUB, one product
+# CORE 2.1.0 — SecMon + Verde Portal + HUB, one product
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
 prefs/token/layout/approvals survive. Verde Portal and HUB are no longer
@@ -20,9 +20,15 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
   (legacy `verdeportal://connect` still works).
 - **Devices** — group table (Samsung parent, verde/TV peers), Mesh/ADB
   shield state + WAN, fused scan devices with Approve, Timeline.
-- **Console** — Termux Bridge shell, chips, `digest`, `verde connect|lock|
-  unlock|check`, `mesh check`, `rf live`, `ble scan`, `approve mine`,
-  `pentest`, `help`. Big RUN button always visible.
+- **Exec** (v2.1, replaces Console UI) — whitehat executive offense/defense:
+  posture score/grade, pentest/deep-scan/import, Guard LOCK/CHECK/UNLOCK,
+  Safe Mode, connection manager (Samsung parent, verde/TV peers, router,
+  WAN), ADB gate open-15m (two-tap) / close via Bridge, 7 pipelines
+  (RF assess · pentest deep · investigate · mesh verify · server push ·
+  stream · report), executive report generate/copy/share. Bridge remains
+  internal backend; internal commands `exec report`, `conn status`,
+  `pipe <id>`, `gate open|close`, `scope <host>` (own LAN/tailnet only,
+  public targets refused info-only).
 
 ## Preserved, not duplicated
 - SecMon RF/BLE/cell/NFC scanner, Bridge `rf live`/`ble export` JSON for HUB,
@@ -38,7 +44,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v2.0.0.zip
+ls ~/downloads/core-v2.0.1.zip
+unzip -o ~/downloads/core-v2.0.1.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 2.0.1
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```

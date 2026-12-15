@@ -24,15 +24,17 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     var layoutMsg by remember { mutableStateOf("") }
-    val refreshTick = tick
-    LaunchedEffect(Unit) { while (true) { tick++; delay(3000) } }
+    LaunchedEffect(Unit) { state.meshCheck(); while (true) { tick++; delay(5000) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("CORE", color = Mx.Phosphor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("SecMon + Verde Portal + HUB · one product · drag tiles to make it yours", color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
-            val rows = HubDigest.rows(state.signals, state.verdeState.phase == "LIVE",
-                state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp)
+            val rows = remember(state.signals, state.verdeState.phase, state.meshVerdeAdb,
+                state.meshTvAdb, state.bridge.running, state.wanIp) {
+                HubDigest.rows(state.signals, state.verdeState.phase == "LIVE",
+                    state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("DIGEST " + HubDigest.verdict(rows),
                     color = severityColor(HubDigest.verdict(rows)),
@@ -86,7 +88,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                     Chip(h.fixLabel, h.ok) {
                         when (h.id) {
                             "scan" -> if (state.scanning) state.refresh() else state.updateScanning(true)
-                            "bridge" -> if (state.bridge.running) go("console")
+                            "bridge" -> if (state.bridge.running) go("exec")
                                 else { state.bridge.start(); state.store.bridgeOn = true }
                             "helper" -> state.showSetup = true
                             "perms" -> state.requestPerms(buildList {
@@ -128,11 +130,11 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             "scan" to ("◉ Scan — digest · OSINT · Network · Pentest" to { go("scan") }),
             "verde" to ("⬢ Verde — camera · Guard · Intrusion" to { go("verde") }),
             "devices" to ("⬣ Devices — group · Mesh · Timeline" to { go("devices") }),
-            "pentest" to ("▶ Pentest — recon · Wi-Fi · exposure · findings" to { state.panel = "pentest" }),
-            "map" to ("OSINT Map — street map + signals" to { go("scan") }),
-            "network" to ("Network — discovery + topology" to { go("scan") }),
-            "console" to ("Console — Termux bridge shell" to { go("console") }),
-            "timeline" to ("Timeline — case log" to { go("devices") }),
+            "pentest" to ("▶ Pentest — recon · Wi-Fi · exposure · findings" to { go("scan:pentest") }),
+            "map" to ("OSINT Map — street map + signals" to { go("scan:map") }),
+            "network" to ("Network — discovery + topology" to { go("scan:network") }),
+            "exec" to ("Executive — offense/defense · connections · pipelines" to { go("exec") }),
+            "timeline" to ("Timeline — case log" to { go("devices:timeline") }),
             "vault" to ("Vault — encrypted store" to { state.panel = "vault" }),
             "safe" to ("Safe Mode info" to { state.panel = "safe" }),
             "netcore" to ("Network Core — carrier/cell" to { state.panel = "netcore" }),
