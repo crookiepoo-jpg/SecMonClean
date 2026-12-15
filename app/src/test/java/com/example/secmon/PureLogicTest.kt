@@ -25,6 +25,14 @@ class PureLogicTest {
         assertEquals(5.0, Signal("a", Source.WIFI, "x", "", -40).estRangeM, 0.01)
         assertEquals(140.0, Signal("a", Source.WIFI, "x", "", -95).estRangeM, 0.01)
     }
+    @Test fun fusionMergesSensors() {
+        val lan = Signal("lan:192.168.4.26", Source.LAN, "192.168.4.26", "host · MAC aa:bb:cc:dd:ee:ff", rssi = null, confidence = 90)
+        val verde = Signal("verde:192.168.4.26", Source.VERDE, "192.168.4.26", "node :8788", rssi = null, confidence = 95)
+        val fused = FusionLogic.fuse(listOf(lan, verde))
+        assertEquals(1, fused.size); assertEquals(99, fused[0].confidence)
+        assertTrue(fused[0].sensors.contains("LAN")); assertTrue(fused[0].sensors.contains("VERDE"))
+        assertTrue(FusionLogic.modeLabel(false, true).contains("OFF-Wi-Fi"))
+    }
     @Test fun portSeverityAndRanking() {
         val adb = PentestLogic.portFinding("192.168.4.23", OpenPort(5555, "ADB"))!!
         assertEquals(Severity.CRITICAL, adb.severity); assertEquals("adb-exposure", adb.libraryId)
@@ -159,5 +167,53 @@ class PureLogicTest {
         assertEquals("", LayoutLogic.historyAt(h, -1))
         assertEquals(20, (1..30).fold(emptyList<String>()) { acc, i ->
             LayoutLogic.pushHistory(acc, "cmd$i") }.size)
+    }
+
+    @Test fun approveCandidateToggleKeys() {
+        val ap = Signal("wifi:C8-C6-FE-B6-98-A5", Source.WIFI, "Henson", "c8:c6:fe:b6:98:a5", -48)
+        val cand = MineCandidate("AP / extender", "Henson", ap.detail, ApprovedLogic.approvalFor(ap))
+        var approved = ApprovedSet()
+        assertFalse(ApprovedLogic.candidateApproved(cand, approved))
+        approved += cand.approval
+        assertTrue(ApprovedLogic.candidateApproved(cand, approved))
+        assertTrue(ApprovedLogic.isApproved(ap, approved))
+        assertTrue(ApprovedLogic.visibleOutsideLan(listOf(ap), approved).isEmpty())
+        approved -= cand.approval
+        assertFalse(ApprovedLogic.candidateApproved(cand, approved))
+        assertFalse(ApprovedLogic.isApproved(ap, approved))
+    }
+
+    @Test fun mapLogicPerf() {
+        assertEquals(19, MapLogic.zoomForRange(30)); assertEquals(18, MapLogic.zoomForRange(80))
+        assertEquals(17, MapLogic.zoomForRange(160)); assertEquals(16, MapLogic.zoomForRange(320))
+        val (x, y) = MapLogic.tileXY(32.9, -96.9, 17)
+        assertTrue(x in 0 until 131072); assertTrue(y in 0 until 131072)
+        assertEquals(MapLogic.tileXY(32.9, -96.9, 17), MapLogic.tileXY(32.9, -96.9, 17))
+        assertEquals(1.0, MapLogic.radiusFrac(500.0, 160), 0.001) // pinned to edge
+        assertTrue(MapLogic.beyondRange(500.0, 160)); assertFalse(MapLogic.beyondRange(50.0, 160))
+        assertEquals("hybrid/17/1/2", MapLogic.tileKey("hybrid", 17, 2, 1))
+        val near = MapLogic.nearest(listOf(
+            Signal("a", Source.WIFI, "far", "", -95),
+            Signal("b", Source.WIFI, "near", "", -40)), 1)
+        assertEquals("near", near[0].label)
+    }
+    @Test fun pentestVerdictFilterMine() {
+        val crit = PentestLogic.portFinding("192.168.4.23", OpenPort(5555, "ADB"))!!
+        val info = PentestLogic.portFinding("192.168.4.1", OpenPort(443, "HTTPS"))!!
+        assertTrue(PentestLogic.verdict(listOf(crit)).startsWith("ACT NOW"))
+        assertTrue(PentestLogic.verdict(emptyList()).startsWith("Clean run"))
+        assertTrue(PentestLogic.countsLine(listOf(crit, info)).contains("CRITICAL 1"))
+        assertEquals(listOf(crit), PentestLogic.filterFindings(listOf(crit, info), "", Severity.HIGH.rank))
+        assertEquals(listOf(crit), PentestLogic.filterFindings(listOf(crit, info), "adb", null))
+        assertEquals(2, PentestLogic.filterFindings(listOf(crit, info), "", null).size)
+        val approved = ApprovedSet(ips = setOf("192.168.4.23"), ssids = setOf("Henson"))
+        assertTrue(PentestLogic.isMineTarget("192.168.4.23", approved))
+        assertTrue(PentestLogic.isMineTarget("Henson", approved))
+        assertFalse(PentestLogic.isMineTarget("192.168.4.99", approved))
+        // approved/mine still produces findings (label only, never suppressed)
+        assertNotNull(PentestLogic.portFinding("192.168.4.23", OpenPort(5555, "ADB")))
+        assertEquals(0.25, PentestLogic.progress(1, 1.0), 0.001)
+        assertEquals(1.0, PentestLogic.progress(4, 1.0), 0.001)
+        assertEquals(0.0, PentestLogic.progress(1, 0.0), 0.001)
     }
 }

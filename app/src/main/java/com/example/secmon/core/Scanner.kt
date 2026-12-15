@@ -12,7 +12,20 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.net.InetAddress
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.MulticastSocket
+import java.net.NetworkInterface
+import java.net.Socket
+import java.net.InetSocketAddress
+import android.location.LocationManager
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import java.io.File
 
 /** All discovery in one place. Each source reports honest status; failures are data, not silence. */
 class Scanner(private val ctx: Context) {
@@ -21,6 +34,9 @@ class Scanner(private val ctx: Context) {
     @Volatile var statuses: List<SourceStatus> = emptyList(); private set
     private var bleCallback: ScanCallback? = null
     private val bleSeen = mutableMapOf<String, Signal>()
+    private val inFlight = AtomicBoolean(false)
+    private val mdnsSeen = mutableMapOf<String, Signal>()
+    @Volatile private var mdnsStarted = false
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
@@ -38,14 +54,28 @@ class Scanner(private val ctx: Context) {
             gateway = ip(wm.dhcpInfo?.gateway ?: 0))
     }.getOrDefault(ConnectionInfo())
 
+    /** One scan at a time (overlapping refreshes caused recompose storms);
+     *  Wi-Fi/cell in parallel with the LAN sweep instead of serially. */
     fun scanOnce(onDone: () -> Unit = {}) {
+        if (!inFlight.compareAndSet(false, true)) return
         scope.launch {
-            val out = mutableListOf<Signal>(); val st = mutableListOf<SourceStatus>()
-            out += wifi(st); out += cell(st); out += lan(st); out += bleSeen.values
-            st += bleStatus()
-            signals = out.sortedByDescending { it.rssi ?: -999 }
-            statuses = st
-            withContext(Dispatchers.Main) { onDone() }
+            try {
+                val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
+                startMdns()
+                val wifiD = async { wifi(st) }
+                val cellD = async { cell(st) }
+                val lanD = async { lan(st) }
+                val ssdpD = async { ssdp(st) }
+                val tailD = async { tailnetVerdeTv(st) }
+                val out = wifiD.await() + cellD.await() + lanD.await() + ssdpD.await() + tailD.await() +
+                    synchronized(bleSeen) { bleSeen.values.toList() } +
+                    synchronized(mdnsSeen) { mdnsSeen.values.toList() }
+                gpsStatus(st)
+                st += bleStatus()
+                signals = out.distinctBy { it.id }.sortedByDescending { it.rssi ?: -999 }
+                statuses = st.toList()
+                withContext(Dispatchers.Main) { onDone() }
+            } finally { inFlight.set(false) }
         }
     }
 
@@ -59,7 +89,7 @@ class Scanner(private val ctx: Context) {
             st += SourceStatus("Wi-Fi", "ok", "${results.size} networks")
             results.map { r ->
                 Signal("wifi:${r.BSSID}", Source.WIFI, r.SSID.ifBlank { "(hidden)" },
-                    "${r.BSSID} · ${r.frequency} MHz · ${r.capabilities}", r.level)
+                    "${r.BSSID} · ch${channelOf(r.frequency)} · ${r.frequency} MHz · width${r.channelWidth} · ${r.capabilities}", r.level, confidence = 80)
             }
         }.getOrElse { st += SourceStatus("Wi-Fi", "error", it.message ?: "scan failed"); emptyList() }
     }
@@ -73,7 +103,7 @@ class Scanner(private val ctx: Context) {
             cells.mapIndexed { i, c ->
                 Signal("cell:$i:${c.cellIdentity}", Source.CELL,
                     if (c.isRegistered) "Serving cell" else "Neighbour cell",
-                    c.cellIdentity.toString(), c.cellSignalStrength.dbm)
+                    c.cellIdentity.toString(), c.cellSignalStrength.dbm, confidence = 70)
             }
         }.getOrElse { st += SourceStatus("Cell", "error", it.message ?: "no cell info"); emptyList() }
     }
@@ -83,17 +113,30 @@ class Scanner(private val ctx: Context) {
         runCatching {
             val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
             @Suppress("DEPRECATION") val ip = wm.connectionInfo.ipAddress
-            if (ip == 0) { st += SourceStatus("LAN", "blocked", "not on Wi-Fi"); return emptyList() }
+            if (ip == 0) { st += SourceStatus("LAN", "off-wifi", "Wi-Fi off — cellular/Tailscale/BLE/cell mode"); return emptyList() }
+            val dhcp = wm.dhcpInfo
+            fun dip(v: Int) = "${v and 0xff}.${v shr 8 and 0xff}.${v shr 16 and 0xff}.${v shr 24 and 0xff}"
+            st += SourceStatus("DHCP", "ok", "gw ${dip(dhcp?.gateway ?: 0)} dns ${dip(dhcp?.dns1 ?: 0)}/${dip(dhcp?.dns2 ?: 0)} lease ${dhcp?.leaseDuration ?: 0}s")
             val base = "${ip and 0xff}.${ip shr 8 and 0xff}.${ip shr 16 and 0xff}."
+            val sem = Semaphore(48)
             val jobs = (1..254).map { host ->
                 scope.async {
-                    val addr = InetAddress.getByName(base + host)
-                    if (addr.isReachable(250)) Signal("lan:$base$host", Source.LAN, base + host,
-                        addr.canonicalHostName ?: "host", null) else null
+                    sem.withPermit {
+                        val addr = InetAddress.getByName(base + host)
+                        // No canonicalHostName: reverse DNS stalls the sweep.
+                        if (addr.isReachable(200)) Signal("lan:$base$host", Source.LAN, base + host,
+                            "host reachable", rssi = null, confidence = 75) else null
+                    }
                 }
             }
             runBlocking { jobs.awaitAll().filterNotNull().also { found += it } }
-            st += SourceStatus("LAN", "ok", "${found.size} hosts on ${base}0/24")
+            // ARP table adds MACs (fusion key) for hosts that answered.
+            val arp = runCatching { File("/proc/net/arp").readLines().drop(1)
+                .mapNotNull { val f = it.split(Regex("\\s+")); if (f.size > 3 && f[3] != "00:00:00:00:00:00") f[0] to f[3] else null }.toMap() }
+                .getOrDefault(emptyMap())
+            val merged = found.map { s -> arp[s.label]?.let { s.copy(detail = "host · MAC $it", confidence = 90) } ?: s }
+            found.clear(); found += merged
+            st += SourceStatus("LAN", "ok", "${found.size} hosts on ${base}0/24 · ARP MACs ${arp.size}")
         }.onFailure { st += SourceStatus("LAN", "error", it.message ?: "sweep failed") }
         return found
     }
@@ -106,9 +149,9 @@ class Scanner(private val ctx: Context) {
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, result: ScanResult) {
                 val name = runCatching { result.device.name }.getOrNull() ?: result.device.address
-                bleSeen["ble:${result.device.address}"] = Signal(
+                synchronized(bleSeen) { bleSeen["ble:${result.device.address}"] = Signal(
                     "ble:${result.device.address}", Source.BLE, name,
-                    "${result.device.address} · ${result.scanRecord?.serviceUuids?.size ?: 0} services", result.rssi)
+                    "${result.device.address} · ${result.scanRecord?.serviceUuids?.size ?: 0} services · tx ${result.txPower}", result.rssi, confidence = 65) }
             }
         }
         bleCallback = cb
@@ -120,6 +163,105 @@ class Scanner(private val ctx: Context) {
         bleCallback?.let { runCatching { adapter.bluetoothLeScanner?.stopScan(it) } }
         bleCallback = null
     }
+    private fun channelOf(freq: Int): Int = when {
+        freq in 2412..2484 -> (freq - 2407) / 5
+        freq in 5000..5900 -> (freq - 5000) / 5
+        freq in 5955..7115 -> (freq - 5950) / 5
+        else -> 0
+    }
+    private fun portOpen(host: String, port: Int, ms: Int = 700): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress(host, port), ms); true } }.getOrDefault(false)
+    private fun httpOk(url: String): Boolean = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 1500
+        val ok = c.responseCode in 200..499; c.disconnect(); ok }.getOrDefault(false)
+
+    /** Tailscale + verde node + TV vantage. Works off-Wi-Fi via cellular/Tailscale. */
+    private fun tailnetVerdeTv(st: MutableList<SourceStatus>): List<Signal> {
+        val out = mutableListOf<Signal>()
+        val vpn = runCatching { NetworkInterface.getNetworkInterfaces().toList()
+            .any { it.isUp && (it.name.startsWith("tun") || it.name.startsWith("tailscale")) } }.getOrDefault(false)
+        st += SourceStatus("Tailscale", if (vpn) "ok" else "unknown",
+            if (vpn) "VPN interface up" else "no tun interface seen (app may still route)")
+        if (httpOk("http://100.86.112.88:8788/health"))
+            out += Signal("tailscale:100.86.112.88", Source.TAILSCALE, "100.86.112.88",
+                "verde tailnet node :8788 health OK", rssi = null, confidence = 95)
+        if (httpOk("http://192.168.4.26:8788/health"))
+            out += Signal("verde:192.168.4.26", Source.VERDE, "192.168.4.26",
+                "verde node LAN :8788 · camera/guard/server-push", rssi = null, confidence = 95)
+        val tvPorts = listOf(8008, 8443, 5555).filter { portOpen("192.168.4.23", it) }
+        if (tvPorts.isNotEmpty())
+            out += Signal("tv:192.168.4.23", Source.TV, "192.168.4.23",
+                "BeyondTV5 vantage · open ${tvPorts.joinToString(",")}" +
+                if (5555 in tvPorts) " · ADB OPEN exposure" else "", rssi = null, confidence = 90)
+        st += SourceStatus("Verde/TV", "ok", "${out.size} known-node signals")
+        return out
+    }
+
+    /** SSDP/UPnP discovery on own LAN (passive M-SEARCH, no control actions). */
+    private fun ssdp(st: MutableList<SourceStatus>): List<Signal> {
+        val out = mutableListOf<Signal>()
+        runCatching {
+            val msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n" +
+                "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n").toByteArray()
+            MulticastSocket().use { sock ->
+                sock.soTimeout = 2500
+                sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName("239.255.255.250"), 1900))
+                val buf = ByteArray(2048)
+                while (true) {
+                    val pkt = DatagramPacket(buf, buf.size)
+                    try { sock.receive(pkt) } catch (e: Exception) { break }
+                    val body = String(pkt.data, 0, pkt.length)
+                    val server = Regex("(?im)^SERVER:\s*(.+)").find(body)?.groupValues?.get(1)?.trim() ?: "UPnP device"
+                    val loc = Regex("(?im)^LOCATION:\s*(.+)").find(body)?.groupValues?.get(1)?.trim() ?: ""
+                    val ip = pkt.address.hostAddress ?: continue
+                    if (out.none { it.id == "ssdp:$ip" })
+                        out += Signal("ssdp:$ip", Source.SSDP, ip, "$server · $loc", rssi = null, confidence = 85)
+                }
+            }
+            st += SourceStatus("SSDP", "ok", "${out.size} UPnP responders")
+        }.onFailure { st += SourceStatus("SSDP", "error", it.message ?: "ssdp failed") }
+        return out
+    }
+
+    /** mDNS via NsdManager, common own-LAN service types, collected async. */
+    private fun startMdns() {
+        if (mdnsStarted) return; mdnsStarted = true
+        runCatching {
+            val nsd = ctx.getSystemService(NsdManager::class.java) ?: return
+            listOf("_http._tcp", "_googlecast._tcp", "_airplay._tcp", "_ssh._tcp", "_smb._tcp").forEach { type ->
+                nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, object : NsdManager.DiscoveryListener {
+                    override fun onDiscoveryStarted(t: String) {}
+                    override fun onDiscoveryStopped(t: String) {}
+                    override fun onStartDiscoveryFailed(t: String, e: Int) {}
+                    override fun onStopDiscoveryFailed(t: String, e: Int) {}
+                    override fun onServiceLost(info: NsdServiceInfo) {}
+                    override fun onServiceFound(info: NsdServiceInfo) {
+                        @Suppress("DEPRECATION") nsd.resolveService(info, object : NsdManager.ResolveListener {
+                            override fun onResolveFailed(i: NsdServiceInfo, e: Int) {}
+                            override fun onServiceResolved(i: NsdServiceInfo) {
+                                val ip = i.host?.hostAddress ?: return
+                                synchronized(mdnsSeen) { mdnsSeen["mdns:$ip:${i.port}"] = Signal(
+                                    "mdns:$ip:${i.port}", Source.MDNS, ip,
+                                    "${i.serviceName} · ${i.serviceType} :${i.port}", rssi = null, confidence = 88) }
+                            }
+                        })
+                    }
+                })
+            }
+        }
+    }
+    @SuppressLint("MissingPermission")
+    private fun gpsStatus(st: MutableList<SourceStatus>) {
+        runCatching {
+            val lm = ctx.getSystemService(LocationManager::class.java)
+            val loc = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            st += if (loc != null) SourceStatus("GPS", "ok",
+                "stationary fix ±${loc.accuracy.toInt()}m · ${loc.provider}")
+            else SourceStatus("GPS", "blocked", "no fix yet — map still plots by range")
+        }.onFailure { st += SourceStatus("GPS", "error", it.message ?: "gps failed") }
+    }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
         return when {
@@ -127,7 +269,7 @@ class Scanner(private val ctx: Context) {
             !adapter.isEnabled -> SourceStatus("BLE", "off", "turn Bluetooth on")
             Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN) ->
                 SourceStatus("BLE", "blocked", "Bluetooth scan permission needed")
-            else -> SourceStatus("BLE", "ok", "${bleSeen.size} devices")
+            else -> SourceStatus("BLE", "ok", "${synchronized(bleSeen) { bleSeen.size }} devices")
         }
     }
 }

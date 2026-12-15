@@ -134,7 +134,9 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(16.dp))
         Text("Wi-Fi ${state.signals.count { it.source == Source.WIFI }} · BLE ${state.signals.count { it.source == Source.BLE }} · " +
-            "Cell ${state.signals.count { it.source == Source.CELL }} · LAN ${state.signals.count { it.source == Source.LAN }}",
+            "Cell ${state.signals.count { it.source == Source.CELL }} · LAN ${state.signals.count { it.source == Source.LAN }} · " +
+            "mDNS ${state.signals.count { it.source == Source.MDNS }} · SSDP ${state.signals.count { it.source == Source.SSDP }} · " +
+            "Tailnet/verde/TV ${state.signals.count { it.source in listOf(Source.TAILSCALE, Source.VERDE, Source.TV) }}",
             color = Mx.Dim, fontSize = 12.sp)
     }
 }

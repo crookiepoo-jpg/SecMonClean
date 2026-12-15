@@ -12,7 +12,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.Geo
+import com.example.secmon.core.ApprovedLogic
 import com.example.secmon.core.Source
+import com.example.secmon.core.FusionLogic
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -20,10 +24,12 @@ import kotlin.math.sin
 @Composable
 fun NetworkScreen(state: AppState) {
     var filter by remember { mutableStateOf<Source?>(null) }
-    val shown = state.signals.filter { filter == null || it.source == filter }
+    val fused = FusionLogic.fuse(state.signals)
+    val shown = fused.filter { filter == null || it.source == filter || it.sensors.contains(filter?.name ?: "") }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Network", color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("discovery · pentest & defence · abstract topology", color = Mx.Dim, fontSize = 12.sp)
+        Text("hardcore discovery · ${state.signals.size} signals fused to ${fused.size} devices · Wi-Fi/BLE/cell/LAN/mDNS/SSDP/Tailscale/verde/TV", color = Mx.Dim, fontSize = 12.sp)
+        state.statuses.forEach { Text("${it.name}: ${it.state} · ${it.detail}", color = Mx.Dim, fontSize = 11.sp) }
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth().height(220.dp)) {
             Canvas(Modifier.fillMaxSize()) {
@@ -42,14 +48,14 @@ fun NetworkScreen(state: AppState) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("All", filter == null) { filter = null }
             Source.values().forEach { src -> Chip(src.name, filter == src) { filter = src } }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton("Rescan", { state.refresh() }, Modifier.weight(1f))
-            BigButton("Approve all shown", { shown.forEach { state.approve(it.id) } }, Modifier.weight(1f))
+            BigButton("Approve all shown", { state.approveAllShown(shown) }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         BigButton("▶ Pentest this network (own LAN)", { state.panel = "pentest" }, Modifier.fillMaxWidth())
@@ -60,6 +66,9 @@ fun NetworkScreen(state: AppState) {
         }
         Text("Approved/mine (${state.approved.count} keys): hidden from OSINT Map + Home attention, still shown here + in Pentest.",
             color = Mx.Dim, fontSize = 11.sp)
+        if (state.approveFeedback.isNotBlank()) Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(state.approveFeedback, color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
         if (state.mineCandidates.isNotEmpty()) {
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text("My network / extenders / LAN — tap Approve per item or Approve mine all",
@@ -71,9 +80,9 @@ fun NetworkScreen(state: AppState) {
                             SelectableText("[${c.kind}] ${c.label}", Mx.Text, 13.sp)
                             SelectableText(c.detail, Mx.Dim, 11.sp)
                         }
-                        Chip("Approve", false) {
-                            state.approved = state.approved + c.approval
-                            state.store.approved = state.approved; state.refresh()
+                        val isApproved = ApprovedLogic.candidateApproved(c, state.approved)
+                        Chip(if (isApproved) "✓ Approved" else "Approve", isApproved) {
+                            state.toggleCandidate(c)
                         }
                     }
                 }
@@ -89,7 +98,7 @@ fun NetworkScreen(state: AppState) {
                             SelectableText(s.label, Mx.Text, 15.sp)
                             SelectableText("${s.source} · ${s.detail}", Mx.Dim, 11.sp)
                             CopyChip("Copy", "${s.label} · ${s.source} · ${s.detail}")
-                            Text("rssi ${s.rssi ?: "?"} · ~${s.estRangeM.toInt()} m · ${if (s.approved) "Approved/mine" else "unapproved"}",
+                            Text("confidence ${s.confidence}% · sensors ${s.sensors.ifBlank { s.source.name }} · rssi ${s.rssi ?: "?"} · ~${s.estRangeM.toInt()} m · ${if (s.approved) "Approved/mine" else "unapproved"}",
                                 color = if (s.approved) Mx.Phosphor else Mx.Amber, fontSize = 11.sp)
                         }
                         if (s.approved) Chip("Unapprove", true) { state.unapprove(s.id) }

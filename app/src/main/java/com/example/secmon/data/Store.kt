@@ -16,8 +16,12 @@ class Store(ctx: Context) {
     var safeMode: Boolean get() = prefs.getBoolean("safe_mode", false); set(v) = prefs.edit().putBoolean("safe_mode", v).apply()
     var mapRangeM: Int get() = prefs.getInt("map_range", 160); set(v) = prefs.edit().putInt("map_range", v).apply()
     var mapBase: String get() = prefs.getString("map_base", "hybrid") ?: "hybrid"; set(v) = prefs.edit().putString("map_base", v).apply()
+    // Map layers (v1.3): persisted toggles, defaults on
+    var mapLayerSignals: Boolean get() = prefs.getBoolean("map_layer_signals", true); set(v) = prefs.edit().putBoolean("map_layer_signals", v).apply()
+    var mapLayerRings: Boolean get() = prefs.getBoolean("map_layer_rings", true); set(v) = prefs.edit().putBoolean("map_layer_rings", v).apply()
+    var mapShowMine: Boolean get() = prefs.getBoolean("map_show_mine", false); set(v) = prefs.edit().putBoolean("map_show_mine", v).apply()
     var approvedIds: Set<String> get() = prefs.getStringSet("approved", emptySet()) ?: emptySet()
-        set(v) = prefs.edit().putStringSet("approved", v).apply()
+        set(v) { prefs.edit().putStringSet("approved", v).commit() }
     // Approved own network/extenders/devices (v1.2.9): BSSIDs/SSIDs/MACs/IPs + legacy ids
     var approved: ApprovedSet
         get() = ApprovedSet(
@@ -30,7 +34,7 @@ class Store(ctx: Context) {
             prefs.edit().putStringSet("approved_bssids", n.bssids)
                 .putStringSet("approved_ssids", n.ssids)
                 .putStringSet("approved_macs", n.macs)
-                .putStringSet("approved_ips", n.ips).apply() }
+                .putStringSet("approved_ips", n.ips).commit() }
     // Plug-and-play + drag-and-drop layout (v1.2)
     var setupDone: Boolean get() = prefs.getBoolean("setup_done", false); set(v) = prefs.edit().putBoolean("setup_done", v).apply()
     var tvEndpoint: String get() = prefs.getString("tv_endpoint", "") ?: ""; set(v) = prefs.edit().putString("tv_endpoint", v.trim()).apply()

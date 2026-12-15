@@ -37,3 +37,31 @@ object Geo {
     )
     fun carrierOf(mccMnc: String): String = carriers[mccMnc] ?: "unknown carrier"
 }
+
+/** Pure map math (v1.3): zoom/range/tile/plotting, unit-tested, no Android deps.
+ *  Signals have no direction fix: angle is a stable spread, radius is the
+ *  RSSI range estimate. The UI says so — never fake a bearing. */
+object MapLogic {
+    val RANGES = listOf(30 to "100ft", 80 to "1 blk", 160 to "2 blk", 320 to "3+ blk")
+    fun zoomForRange(rangeM: Int): Int = when {
+        rangeM <= 40 -> 19; rangeM <= 90 -> 18; rangeM <= 200 -> 17; rangeM <= 400 -> 16; else -> 15
+    }
+    /** Slippy-map tile x/y for lat/lon at zoom. */
+    fun tileXY(lat: Double, lon: Double, zoom: Int): Pair<Int, Int> {
+        val n = 2.0.pow(zoom)
+        val x = ((lon + 180.0) / 360.0 * n).toInt().coerceIn(0, n.toInt() - 1)
+        val latRad = Math.toRadians(lat.coerceIn(-85.05, 85.05))
+        val y = ((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toInt()
+            .coerceIn(0, n.toInt() - 1)
+        return x to y
+    }
+    /** Fraction of map radius for a signal: inside range, or pinned to edge. */
+    fun radiusFrac(estRangeM: Double, rangeM: Int): Double =
+        (estRangeM / rangeM.coerceAtLeast(1)).coerceIn(0.06, 1.0)
+    fun beyondRange(estRangeM: Double, rangeM: Int): Boolean = estRangeM > rangeM
+    /** Cache key: base+zoom+tile. Same tile never re-fetched in a session. */
+    fun tileKey(base: String, zoom: Int, x: Int, y: Int): String = "$base/$zoom/$y/$x"
+    /** Nearest-first, capped for the readout so it never hogs the map. */
+    fun nearest(signals: List<Signal>, cap: Int): List<Signal> =
+        signals.sortedBy { it.estRangeM }.take(cap.coerceAtLeast(0))
+}

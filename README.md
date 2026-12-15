@@ -1,6 +1,15 @@
-# SecMon clean 1.2.1
+# SecMon clean 1.3.1
 Fresh rebuild — not a patch on the v0.43-v0.57 line. Kotlin + Jetpack Compose,
 package com.example.secmon (installs over existing SecMon with same signing key).
+
+## OSINT map + pentest (1.3.0)
+- Map: cached tiles (memory+disk), parallel fetch, no flicker on range/base
+  change, 100ft/1/2/3+blk, Hybrid/Satellite/Streets, Signals/Rings/Show-mine
+  layers, legend + tile status, floating nearest readout. Approved/mine
+  hidden on OSINT only; Pentest + Network/LAN still show them.
+- Pentest: one tap "Run my-LAN pentest" (that tap confirms own-LAN scope),
+  progress bar, verdict + fix-first, filter/search findings, share report.
+  Library/hosts/phase order expand on tap; drag-reorder still works.
 
 ## Ease of use (1.2.1)
 - Console: type command, tap big ▶ RUN (or keyboard Send). Tap a chip to run

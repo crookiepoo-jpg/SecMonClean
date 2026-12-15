@@ -24,7 +24,7 @@ object Library {
             "Pentest port probe connects to tcp/5555 on own-LAN hosts; no commands are sent.",
             "Host IP, open 5555, banner if any.",
             "Use after enabling debugging for setup (TV, phone) to confirm you actually closed it.",
-            "Home → Pentest → confirm scope → Run pentest. Or Console: shell run nmap -p 5555 <own-LAN>/24 (bridge).",
+            "Home → Pentest → Run my-LAN pentest (one tap). Or Console: shell run nmap -p 5555 <own-LAN>/24 (bridge).",
             "Bad: CRITICAL finding with host IP. Good: no 5555 finding; port closed/refused.",
             "Turn off USB/wireless debugging in device Settings; verify with a re-run.",
             "OWASP MASVS-PLATFORM; CWE-489 Active Debug Code"),
@@ -265,7 +265,7 @@ object Library {
 
     /** Phase how-tos shown in Pentest screen + Help. */
     val phaseHelp: List<Pair<String, String>> = listOf(
-        "Scope confirm" to "What: you confirm this is your own Wi-Fi/LAN. When: before every run. Steps: join home Wi-Fi → Network → Pentest → tick scope confirm. Reading: Run button enables only after confirm. Safety: never run active phases on networks you do not own or lack permission for.",
+        "Scope confirm" to "What: you confirm this is your own Wi-Fi/LAN. When: before every run. Steps: join home Wi-Fi → Pentest → tap Run my-LAN pentest; that tap is the scope confirmation. Reading: progress bar + phase line run immediately. Safety: never run active phases on networks you do not own or lack permission for.",
         "1 Recon" to "What: finds live hosts on your /24 (ping sweep + ARP). Steps: Run pentest, watch phase line. Reading: host count + list with MAC/vendor; unknown vendor = investigate. Next: port phase runs automatically. Safety: rate-limited, own LAN only.",
         "2 Ports & banners" to "What: TCP connect to top home-LAN ports + banner grab (HEAD for HTTP). Steps: automatic after recon; Cancel stops. Reading: open ports per host; banners name the service/version. Bad: 5555/23/445. Next: findings rank fixes. Safety: no login attempts, no exploitation.",
         "3 Wi-Fi audit" to "What: passive audit of nearby APs (encryption, WPS, evil-twin heuristics). Steps: keep location permission granted so scan results populate. Reading: open/WEP = act now; same SSID different encryption = possible evil twin. Safety: passive only, SecMon never deauths.",

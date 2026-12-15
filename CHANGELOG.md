@@ -1,5 +1,34 @@
 # SecMon changelog
 
+## 1.3.1 — hardcore device discovery, all sensors, Wi-Fi on/off
+- Sensors: Wi-Fi BSSID/RSSI/channel/width, BLE services/tx, cell serving+neighbours,
+  LAN sweep + ARP MACs + DHCP gw/dns/lease, mDNS (NsdManager), SSDP/UPnP,
+  Tailscale VPN + verde tailnet/LAN node, TV vantage ports, GPS stationary status.
+- Fusion: same IP/MAC across sensors merges to one device card, confidence
+  boosted per sensor, sensors listed. Approved/mine hidden OSINT/Home only,
+  still in Network/Pentest. New/unknown stays unapproved until approved.
+- Off-Wi-Fi mode: LAN reports off-wifi honestly; cellular + Tailscale + BLE/cell
+  discovery keeps running. Own network only, no deauth/tracking others.
+
+## 1.3.0 — OSINT map + pentest performance/ease overhaul
+- Map: memory+disk tile cache, parallel fetch of misses only, 4s timeouts,
+  previous tiles stay up while loading (no flicker/blank), plotted points
+  precomputed, freshest location + ↻ Loc/↻ Scan, tile status/error line,
+  Signals/Rings/Show-mine layer toggles persisted, legend, nearest readout
+  with per-source counts. Approved/mine still hidden OSINT-only.
+- Pentest: ONE tap runs (button label = own-LAN scope confirmation), live
+  progress bar + phase + elapsed, plain-English verdict + "fix first",
+  severity filter + findings search, pinned first, hosts/library/phase-order
+  collapsed until asked (drag-reorder preserved), LazyColumn (was composing
+  every finding/host/library entry at once). Approved/mine labelled, still
+  shown in Pentest. Share/copy report + bridge deep scan unchanged.
+- Engine/scanner perf: no reverse-DNS stalls, shorter timeouts, bounded
+  concurrency, overlapping scans dropped, identical signal lists no longer
+  recompose every screen, BLE map synchronized.
+
+## 1.2.11 — Approve buttons visible feedback
+- Identify-mine candidates already approved now show ✓ Approved; tap toggles remove. Every Approve/Approve-all/Approve-mine tap shows feedback banner with saved key count. Synchronous persistence, MAC/SSID/id normalization.
+
 ## 1.2.9 — approve mine: own network/extenders out of OSINT noise
 - Console `approve mine` / `identify mine`: identifies connected SSID/BSSID,
   same-SSID mesh/extender BSSIDs, gateway, this phone, LAN hosts; numbered

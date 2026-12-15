@@ -16,17 +16,17 @@ data class ApprovedSet(
 ) {
     val count: Int get() = bssids.size + ssids.size + macs.size + ips.size + ids.size
     fun normalized() = ApprovedSet(
-        bssids.map { it.lowercase().trim() }.filter { it.isNotBlank() }.toSet(),
-        ssids.map { it.trim() }.filter { it.isNotBlank() && it != "(hidden)" }.toSet(),
-        macs.map { it.lowercase().trim() }.filter { it.isNotBlank() }.toSet(),
+        bssids.map { it.lowercase().trim().replace("-", ":") }.filter { it.isNotBlank() }.toSet(),
+        ssids.map { it.trim().removeSurrounding("\"") }.filter { it.isNotBlank() && it != "(hidden)" }.toSet(),
+        macs.map { it.lowercase().trim().replace("-", ":") }.filter { it.isNotBlank() }.toSet(),
         ips.map { it.trim() }.filter { it.isNotBlank() }.toSet(),
-        ids.map { it.trim() }.filter { it.isNotBlank() }.toSet(),
+        ids.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet(),
     )
     operator fun plus(o: ApprovedSet): ApprovedSet = ApprovedSet(
         bssids + o.bssids, ssids + o.ssids, macs + o.macs, ips + o.ips, ids + o.ids).normalized()
     operator fun minus(o: ApprovedSet): ApprovedSet = ApprovedSet(
-        bssids - o.bssids.map { it.lowercase() }.toSet(), ssids - o.ssids,
-        macs - o.macs.map { it.lowercase() }.toSet(), ips - o.ips, ids - o.ids).normalized()
+        bssids - o.normalized().bssids, ssids - o.normalized().ssids,
+        macs - o.normalized().macs, ips - o.normalized().ips, ids - o.normalized().ids).normalized()
 }
 
 data class MineCandidate(
@@ -41,7 +41,7 @@ object ApprovedLogic {
     private val IP_RE = Regex("\\b(\\d{1,3}\\.){3}\\d{1,3}\\b")
 
     fun macOf(s: Signal): String =
-        MAC_RE.find(s.id)?.value?.lowercase() ?: MAC_RE.find(s.detail)?.value?.lowercase() ?: ""
+        MAC_RE.find(s.id)?.value?.lowercase()?.replace("-", ":") ?: MAC_RE.find(s.detail)?.value?.lowercase()?.replace("-", ":") ?: ""
     fun ipOf(s: Signal): String =
         IP_RE.find(s.label)?.value ?: IP_RE.find(s.id)?.value ?: IP_RE.find(s.detail)?.value ?: ""
 
@@ -61,13 +61,20 @@ object ApprovedLogic {
 
     fun isApproved(s: Signal, a: ApprovedSet): Boolean {
         val n = a.normalized()
-        if (s.id in n.ids) return true
+        if (s.id.lowercase() in n.ids) return true
         val mac = macOf(s)
         if (mac.isNotBlank() && (mac in n.bssids || mac in n.macs)) return true
-        if (s.source == Source.WIFI && s.label.trim() in n.ssids) return true
+        if (s.source == Source.WIFI && s.label.trim().removeSurrounding("\"") in n.ssids) return true
         val ip = ipOf(s)
         if (ip.isNotBlank() && ip in n.ips) return true
         return false
+    }
+
+    fun candidateApproved(c: MineCandidate, a: ApprovedSet): Boolean {
+        val n = a.normalized(); val k = c.approval.normalized()
+        return (k.bssids.isNotEmpty() && k.bssids.all { it in n.bssids }) ||
+            (k.ips.isNotEmpty() && k.ips.all { it in n.ips }) ||
+            (k.ids.isNotEmpty() && k.ids.all { it in n.ids })
     }
 
     /** OSINT Map + Home attention view: approved mine removed. Network/LAN and

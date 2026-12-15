@@ -1,10 +1,10 @@
 package com.example.secmon.core
 
-enum class Source { WIFI, BLE, CELL, LAN }
+enum class Source { WIFI, BLE, CELL, LAN, MDNS, SSDP, TAILSCALE, VERDE, TV }
 data class Signal(
     val id: String, val source: Source, val label: String, val detail: String,
     val rssi: Int? = null, val lastSeen: Long = System.currentTimeMillis(),
-    val approved: Boolean = false,
+    val approved: Boolean = false, val confidence: Int = 50, val sensors: String = "",
 ) {
     /** Rough range estimate from RSSI (metres). Honest approximation, not a fix. */
     val estRangeM: Double get() = when {

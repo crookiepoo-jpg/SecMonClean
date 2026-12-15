@@ -29,6 +29,7 @@ class AppState(ctx: Context) {
     var pinnedFindings by mutableStateOf(store.pinnedFindings)
     var approved by mutableStateOf(store.approved)
     var mineCandidates by mutableStateOf<List<MineCandidate>>(emptyList())
+    var approveFeedback by mutableStateOf("")
     var showSetup by mutableStateOf(!store.setupDone)
     var requestPerms: (List<String>) -> Unit = {}
     private fun snapshotLayout() {
@@ -75,14 +76,18 @@ class AppState(ctx: Context) {
     var pentestPhase by mutableStateOf(store.pentestSummary().ifBlank { "not run yet" })
     var pentestResult by mutableStateOf<PentestResult?>(null)
     var pentestScopeConfirmed by mutableStateOf(false)
+    var pentestProgress by mutableStateOf(0.0)
+    var pentestStartedAt by mutableStateOf(0L)
     private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val appCtx = ctx.applicationContext
 
     fun refresh() {
         scanner.scanOnce {
             approved = store.approved
-            signals = scanner.signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
-            statuses = scanner.statuses
+            val next = scanner.signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+            // Only publish on real change: identical lists recomposed every screen.
+            if (next.map { it.copy(lastSeen = 0) } != signals.map { it.copy(lastSeen = 0) }) signals = next
+            if (scanner.statuses != statuses) statuses = scanner.statuses
         }
     }
     fun updateScanning(on: Boolean) {
@@ -98,10 +103,32 @@ class AppState(ctx: Context) {
     }
     fun approve(id: String) {
         val sig = signals.firstOrNull { it.id == id }
+        val before = approved.count
         approved = approved + (sig?.let { ApprovedLogic.approvalFor(it) }
             ?: ApprovedSet(ids = setOf(id)))
         store.approved = approved
         signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        approveFeedback = "✓ Approved ${sig?.label ?: id} — ${approved.count} keys saved" +
+            if (approved.count == before) " (already approved)" else ""
+        store.log("approved", approveFeedback)
+    }
+    fun approveAllShown(shown: List<Signal>) {
+        if (shown.isEmpty()) { approveFeedback = "Nothing shown to approve — Rescan first"; return }
+        shown.forEach { approved += ApprovedLogic.approvalFor(it) }
+        store.approved = approved
+        signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        approveFeedback = "✓ Approved ${shown.size} shown — ${approved.count} keys saved. Hidden OSINT/Home only."
+        store.log("approved", approveFeedback)
+    }
+    fun toggleCandidate(c: MineCandidate) {
+        val was = ApprovedLogic.candidateApproved(c, approved)
+        approved = if (was) approved - c.approval else approved + c.approval
+        store.approved = approved
+        signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        mineCandidates = mineCandidates.toList()
+        approveFeedback = if (was) "Removed approval: ${c.label} — ${approved.count} keys saved"
+            else "✓ Approved ${c.label} — ${approved.count} keys saved. Hidden OSINT/Home only."
+        store.log("approved", approveFeedback)
     }
     fun unapprove(id: String) {
         val sig = signals.firstOrNull { it.id == id }
@@ -109,6 +136,7 @@ class AppState(ctx: Context) {
             ?: ApprovedSet(ids = setOf(id)))
         store.approved = approved
         signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        approveFeedback = "Removed approval: ${sig?.label ?: id} — ${approved.count} keys saved"
     }
     /** Identify my network/extenders/gateway/LAN hosts; returns numbered list text. */
     fun identifyMine(): String {
@@ -130,11 +158,12 @@ class AppState(ctx: Context) {
         if (mineCandidates.isEmpty()) identifyMine()
         val chosen = if (picks == null) mineCandidates
             else picks.mapNotNull { mineCandidates.getOrNull(it - 1) }
-        if (chosen.isEmpty()) return "nothing approved — run approve mine first, check numbers"
+        if (chosen.isEmpty()) { approveFeedback = "Nothing identified — tap Identify mine first"; return "nothing approved — run approve mine first, check numbers" }
         chosen.forEach { approved += it.approval }
         store.approved = approved
         signals = signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
         store.log("approved", "approved mine: ${chosen.size} candidates, ${approved.count} keys")
+        approveFeedback = "✓ Approved mine: ${chosen.size} items — ${approved.count} keys saved"
         return "approved ${chosen.size} (mine). Hidden from OSINT Map + Home attention; still in Pentest + Network/LAN.\n" +
             ApprovedLogic.describe(approved)
     }
@@ -144,15 +173,20 @@ class AppState(ctx: Context) {
         store.log("approved", "cleared all approvals")
         return "all approvals cleared — everything shows everywhere again"
     }
-    /** One-tap pentest: scope must be confirmed in UI first (own LAN only). */
+    /** One-tap pentest (v1.3): the Run button itself is the own-LAN scope
+     *  confirmation — label says so. No separate confirm tap to hunt for. */
     fun runPentest() {
-        if (pentestRunning || !pentestScopeConfirmed) return
-        pentestRunning = true; pentestPhase = "starting…"
+        if (pentestRunning) return
+        pentestScopeConfirmed = true
+        pentestRunning = true; pentestPhase = "starting…"; pentestProgress = 0.02
+        pentestStartedAt = System.currentTimeMillis()
         pentestScope.launch {
             refresh()
             delay(600)
             val base = withContext(Dispatchers.IO) {
-                pentestEngine.run(signals) { ph -> pentestScope.launch { pentestPhase = ph } }
+                pentestEngine.run(signals,
+                    onPhase = { ph -> pentestScope.launch { pentestPhase = ph } },
+                    onProgress = { f -> pentestScope.launch { pentestProgress = f } })
             }
             val apkFindings = withContext(Dispatchers.IO) {
                 runCatching { Apk.auditFindings(appCtx) }.getOrDefault(emptyList())
@@ -161,7 +195,9 @@ class AppState(ctx: Context) {
                 findings = PentestLogic.rank(base.findings + apkFindings),
                 phases = base.phases + "APK checks: ${apkFindings.size} findings")
             pentestResult = merged
-            pentestPhase = "done · ${merged.hosts.size} hosts · ${merged.findings.size} findings"
+            pentestProgress = 1.0
+            pentestPhase = "done · ${merged.hosts.size} hosts · ${merged.findings.size} findings · " +
+                "${(System.currentTimeMillis() - pentestStartedAt) / 1000}s"
             pentestRunning = false
             val summary = "last run: ${merged.hosts.size} hosts, ${merged.findings.size} findings (" +
                 Severity.values().joinToString(" ") { sv -> "${sv.label} ${merged.findings.count { it.severity == sv }}" } + ")"
@@ -208,7 +244,7 @@ class AppState(ctx: Context) {
                 cmd.removePrefix("approve mine ").split(",").mapNotNull { it.trim().toIntOrNull() })
             cmd == "approved list" -> ApprovedLogic.describe(approved)
             cmd == "approved clear" -> clearApproved()
-            cmd == "pentest" -> { panel = "pentest"; "opening Pentest (confirm own-LAN scope, then Run)" }
+            cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
             cmd == "help" -> "approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
