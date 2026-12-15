@@ -33,6 +33,14 @@ class PureLogicTest {
         assertTrue(fused[0].sensors.contains("LAN")); assertTrue(fused[0].sensors.contains("VERDE"))
         assertTrue(FusionLogic.modeLabel(false, true).contains("OFF-Wi-Fi"))
     }
+    @Test fun rfDiagnosticsFixes() {
+        val fx = RfLogic.fixes(true, false, false, false, false, false, true, false)
+        assertTrue(fx.any { it.contains("Bluetooth ON") }); assertTrue(fx.any { it.contains("Precise location") })
+        assertTrue(fx.any { it.contains("NFC ON") })
+        val j = RfLogic.diagJson(true, true, true, true, true, true, true, true, true, false, false, false)
+        assertTrue(j.contains("\"nfc_present\":false")); assertTrue(j.contains("NFC not present"))
+        assertTrue(BleExportLogic.devicesJson(emptyList()) == "[]")
+    }
     @Test fun portSeverityAndRanking() {
         val adb = PentestLogic.portFinding("192.168.4.23", OpenPort(5555, "ADB"))!!
         assertEquals(Severity.CRITICAL, adb.severity); assertEquals("adb-exposure", adb.libraryId)

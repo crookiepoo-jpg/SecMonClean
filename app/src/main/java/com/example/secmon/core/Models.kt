@@ -43,7 +43,7 @@ object BleExportLogic {
             else -> "BLE peripheral"
         }
     }
-    fun toJson(devices: List<BleDevice>, status: String): String {
+    fun devicesJson(devices: List<BleDevice>): String {
         val items = devices.sortedByDescending { it.rssi ?: -999 }.joinToString(",") { d ->
             val svcs = d.services.joinToString(",") { "\"${esc(it)}\"" }
             "{\"name\":\"${esc(d.name)}\",\"address\":\"${esc(d.address)}\"," +
@@ -53,7 +53,35 @@ object BleExportLogic {
             "\"connectable\":${d.connectable?.toString() ?: "null"}," +
             "\"bonded\":${d.bonded},\"last_seen\":${d.lastSeen}}"
         }
-        return "{\"ok\":true,\"source\":\"secmon-ble\",\"status\":\"${esc(status)}\"," +
-            "\"count\":${devices.size},\"devices\":[$items]}"
+        return "[$items]"
+    }
+    fun toJson(devices: List<BleDevice>, status: String): String =
+        "{\"ok\":true,\"source\":\"secmon-ble\",\"status\":\"${esc(status)}\",\"count\":${devices.size},\"devices\":${devicesJson(devices)}}"
+}
+
+/** Pure RF diagnostics/fix logic for live BLE/Wi-Fi/cell/NFC pull (unit-testable). */
+object RfLogic {
+    fun fixes(btPresent: Boolean, btOn: Boolean, bleScan: Boolean, fineLoc: Boolean,
+              locOn: Boolean, wifiOn: Boolean, nfcPresent: Boolean, nfcOn: Boolean): List<String> {
+        val f = mutableListOf<String>()
+        if (!btPresent) f += "No Bluetooth hardware detected"
+        else if (!btOn) f += "Turn Bluetooth ON: Settings > Connected devices > Bluetooth"
+        if (!bleScan) f += "Grant Nearby devices/Bluetooth scan: Settings > Apps > SecMon > Permissions > Nearby devices > Allow"
+        if (!fineLoc) f += "Grant Precise location (Wi-Fi/BLE scan results): Settings > Apps > SecMon > Permissions > Location > Allow only while in use + Precise"
+        if (!locOn) f += "Turn Location ON: swipe down > Location (Android hides Wi-Fi/BLE scan results when off)"
+        if (!wifiOn) f += "Turn Wi-Fi ON for Wi-Fi RF scan (BLE/cell/NFC still work off-Wi-Fi)"
+        if (nfcPresent && !nfcOn) f += "Turn NFC ON: Settings > Connected devices > Connection preferences > NFC"
+        if (!nfcPresent) f += "NFC not present on this device (status only, no tag reads)"
+        return f
+    }
+    fun diagJson(btPresent: Boolean, btOn: Boolean, bleScan: Boolean, bleConnect: Boolean,
+                 fineLoc: Boolean, locOn: Boolean, wifiPresent: Boolean, wifiOn: Boolean,
+                 cellPerm: Boolean, nfcPresent: Boolean, nfcOn: Boolean, airplane: Boolean): String {
+        val fx = fixes(btPresent, btOn, bleScan, fineLoc, locOn, wifiOn, nfcPresent, nfcOn)
+            .joinToString(",") { "\"${BleExportLogic.esc(it)}\"" }
+        return "{\"bluetooth_present\":$btPresent,\"bluetooth_on\":$btOn,\"ble_scan_perm\":$bleScan," +
+            "\"ble_connect_perm\":$bleConnect,\"fine_location_perm\":$fineLoc,\"location_on\":$locOn," +
+            "\"wifi_present\":$wifiPresent,\"wifi_on\":$wifiOn,\"cell_perm\":$cellPerm," +
+            "\"nfc_present\":$nfcPresent,\"nfc_on\":$nfcOn,\"airplane\":$airplane,\"fixes\":[$fx]}"
     }
 }

@@ -68,6 +68,29 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
             val cmd = parts[1].trim()
             when {
                 cmd == "ping" -> out.write("PONG\n")
+                cmd == "rf diag" || cmd == "rf status" || cmd == "wifi scan" || cmd == "cell status" || cmd == "nfc status" -> {
+                    val json = scanner?.rfSnapshotJson(0, "rf_status")
+                        ?: "{\"ok\":false,\"type\":\"rf_status\",\"source\":\"secmon-rf\",\"status\":\"scanner unavailable\"}"
+                    runCatching { sharedDir.mkdirs(); File(sharedDir, "rf.json").writeText(json) }
+                    out.write(json + "\n")
+                }
+                cmd.startsWith("rf live") -> {
+                    // rf live [seconds] [intervalSec] -> JSON-lines stream, flushed per snapshot.
+                    val p = cmd.split(" ").mapNotNull { it.toIntOrNull() }
+                    val secs = (p.getOrNull(0) ?: 30).coerceIn(1, 300)
+                    val interval = (p.getOrNull(1) ?: 2).coerceIn(1, 10)
+                    val end = System.currentTimeMillis() + secs * 1000L
+                    var seq = 0
+                    while (System.currentTimeMillis() < end) {
+                        val json = scanner?.rfSnapshotJson(seq)
+                            ?: "{\"ok\":false,\"type\":\"rf_snapshot\",\"source\":\"secmon-rf\",\"seq\":$seq,\"status\":\"scanner unavailable\"}"
+                        out.write(json + "\n"); out.flush()
+                        runCatching { sharedDir.mkdirs(); File(sharedDir, "rf.json").writeText(json) }
+                        seq++
+                        if (System.currentTimeMillis() + interval * 1000L < end) Thread.sleep(interval * 1000L) else break
+                    }
+                    store.log("rf", "live stream ${secs}s interval=${interval}s snapshots=$seq")
+                }
                 cmd == "ble export" || cmd == "ble status" || cmd.startsWith("ble scan") -> {
                     val secs = if (cmd.startsWith("ble scan"))
                         cmd.removePrefix("ble scan").trim().toIntOrNull() ?: 8 else 0

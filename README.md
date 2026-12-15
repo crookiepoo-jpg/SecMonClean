@@ -1,4 +1,4 @@
-# SecMon clean 1.3.3
+# SecMon clean 1.3.4
 Fresh rebuild — not a patch on the v0.43-v0.57 line. Kotlin + Jetpack Compose,
 package com.example.secmon (installs over existing SecMon with same signing key).
 

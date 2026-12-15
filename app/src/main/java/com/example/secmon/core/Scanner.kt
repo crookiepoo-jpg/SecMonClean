@@ -26,6 +26,8 @@ import android.location.LocationManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import java.io.File
+import android.nfc.NfcAdapter
+import android.provider.Settings
 
 /** All discovery in one place. Each source reports honest status; failures are data, not silence. */
 class Scanner(private val ctx: Context) {
@@ -299,6 +301,68 @@ class Scanner(private val ctx: Context) {
                 "stationary fix ±${loc.accuracy.toInt()}m · ${loc.provider}")
             else SourceStatus("GPS", "blocked", "no fix yet — map still plots by range")
         }.onFailure { st += SourceStatus("GPS", "error", it.message ?: "gps failed") }
+    }
+    /** RF diagnostics: every radio/permission that can silently yield zero data, with exact fix. */
+    @SuppressLint("MissingPermission")
+    fun rfDiagnosticsJson(): String {
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
+        val lm = ctx.getSystemService(LocationManager::class.java)
+        val nfc = runCatching { NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
+        val locOn = runCatching { lm?.isLocationEnabled == true }.getOrDefault(false)
+        val airplane = runCatching {
+            Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        }.getOrDefault(false)
+        return RfLogic.diagJson(
+            btPresent = adapter != null, btOn = adapter?.isEnabled == true,
+            bleScan = Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_SCAN),
+            bleConnect = Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT),
+            fineLoc = granted(Manifest.permission.ACCESS_FINE_LOCATION), locOn = locOn,
+            wifiPresent = wm != null, wifiOn = wm?.isWifiEnabled == true,
+            cellPerm = granted(Manifest.permission.READ_PHONE_STATE),
+            nfcPresent = nfc != null, nfcOn = nfc?.isEnabled == true, airplane = airplane)
+    }
+    @SuppressLint("MissingPermission", "DEPRECATION")
+    private fun wifiJson(): Pair<String, Int> {
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) return "[]" to 0
+        val wm = ctx.applicationContext.getSystemService(WifiManager::class.java) ?: return "[]" to 0
+        if (!wm.isWifiEnabled) return "[]" to 0
+        runCatching { wm.startScan() }
+        val r = runCatching { wm.scanResults.orEmpty() }.getOrDefault(emptyList())
+            .sortedByDescending { it.level }
+        val items = r.joinToString(",") { x ->
+            "{\"ssid\":\"${BleExportLogic.esc(x.SSID.ifBlank { "(hidden)" })}\",\"bssid\":\"${x.BSSID}\"," +
+            "\"rssi\":${x.level},\"freq\":${x.frequency},\"channel\":${channelOf(x.frequency)}," +
+            "\"width\":${x.channelWidth},\"caps\":\"${BleExportLogic.esc(x.capabilities ?: "")}\"}"
+        }
+        return "[$items]" to r.size
+    }
+    @SuppressLint("MissingPermission")
+    private fun cellJson(): Pair<String, Int> {
+        val tm = ctx.getSystemService(TelephonyManager::class.java) ?: return "[]" to 0
+        val cells = runCatching { tm.allCellInfo.orEmpty() }.getOrDefault(emptyList())
+        val items = cells.mapIndexed { i, c ->
+            "{\"id\":$i,\"registered\":${c.isRegistered},\"dbm\":${c.cellSignalStrength.dbm}," +
+            "\"identity\":\"${BleExportLogic.esc(c.cellIdentity.toString())}\"}"
+        }.joinToString(",")
+        return "[$items]" to cells.size
+    }
+    private fun nfcJson(): String {
+        val nfc = runCatching { NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
+        return "{\"present\":${nfc != null},\"on\":${nfc?.isEnabled == true}," +
+            "\"note\":\"status only; tag read needs tag tap in SecMon foreground (Android NFC dispatch)\"}"
+    }
+    /** One RF snapshot JSON line: BLE + Wi-Fi + cell + NFC + diagnostics. Live stream = repeated lines. */
+    fun rfSnapshotJson(seq: Int = 0, type: String = "rf_snapshot"): String {
+        startBle()
+        val ble = synchronized(bleDevices) { bleDevices.values.toList() }
+        val (wifi, wifiN) = wifiJson(); val (cell, cellN) = cellJson()
+        val st = bleStatus()
+        return "{\"ok\":true,\"type\":\"$type\",\"source\":\"secmon-rf\",\"seq\":$seq," +
+            "\"ts\":${System.currentTimeMillis()},\"ble_status\":\"${BleExportLogic.esc(st.state + ": " + st.detail)}\"," +
+            "\"counts\":{\"ble\":${ble.size},\"wifi\":$wifiN,\"cell\":$cellN}," +
+            "\"ble\":${BleExportLogic.devicesJson(ble)},\"wifi\":$wifi,\"cell\":$cell," +
+            "\"nfc\":${nfcJson()},\"diagnostics\":${rfDiagnosticsJson()}}"
     }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
