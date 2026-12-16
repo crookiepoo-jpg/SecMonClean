@@ -78,7 +78,7 @@ class CoreLogicTest {
         assertTrue(bad.score < 50)
         assertTrue(good.reasons.none { it.contains("shielded") })
         assertTrue(bad.reasons.any { it.contains("no shield auto-off") })
-        assertEquals(7, ExecutiveLogic.PIPELINES.size)
+        assertEquals(8, ExecutiveLogic.PIPELINES.size)
         val nodes = ExecutiveLogic.nodes("LIVE", "http://192.168.4.26:8788",
             false, false, true, "203.0.113.9")
         assertEquals(5, nodes.size)

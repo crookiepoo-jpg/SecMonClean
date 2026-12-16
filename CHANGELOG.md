@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.4.1 — build fix: executivePostureAndReport expects 8 pipelines (self-ADB proxy pipeline added in 2.3.6); no feature change
+
 ## 2.4.0 — consolidation: all projects one CORE (Exec > All projects, 17 deduped buttons: Samsung/Security/Mesh-HUB/TV/Verde; Tailscale proxy recognition folded in; CONSOLIDATION.md duplicate audit)
 
 ## 2.3.6 — one-button self-ADB + proxy fix remedy on Home (direct clear + Bridge self-ADB mDNS auto-connect, identity-verified, verify); carbon/red theme kept

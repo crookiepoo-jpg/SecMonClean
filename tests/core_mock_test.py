@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.4.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.4.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.4.0", (ROOT/"version.txt").read_text().strip() == "2.4.0")
+check("version 2.4.1", (ROOT/"version.txt").read_text().strip() == "2.4.1")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
