@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.3.6 — one-button self-ADB + proxy fix remedy on Home (direct clear + Bridge self-ADB mDNS auto-connect, identity-verified, verify); carbon/red theme kept
+
 ## 2.3.5 — carbon + glossy red diagonal stripe theme (photo ref): stripe on cards/nav/map panels, red section bars, white high-contrast text
 
 ## 2.3.3 — carbon dark mode: procedural 2x2 twill carbon-fibre weave app-wide + map panels, pure-white high-contrast text, bright accents

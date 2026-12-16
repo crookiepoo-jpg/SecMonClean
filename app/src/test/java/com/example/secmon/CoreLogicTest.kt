@@ -165,4 +165,16 @@ class CoreLogicTest {
         assertTrue(back["192.168.4.24"]!!.manualLocked)
         assertEquals(r.evidence, back["192.168.4.161"]!!.evidence)
     }
+
+    @Test fun selfAdbProxyLogic() {
+        assertTrue(SelfAdbLogic.proxyDirty("10.0.0.1:8080", null))
+        assertTrue(SelfAdbLogic.proxyDirty(":0", "http://x/pac"))
+        assertTrue(!SelfAdbLogic.proxyDirty(":0", null))
+        assertTrue(!SelfAdbLogic.proxyDirty(null, "null"))
+        assertTrue(!SelfAdbLogic.proxyDirty("", ""))
+        assertTrue(SelfAdbLogic.proxyLine(true).contains("SET"))
+        assertTrue(SelfAdbLogic.proxyLine(false).contains("clean"))
+        assertTrue(SelfAdbLogic.remedyCommand().contains("self-adb-proxy-fix.sh"))
+        assertTrue(SelfAdbLogic.queuedLine("j1", true).contains("direct"))
+    }
 }

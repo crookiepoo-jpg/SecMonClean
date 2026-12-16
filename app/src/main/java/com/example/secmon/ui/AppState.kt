@@ -49,6 +49,9 @@ class AppState(ctx: Context) {
     var meshTvAgent by mutableStateOf<Boolean?>(null)
     var meshProxy by mutableStateOf<Boolean?>(null)
     var meshFeedback by mutableStateOf("")
+    // One-button self-ADB + proxy fix (v2.3.6).
+    var proxyDirty by mutableStateOf<Boolean?>(null)
+    var selfFixFeedback by mutableStateOf("")
     var wanIp by mutableStateOf("")
     private var meshCheckedAt = 0L
     private var meshBusy = false
@@ -108,6 +111,35 @@ class AppState(ctx: Context) {
                 "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
                 "wan=${wan.ifBlank { "?" }} shield=removed")
         }
+    }
+    /** One button: read proxy state, try direct clear, queue self-ADB remedy
+     *  via Bridge (mDNS auto-connect paired Samsung, identity-verified),
+     *  then re-read to verify. Values never shown. */
+    fun selfAdbProxyFix(): String {
+        val resolver = appCtx.contentResolver
+        fun readDirty() = SelfAdbLogic.proxyDirty(
+            android.provider.Settings.Global.getString(resolver, "http_proxy"),
+            android.provider.Settings.Global.getString(resolver, "global_proxy_pac_url"))
+        proxyDirty = runCatching { readDirty() }.getOrNull()
+        var directCleared = false
+        if (proxyDirty == true) {
+            directCleared = runCatching {
+                android.provider.Settings.Global.putString(resolver, "http_proxy", ":0")
+                listOf("global_http_proxy_host", "global_http_proxy_port",
+                    "global_http_proxy_exclusion_list", "global_proxy_pac_url").forEach {
+                    android.provider.Settings.Global.putString(resolver, it, null) }
+                !readDirty()
+            }.getOrDefault(false)
+            if (directCleared) proxyDirty = false
+        }
+        val job = bridge.enqueue(SelfAdbLogic.remedyCommand())
+        val out = SelfAdbLogic.queuedLine(job.id, directCleared)
+        selfFixFeedback = out; execFeedback = out
+        store.log("selfadb", "proxyDirty=$proxyDirty direct=$directCleared job=${job.id}")
+        coreScope.launch { delay(8000)
+            proxyDirty = runCatching { readDirty() }.getOrNull()
+            if (proxyDirty == false) selfFixFeedback = "Proxy/PAC verified clean ✓ ($out)" }
+        return out
     }
     var requestPerms: (List<String>) -> Unit = {}
     private fun snapshotLayout() {
@@ -341,6 +373,7 @@ class AppState(ctx: Context) {
             "adb-off-tv" -> bridge.enqueue(
                 "adb connect 192.168.4.23:5555 >/dev/null 2>&1; adb -s 192.168.4.23:5555 shell settings put global adb_wifi_enabled 0; adb disconnect 192.168.4.23:5555; echo TV wireless-debugging OFF sent — verify in CORE Devices > Mesh check")
                 .let { "Fix queued ${it.id}: TV debugging OFF via ADB — then Mesh check to verify :5555 closed" }
+            "self-adb-proxy" -> selfAdbProxyFix()
             "mesh-upgrade" -> bridge.enqueue(
                 "mesh upgrade-all 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh upgrade-all || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'")
                 .let { "mesh upgrade-all queued ${it.id} (helper must be polling)" }
@@ -394,6 +427,7 @@ class AppState(ctx: Context) {
             cmd == "gate open" || cmd == "gate close" ->
                 "gate/shield removed (mesh upgrade) — mesh is always on, tailnet-only proxy. Try: mesh check"
             cmd == "mesh proxy start" -> queuePipe("mesh-proxy-start")
+            cmd == "fix proxy" || cmd == "self adb" -> selfAdbProxyFix()
             cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
             cmd.startsWith("scope ") -> ScopeGuard.verdict(cmd.removePrefix("scope ").trim())
             cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,

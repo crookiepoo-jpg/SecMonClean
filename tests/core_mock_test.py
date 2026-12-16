@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.5 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.6 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.5", (ROOT/"version.txt").read_text().strip() == "2.3.5")
+check("version 2.3.6", (ROOT/"version.txt").read_text().strip() == "2.3.6")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -74,7 +74,7 @@ home = (ui/"HomeScreen.kt").read_text()
 check("home exec tool", '"exec" to' in home and 'go("console")' not in home)
 exec_kt = (ROOT/"app/src/main/java/com/example/secmon/core/Executive.kt").read_text()
 check("scope guard", "object ScopeGuard" in exec_kt and "REFUSED" in exec_kt)
-check("7 pipelines", exec_kt.count('Pipe("') == 7)
+check("8 pipelines", exec_kt.count('Pipe("') == 8)
 check("posture+report", "fun posture" in exec_kt and "fun report" in exec_kt)
 es = (ui/"ExecutiveScreen.kt").read_text()
 check("exec screen sections", all(s in es for s in
@@ -157,5 +157,23 @@ check("stripe nav+map accents", "redStripe(14f)" in main_src and "Mx.Stripe.copy
 check("stripe-hi on carbon contrast >5", ratio("FF6B6B","050708") > 5)
 check("honeycomb glow combined carbon stripe", all(x in theme for x in ["0xFFFF2038","0xFFFF4D6D","honeycomb","radialGradient","carbonWeave(Mx.Matte","redStripe(18f)"]))
 check("matte cards thin pink line red circular buttons", all(x in theme for x in ["Mx.Matte","Mx.Pink.copy(alpha = 0.45f)","RoundedCornerShape(50)","background(if (filled) Mx.Stripe"]))
+# v2.3.6 one-button self-ADB + proxy fix
+sa = (ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
+check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
+      and "self-adb-proxy-fix.sh" in sa)
+check("home one button", "Fix proxy (self-ADB)" in home and "selfAdbProxyFix" in home)
+appstate = (ui/"AppState.kt").read_text()
+check("appstate remedy", "fun selfAdbProxyFix" in appstate
+      and '"self-adb-proxy" -> selfAdbProxyFix()' in appstate
+      and "Settings.Global" in appstate)
+script = (ROOT/"scripts/self-adb-proxy-fix.sh").read_text()
+check("remedy script identity", "192.168.4.28" in script and "100.68.211.98" in script
+      and "adb mdns services" in script and "http_proxy :0" in script
+      and "WRITE_SECURE_SETTINGS" in script)
+check("remedy no typing", "read " not in script)
+theme = (ui/"Theme.kt").read_text()
+check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.upper())
+
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)
+

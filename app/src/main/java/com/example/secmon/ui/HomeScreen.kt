@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.HubDigest
 import com.example.secmon.core.LayoutLogic
+import com.example.secmon.core.SelfAdbLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.delay
 
@@ -68,6 +69,17 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 BigButton(if (state.scanning) "Stop scan" else "Start scan", { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
                 BigButton("Refresh", { state.refresh() }, Modifier.weight(1f))
             }
+        }
+
+        // One-button self-ADB + proxy fix remedy (v2.3.6).
+        SectionTitle("Remedy — one button")
+        Card(Modifier.fillMaxWidth()) {
+            Text(SelfAdbLogic.proxyLine(state.proxyDirty),
+                color = if (state.proxyDirty == true) Mx.Amber else Mx.Text, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            BigButton("Fix proxy (self-ADB)", { state.selfAdbProxyFix() }, Modifier.fillMaxWidth())
+            if (state.selfFixFeedback.isNotBlank()) Text(state.selfFixFeedback,
+                color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
         // Plug-and-play health checklist: one-tap fix each.

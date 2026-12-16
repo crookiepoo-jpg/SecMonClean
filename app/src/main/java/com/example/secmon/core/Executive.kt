@@ -39,6 +39,7 @@ object ExecutiveLogic {
         Pipe("server-push", "Server push", "Push node/Guard bundle to verde, ADB off"),
         Pipe("stream", "Stream", "Connect verde camera stream"),
         Pipe("report", "Executive report", "Generate posture + findings report"),
+        Pipe("self-adb-proxy", "Fix proxy (self-ADB)", "Auto-connect paired Samsung, clear global proxy/PAC, verify"),
     )
     val OFFENSE_PLAYBOOK = listOf(
         "Recon" to "Digest + LAN discovery: know every host before touching anything",
