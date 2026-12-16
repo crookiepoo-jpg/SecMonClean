@@ -172,6 +172,18 @@ class CoreLogicTest {
         assertTrue(!SelfAdbLogic.proxyDirty(":0", null))
         assertTrue(!SelfAdbLogic.proxyDirty(null, "null"))
         assertTrue(!SelfAdbLogic.proxyDirty("", ""))
+        // Tailscale recognition: active VPN + loopback/tailnet = benign
+        assertTrue(!SelfAdbLogic.proxyDirty("127.0.0.1:1055", null, tailscaleActive = true))
+        assertTrue(!SelfAdbLogic.proxyDirty("100.68.211.98:1055", null, tailscaleActive = true))
+        assertTrue(SelfAdbLogic.proxyVerdict("127.0.0.1:1055", null, true) ==
+            SelfAdbLogic.ProxyVerdict.TAILSCALE_BENIGN)
+        // anti-mask: external endpoint stays dirty even with Tailscale on
+        assertTrue(SelfAdbLogic.proxyDirty("203.0.113.9:8080", null, tailscaleActive = true))
+        assertTrue(SelfAdbLogic.proxyDirty(":0", "http://203.0.113.9/pac", tailscaleActive = true))
+        // local proxy without Tailscale = unknown
+        assertTrue(SelfAdbLogic.proxyDirty("127.0.0.1:1055", null, tailscaleActive = false))
+        assertTrue(SelfAdbLogic.proxyLine(SelfAdbLogic.ProxyVerdict.TAILSCALE_BENIGN)
+            .contains("Tailscale"))
         assertTrue(SelfAdbLogic.proxyLine(true).contains("SET"))
         assertTrue(SelfAdbLogic.proxyLine(false).contains("clean"))
         assertTrue(SelfAdbLogic.remedyCommand().contains("self-adb-proxy-fix.sh"))

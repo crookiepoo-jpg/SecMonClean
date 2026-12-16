@@ -1,0 +1,45 @@
+package com.example.secmon.core
+
+/** CORE consolidation (v2.4.0): every side project is ONE button in Exec,
+ *  backed by the already-installed Termux tool via Bridge. Single registry =
+ *  dedupe audit enforced: unique ids/labels, each capability appears once,
+ *  complements named in desc. Missing tool -> honest PENDING + zip name,
+ *  never faked. See CONSOLIDATION.md for the duplicate audit. */
+data class CoreTool(val id: String, val group: String, val label: String,
+                    val desc: String, val bin: String, val args: String, val zip: String)
+
+object ConsolidatedLogic {
+    val TOOLS = listOf(
+        // Samsung (parent)
+        CoreTool("self-adb", "Samsung", "Self-ADB online", "Paired auto-connect + watchdog; feeds proxy fix + optimize", "self-adb", "status", "self-adb-v2.0.0.zip"),
+        CoreTool("samsung-optimize", "Samsung", "Optimize Samsung", "Wi-Fi/battery/unrestricted Termux+Tailscale+CORE, reversible", "samsung-optimize", "--apply", "samsung-optimize-v1.0.1.zip"),
+        CoreTool("proxy-status", "Samsung", "Proxy check", "Recognizes Tailscale benign vs unknown MITM; Fix proxy button clears unknown", "proxy-fix", "status", "proxy-fix-v1.0.1.zip"),
+        // Security validation (complementary, not duplicates)
+        CoreTool("canary", "Security", "Credential canary", "Fake-credential detection rate % per surface", "credential-canary", "", "credential-canary-v1.0.0.zip"),
+        CoreTool("attack-sim", "Security", "Attack simulation", "NFC/BLE/dev/MITM/WAN vectors BLOCKED/EXPOSED + fix", "attack-sim", "", "attack-sim-v1.0.0.zip"),
+        // Mesh + HUB (one status, one digest)
+        CoreTool("mesh-status", "Mesh/HUB", "Mesh status", "Verde/TV/proxy truth; same data as Exec connection manager", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
+        CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.1.0.zip"),
+        CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.1.0.zip"),
+        // TV (peer)
+        CoreTool("tv-scanner", "TV", "TV scanner node", "TV Wi-Fi/BT/LAN viewpoint into HUB/CORE digest", "tv-scanner", "scan", "tv-scanner-v1.0.0.zip"),
+        CoreTool("tv-relay", "TV", "TV relay to verde", "Samsung>TV>verde fallback probe/wake/jump when verde acts up", "tv-relay", "fix", "tv-relay-v1.0.0.zip"),
+        CoreTool("tv-optimize", "TV", "Optimize TV", "Wi-Fi/SSH persistence, reversible; complements TV Termux boot", "tv-optimize", "--apply", "tv-optimize-v1.0.0.zip"),
+        CoreTool("tv-termux", "TV", "TV Termux status", "Real Termux+OpenSSH on TV, remote from Samsung", "tv-termux", "status", "tv-termux-v1.0.1.zip"),
+        CoreTool("tv-backup", "TV", "TV backup", "Settings/apps/account-types fallback snapshot, verified", "tv-backup", "--apply", "tv-backup-v1.0.0.zip"),
+        CoreTool("tv-restore", "TV", "TV restore", "One-command return TV to backed-up functional state", "tv-restore", "status", "tv-restore-v1.0.0.zip"),
+        // Verde (server peer)
+        CoreTool("verde-srv", "Verde", "Verde server status", "Web/files/media/pipe server on verde tailnet", "ssh", "verde srv status", "verde-server-v1.0.0.zip"),
+        CoreTool("verde-persistence", "Verde", "Verde persistence", "Diagnose node/web/SSH drops; --apply firms watchdog/boot", "verde-persistence", "diagnose", "verde-persistence-v1.0.0.zip"),
+        CoreTool("mesh-fix-verde", "Verde", "Fix verde mesh", "Wake/repair verde ssh+node via mesh; TV relay is fallback", "mesh", "fix-verde", "mesh-upgrade-v1.0.5.zip"),
+    )
+    val GROUPS = listOf("Samsung", "Security", "Mesh/HUB", "TV", "Verde")
+    fun tool(id: String): CoreTool? = TOOLS.firstOrNull { it.id == id }
+    /** Bridge command: run installed tool, else honest PENDING with zip. */
+    fun command(t: CoreTool): String =
+        "command -v ${t.bin} >/dev/null 2>&1 && ${t.bin} ${t.args} || " +
+        "echo 'PENDING ${t.label} not installed — download ${t.zip}, unzip to ~/downloads, run its install, retry'"
+    fun describe(): String = GROUPS.joinToString("\n") { g ->
+        "$g: " + TOOLS.filter { it.group == g }.joinToString(", ") { it.id }
+    }
+}

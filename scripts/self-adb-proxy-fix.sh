@@ -4,6 +4,9 @@
 # verified by its own IPs (verde/TV rejected). Pairing needs the one-time
 # code by Android design; already paired = no touch, no type.
 # Proxy values are never printed — set/cleared state only.
+# v2.3.7 recognition: Tailscale VPN proxy (active Tailscale + loopback/
+# tailnet endpoint) is benign — do not clear/fight it. Unknown/external
+# proxy still cleared. proxy-fix v1.1.0 (if installed) owns the logic.
 set -u
 OWN_IPS="192.168.4.28 100.68.211.98"
 
@@ -26,6 +29,23 @@ clear_via() { # $1 = adb serial or empty for direct settings
     settings get global http_proxy 2>/dev/null
   fi
 }
+
+# 0) Recognized-benign short-circuit via proxy-fix v1.1.0 when present.
+if command -v proxy-fix >/dev/null 2>&1; then
+  if proxy-fix status 2>/dev/null | grep -q 'recognized benign (Tailscale)'; then
+    echo "DONE recognized Tailscale VPN proxy (benign) — left alone"; exit 0; fi
+  proxy-fix --apply; exit $?
+fi
+# Inline fallback recognition (no proxy-fix): always-on Tailscale or
+# tailnet address + loopback/tailnet endpoint = benign.
+PX="$(settings get global http_proxy 2>/dev/null)"
+AO="$(settings get secure always_on_vpn_app 2>/dev/null)"
+TS=0; [ "$AO" = "com.tailscale.ipn" ] && TS=1
+ip -o addr show 2>/dev/null | grep -q 'inet 100\.68\.211\.98/' && TS=1
+case "$PX" in 127.0.0.1:*|localhost:*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*)
+  if [ "$TS" = 1 ]; then
+    echo "DONE recognized Tailscale VPN proxy (benign) — left alone"; exit 0; fi;;
+esac
 
 # 1) Direct pathway (WRITE_SECURE_SETTINGS already granted).
 if settings put global http_proxy :0 >/dev/null 2>&1; then

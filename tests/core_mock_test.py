@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.6 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.4.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.6", (ROOT/"version.txt").read_text().strip() == "2.3.6")
+check("version 2.4.0", (ROOT/"version.txt").read_text().strip() == "2.4.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -174,6 +174,19 @@ check("remedy no typing", "read " not in script)
 theme = (ui/"Theme.kt").read_text()
 check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.upper())
 
-print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
+# v2.4.0 consolidation + recognition
+cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
+ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
+check("17 consolidated tools", len(ids)==17)
+check("tool ids unique (dedupe)", len(set(ids))==len(ids))
+labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
+check("tool labels unique (dedupe)", len(set(labels))==len(labels))
+check("all groups present", all(g in cons for g in ["Samsung","Security","Mesh/HUB","TV","Verde"]))
+check("pending honesty zip named", "PENDING" in cons and ".zip" in cons)
+check("exec all-projects section", "All projects" in es and "queueTool" in es)
+check("queueTool+tools cmd", "fun queueTool" in app and '"tools"' in app)
+check("consolidation audit doc", (ROOT/"CONSOLIDATION.md").exists() and "Duplicates found" in (ROOT/"CONSOLIDATION.md").read_text())
+sa=(ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
+check("tailscale recognition", "TAILSCALE_BENIGN" in sa and "ProxyVerdict" in sa)
+print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
-

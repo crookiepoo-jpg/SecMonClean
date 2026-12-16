@@ -74,7 +74,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         // One-button self-ADB + proxy fix remedy (v2.3.6).
         SectionTitle("Remedy — one button")
         Card(Modifier.fillMaxWidth()) {
-            Text(SelfAdbLogic.proxyLine(state.proxyDirty),
+            Text(SelfAdbLogic.proxyLine(state.proxyVerdict),
                 color = if (state.proxyDirty == true) Mx.Amber else Mx.Text, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
             BigButton("Fix proxy (self-ADB)", { state.selfAdbProxyFix() }, Modifier.fillMaxWidth())

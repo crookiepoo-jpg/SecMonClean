@@ -51,6 +51,7 @@ class AppState(ctx: Context) {
     var meshFeedback by mutableStateOf("")
     // One-button self-ADB + proxy fix (v2.3.6).
     var proxyDirty by mutableStateOf<Boolean?>(null)
+    var proxyVerdict by mutableStateOf<com.example.secmon.core.SelfAdbLogic.ProxyVerdict?>(null)
     var selfFixFeedback by mutableStateOf("")
     var wanIp by mutableStateOf("")
     private var meshCheckedAt = 0L
@@ -117,10 +118,31 @@ class AppState(ctx: Context) {
      *  then re-read to verify. Values never shown. */
     fun selfAdbProxyFix(): String {
         val resolver = appCtx.contentResolver
-        fun readDirty() = SelfAdbLogic.proxyDirty(
+        fun tailscaleActive(): Boolean {
+            val alwaysOn = android.provider.Settings.Secure.getString(
+                resolver, "always_on_vpn_app")
+            if (alwaysOn == "com.tailscale.ipn") return true
+            // VPN transport up + tailnet address present = Tailscale active.
+            val cm = appCtx.getSystemService(android.net.ConnectivityManager::class.java)
+            val vpnUp = cm?.allNetworks?.any { n ->
+                cm.getNetworkCapabilities(n)?.hasTransport(
+                    android.net.NetworkCapabilities.TRANSPORT_VPN) == true } == true
+            val tailnetAddr = runCatching {
+                java.net.NetworkInterface.getNetworkInterfaces().toList()
+                    .flatMap { it.inetAddresses.toList() }
+                    .any { it.hostAddress?.startsWith("100.") == true }
+            }.getOrDefault(false)
+            return vpnUp && tailnetAddr
+        }
+        fun readVerdict() = SelfAdbLogic.proxyVerdict(
             android.provider.Settings.Global.getString(resolver, "http_proxy"),
-            android.provider.Settings.Global.getString(resolver, "global_proxy_pac_url"))
-        proxyDirty = runCatching { readDirty() }.getOrNull()
+            android.provider.Settings.Global.getString(resolver, "global_proxy_pac_url"),
+            tailscaleActive())
+        fun readDirty() = readVerdict() ==
+            com.example.secmon.core.SelfAdbLogic.ProxyVerdict.UNKNOWN
+        proxyVerdict = runCatching { readVerdict() }.getOrNull()
+        proxyDirty = proxyVerdict?.let {
+            it == com.example.secmon.core.SelfAdbLogic.ProxyVerdict.UNKNOWN }
         var directCleared = false
         if (proxyDirty == true) {
             directCleared = runCatching {
@@ -137,8 +159,15 @@ class AppState(ctx: Context) {
         selfFixFeedback = out; execFeedback = out
         store.log("selfadb", "proxyDirty=$proxyDirty direct=$directCleared job=${job.id}")
         coreScope.launch { delay(8000)
-            proxyDirty = runCatching { readDirty() }.getOrNull()
-            if (proxyDirty == false) selfFixFeedback = "Proxy/PAC verified clean ✓ ($out)" }
+            proxyVerdict = runCatching { readVerdict() }.getOrNull()
+            proxyDirty = proxyVerdict?.let {
+                it == com.example.secmon.core.SelfAdbLogic.ProxyVerdict.UNKNOWN }
+            when (proxyVerdict) {
+                com.example.secmon.core.SelfAdbLogic.ProxyVerdict.CLEAN ->
+                    selfFixFeedback = "Proxy/PAC verified clean ✓ ($out)"
+                com.example.secmon.core.SelfAdbLogic.ProxyVerdict.TAILSCALE_BENIGN ->
+                    selfFixFeedback = "Recognized Tailscale VPN proxy (benign) ✓ ($out)"
+                else -> Unit } }
         return out
     }
     var requestPerms: (List<String>) -> Unit = {}
@@ -381,6 +410,14 @@ class AppState(ctx: Context) {
         }
         execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
     }
+    /** Consolidated tools (v2.4.0): one button per project, Bridge-queued. */
+    fun queueTool(id: String): String {
+        val t = com.example.secmon.core.ConsolidatedLogic.tool(id)
+            ?: return "unknown tool: $id — try: tools"
+        val job = bridge.enqueue(com.example.secmon.core.ConsolidatedLogic.command(t))
+        val out = "${t.label} queued ${job.id} (helper must be polling) — ${t.desc}"
+        execFeedback = out; meshFeedback = out; store.log("exec", "tool $id: $out"); return out
+    }
     fun generateExecutiveReport(): String {
         val crit = pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
         val high = pentestResult?.findings?.count { it.severity == Severity.HIGH } ?: 0
@@ -428,6 +465,8 @@ class AppState(ctx: Context) {
                 "gate/shield removed (mesh upgrade) — mesh is always on, tailnet-only proxy. Try: mesh check"
             cmd == "mesh proxy start" -> queuePipe("mesh-proxy-start")
             cmd == "fix proxy" || cmd == "self adb" -> selfAdbProxyFix()
+            cmd == "tools" -> com.example.secmon.core.ConsolidatedLogic.describe()
+            cmd.startsWith("tool ") -> queueTool(cmd.removePrefix("tool ").trim())
             cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
             cmd.startsWith("scope ") -> ScopeGuard.verdict(cmd.removePrefix("scope ").trim())
             cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,

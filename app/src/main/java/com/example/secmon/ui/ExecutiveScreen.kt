@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.secmon.core.ConsolidatedLogic
 import com.example.secmon.core.ExecutiveLogic
 import com.example.secmon.core.HubDigest
 import com.example.secmon.core.Severity
@@ -165,6 +166,26 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             BigButton("Verde camera / stream", { go("verde") }, Modifier.fillMaxWidth())
+        }
+
+        SectionTitle("All projects — one CORE")
+        Card(Modifier.fillMaxWidth()) {
+            ConsolidatedLogic.GROUPS.forEach { g ->
+                Text(g, color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                ConsolidatedLogic.TOOLS.filter { it.group == g }.forEach { t ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.label, color = Mx.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(t.desc, color = Mx.Dim, fontSize = 11.sp)
+                        }
+                        Chip("Run", false) { state.queueTool(t.id) }
+                    }
+                }
+            }
+            Text("Each project once — duplicates merged, complements labelled. Missing tool = PENDING + zip name, never faked.",
+                color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
 
         SectionTitle("Executive report")

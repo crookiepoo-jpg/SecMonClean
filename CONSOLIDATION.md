@@ -1,0 +1,32 @@
+# CORE consolidation audit (v2.4.0)
+One app, one button per capability (Exec > All projects). Registry:
+core/Consolidated.kt — unique ids/labels enforced by mock test.
+
+## Duplicates found -> merged
+- Mesh status x3 (Exec connection manager, mesh status, conn status):
+  same probe data; Exec shows it live, one Mesh status button verifies.
+- Proxy fix x3 (Home Fix proxy, proxy-fix CLI, self-adb chain): Home
+  button is the remedy; Proxy check is read-only recognition (Tailscale
+  benign vs unknown MITM, v2.3.7 overlay folded in). No second clear path.
+- Self-ADB x2 (script + CORE remedy script): script owns connect/watchdog;
+  CORE button only queues it. Pair-once limit unchanged.
+- Scan digest x3 (CORE Scan, HUB digest, TV scanner): TV scanner is a
+  source (source=TV) feeding the one digest; HUB hardcore is the deep
+  LAN pass feeding CORE identity. Not three competing digests.
+- Optimize x3 (Samsung/TV/verde persistence): same settings pattern,
+  different device each — kept per-device, reversible, identity-verified.
+- Backup/restore TV: one pair, backup writes, restore reads; no overlap.
+- Verde Guard/lock vs server: Guard removed (server-only verde);
+  CORE Verde tab = camera/node/server, no lock buttons resurrected.
+- Shield/gate vs mesh: removed earlier; relay/tunnel are fallback paths,
+  mesh direct is primary. TV relay only when verde direct fails.
+
+## Complements (kept, labelled)
+- Canary (fake-credential rate) vs Attack sim (vector exposure): score
+  vs surface map; run sim to find, canary to gauge.
+- TV Termux (full pkg/ssh) vs SimpleSSHD (shell fallback :2222).
+- Investigate (case) vs Pentest deep (nmap): unknown-host vs known-LAN.
+
+## Missing-tool honesty
+Button queues via Bridge; tool absent -> PENDING + exact zip name.
+Nothing is faked as done; helper must be polling.

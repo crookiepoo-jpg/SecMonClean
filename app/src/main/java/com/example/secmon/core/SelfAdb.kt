@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** One-button self-ADB + proxy fix (v2.3.6).
+/** One-button self-ADB + proxy fix (v2.3.7).
  *  Pure logic: proxy state is reported set/cleared only — values never shown.
  *  The remedy itself runs in Termux via Bridge (scripts/self-adb-proxy-fix.sh):
  *  mDNS auto-connect to the already-paired Samsung itself (identity-verified
@@ -8,18 +8,58 @@ package com.example.secmon.core
  *  grant WRITE_SECURE_SETTINGS, read back and verify. Pairing still needs
  *  the one-time code by Android design; already-paired = no touch, no type. */
 object SelfAdbLogic {
-    /** true = a global proxy/PAC is set (MITM surface), false = clean. */
-    fun proxyDirty(httpProxy: String?, pacUrl: String?): Boolean {
-        val p = httpProxy?.trim().orEmpty()
-        val pac = pacUrl?.trim().orEmpty()
+    enum class ProxyVerdict { CLEAN, TAILSCALE_BENIGN, UNKNOWN }
+
+    private fun hostOf(value: String): String {
+        var h = value.trim().substringAfter("://", value.trim())
+        h = h.substringAfterLast("@").substringBefore("/")
+        h = if (h.startsWith("[")) h.removePrefix("[").substringBefore("]")
+            else if (h.count { it == ':' } > 1) h else h.substringBefore(":")
+        return h.lowercase()
+    }
+    /** Loopback / CGNAT tailnet 100.64.0.0/10 / *.ts.net only. */
+    fun benignHost(host: String): Boolean {
+        if (host in setOf("localhost", "127.0.0.1", "::1") || host.endsWith(".ts.net")) return true
+        val parts = host.split(".")
+        if (parts.size == 4 && parts[0] == "100") {
+            val o2 = parts[1].toIntOrNull() ?: return false
+            return o2 in 64..127
+        }
+        return false
+    }
+    private fun valueBenign(v: String?): Boolean {
+        val t = v?.trim().orEmpty()
+        return t.isEmpty() || t == ":0" || t.equals("null", true) || benignHost(hostOf(t))
+    }
+    /** Recognize Tailscale VPN proxy as benign ONLY when Tailscale is the
+     *  active/always-on VPN and every endpoint is loopback/tailnet. An
+     *  external endpoint stays UNKNOWN (MITM) even with Tailscale on. */
+    fun proxyVerdict(httpProxy: String?, pacUrl: String?,
+                     tailscaleActive: Boolean): ProxyVerdict {
+        val p = httpProxy?.trim().orEmpty(); val pac = pacUrl?.trim().orEmpty()
         val proxySet = p.isNotEmpty() && p != ":0" && !p.equals("null", true)
         val pacSet = pac.isNotEmpty() && !pac.equals("null", true)
-        return proxySet || pacSet
+        if (!proxySet && !pacSet) return ProxyVerdict.CLEAN
+        return if (tailscaleActive && valueBenign(httpProxy) && valueBenign(pacUrl))
+            ProxyVerdict.TAILSCALE_BENIGN else ProxyVerdict.UNKNOWN
     }
 
+    /** true = unknown global proxy/PAC (MITM surface). Recognized Tailscale
+     *  benign proxy is NOT dirty. */
+    fun proxyDirty(httpProxy: String?, pacUrl: String?,
+                   tailscaleActive: Boolean = false): Boolean =
+        proxyVerdict(httpProxy, pacUrl, tailscaleActive) == ProxyVerdict.UNKNOWN
+
     fun proxyLine(dirty: Boolean?): String = when (dirty) {
-        true -> "Global proxy/PAC SET — MITM surface, tap Fix proxy"
+        true -> "Unknown global proxy/PAC SET — MITM surface, tap Fix proxy"
         false -> "Global proxy/PAC clean ✓"
+        null -> "Global proxy/PAC ? — tap Fix proxy to check + clear"
+    }
+    fun proxyLine(verdict: ProxyVerdict?): String = when (verdict) {
+        ProxyVerdict.UNKNOWN -> "Unknown global proxy/PAC SET — MITM surface, tap Fix proxy"
+        ProxyVerdict.TAILSCALE_BENIGN ->
+            "Recognized Tailscale VPN proxy (benign) ✓ — no fix needed"
+        ProxyVerdict.CLEAN -> "Global proxy/PAC clean ✓"
         null -> "Global proxy/PAC ? — tap Fix proxy to check + clear"
     }
 

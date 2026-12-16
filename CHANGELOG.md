@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.4.0 — consolidation: all projects one CORE (Exec > All projects, 17 deduped buttons: Samsung/Security/Mesh-HUB/TV/Verde; Tailscale proxy recognition folded in; CONSOLIDATION.md duplicate audit)
+
 ## 2.3.6 — one-button self-ADB + proxy fix remedy on Home (direct clear + Bridge self-ADB mDNS auto-connect, identity-verified, verify); carbon/red theme kept
 
 ## 2.3.5 — carbon + glossy red diagonal stripe theme (photo ref): stripe on cards/nav/map panels, red section bars, white high-contrast text
