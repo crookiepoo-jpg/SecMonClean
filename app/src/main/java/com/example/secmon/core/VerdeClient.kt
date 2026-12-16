@@ -28,10 +28,13 @@ object VerdeLogic {
     fun routeLabel(base: String) = if (base.contains("100.86")) "TAILNET / VPN" else "HOME LAN"
     fun tokenLooksValid(t: String?): Boolean =
         !t.isNullOrBlank() && t.trim().length >= 16 && !t.contains(" ") && !t.contains("<")
-    fun guardCommandBody(command: String, minutes: Int? = null): String =
-        JSONObject().put("command", command).apply {
-            if (minutes != null) put("minutes", minutes.coerceIn(1, 30))
-        }.toString()
+    // Pure string JSON (no org.json): unit-testable on JVM, no Stub! failure.
+    fun guardCommandBody(command: String, minutes: Int? = null): String {
+        val cmd = command.replace("\\", "\\\\").replace("\"", "\\\"")
+        return if (minutes != null)
+            "{\"command\":\"$cmd\",\"minutes\":${minutes.coerceIn(1, 30)}}"
+        else "{\"command\":\"$cmd\"}"
+    }
     val GUARD_COMMANDS = listOf("lock", "unlock", "check", "restart_node", "approve", "deny")
 }
 

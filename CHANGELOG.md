@@ -1,5 +1,14 @@
 # CORE changelog
 
+## 2.1.1 — CI build fix (run 49672355504) + error capture
+- Root cause was 2 unit-test failures, not compile: (1) digest omitted
+  BLE section when no BLE seen — HubDigest now emits OK placeholders for
+  BLE/WiFi/Cell/LAN so all 10 sections always show; (2) VerdeLogic
+  guardCommandBody used org.json (Stub! on JVM) — now pure string JSON.
+- ship.sh extracts e:/FAILED/FAILURE/What went wrong/Caused by/Assertion
+  (never stack tail); workflow splits Unit tests vs Build, drops
+  --stacktrace so logs show the real error first.
+
 ## 2.1.0 — whitehat executive upgrade, Console UI removed
 - Exec tab replaces Console (ConsoleScreen deleted; stale saved nav
   reconciles console->exec via defaults). Bridge stays internal backend.

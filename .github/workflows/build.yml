@@ -44,12 +44,15 @@ jobs:
             echo "No signing secrets found. Building unsigned."
           fi
 
-      - name: Lint, test, build
+      - name: Unit tests
+        run: gradle testReleaseUnitTest --console=plain
+
+      - name: Build APK + bundle
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle testReleaseUnitTest assembleRelease bundleRelease --stacktrace
+        run: gradle assembleRelease bundleRelease --console=plain
 
       - name: Upload lint and test reports
         if: failure()

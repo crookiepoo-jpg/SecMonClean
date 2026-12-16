@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.1.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.1.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.1.0", (ROOT/"version.txt").read_text().strip() == "2.1.0")
+check("version 2.1.1", (ROOT/"version.txt").read_text().strip() == "2.1.1")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -90,5 +90,9 @@ def authorized(host):
         (p[0]==172 and 16<=p[1]<=31) or (p[0]==100 and 64<=p[1]<=127)
 check("scope mirror own lan", authorized("192.168.4.26") and authorized("100.86.112.88"))
 check("scope mirror public refused", not authorized("8.8.8.8") and not authorized("172.32.1.1"))
+ship=(ROOT/"scripts/ship.sh").read_text()
+check("ship error extraction FAILED", "FAILED|FAILURE" in ship and "What went wrong" in ship)
+check("digest placeholders", "no BLE seen this scan" in (ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text())
+check("guard body pure json", 'JSONObject().put("command"' not in (ROOT/"app/src/main/java/com/example/secmon/core/VerdeClient.kt").read_text())
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

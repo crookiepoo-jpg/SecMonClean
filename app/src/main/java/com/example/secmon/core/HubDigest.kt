@@ -100,7 +100,11 @@ object HubDigest {
              tvAdbOpen: Boolean?, bridgeOn: Boolean, wanIp: String = "",
              nfcState: String = "unknown"): List<DigestRow> {
         val out = mutableListOf<DigestRow>()
-        out += bleRows(signals)
+        val ble = bleRows(signals)
+        out += ble.ifEmpty { listOf(DigestRow("BLE", "no BLE seen this scan",
+            "Bluetooth + Location ON, then Refresh", null, "OK",
+            "BLE advertisement — identify or approve if yours",
+            "SecMon BLE advertisement scan")) }
         signals.filter { it.source == Source.WIFI }.sortedByDescending { it.rssi ?: -999 }.take(2)
             .forEach { s ->
                 val open = !s.detail.contains("WPA") && !s.detail.contains("WEP")
@@ -109,16 +113,27 @@ object HubDigest {
                     if (open) "open network — evil-twin / sniffing watch" else "evil-twin watch (same SSID, new BSSID)",
                     "SecMon Wi-Fi scan", s.approved)
             }
+        if (signals.none { it.source == Source.WIFI }) out += DigestRow("WiFi",
+            "no WiFi seen this scan", "Wi-Fi ON + Location, then Refresh", null, "OK",
+            "evil-twin watch (same SSID, new BSSID)", "SecMon Wi-Fi scan")
         signals.filter { it.source == Source.CELL }.sortedByDescending { it.rssi ?: -999 }.take(1)
             .forEach { s -> out += DigestRow("Cell", cellLabel(s), "${s.rssi ?: "?"} dBm",
                 s.rssi, "OK", "rogue-tower watch (new cell, weak neighbours)",
                 "SecMon TelephonyManager cell info", s.approved) }
+        if (signals.none { it.source == Source.CELL }) out += DigestRow("Cell",
+            "no cell seen this scan", "telephony permission / SIM", null, "OK",
+            "rogue-tower watch (new cell, weak neighbours)",
+            "SecMon TelephonyManager cell info")
         signals.filter { it.source == Source.LAN }.take(2).forEach { s ->
             out += DigestRow("LAN", s.label, s.detail, null,
                 if (s.approved) "OK" else "WARNING",
                 "open ports (detail) — identify/approve if yours",
                 "SecMon LAN sweep + ARP", s.approved)
         }
+        if (signals.none { it.source == Source.LAN }) out += DigestRow("LAN",
+            "no LAN hosts seen this scan", "join home Wi-Fi, then Refresh", null, "OK",
+            "open ports (detail) — identify/approve if yours",
+            "SecMon LAN sweep + ARP")
         out += DigestRow("WAN", if (wanIp.isBlank()) "public IP not checked" else wanIp,
             "router 192.168.4.1 · UPnP/remote-admin check in Devices", null,
             "OK", // unchecked WAN is unknown, not a warning (avoids false verdict)

@@ -84,9 +84,14 @@ for n in $(seq 1 $MAX); do
   printf '\033[1;31mBUILD FAILED\033[0m, reading the log...\n'; notify "Build failed"
   gh run view "$ID" --log-failed 2>&1 | sed -E 's/^[^\t]+\t[^\t]+\t[^ ]+ //' > $HOME/.core-fail.log
 
-  if grep -qE "(^|[[:space:]])e: " $HOME/.core-fail.log; then
-    grep -E "(^|[[:space:]])e: |What went wrong" -A2 $HOME/.core-fail.log | head -80 > $ERR
-    echo "Kotlin errors (saved to $ERR):"; head -30 $ERR
+  # Extract the REAL failure (compile e:, test FAILED, FAILURE/What went
+  # wrong, task, caused-by) — never just the stack tail (--stacktrace).
+  if grep -qE "(^|[[:space:]])e: |FAILED|FAILURE:|What went wrong|AssertionError|Stub!" $HOME/.core-fail.log; then
+    { grep -E "(^|[[:space:]])e: " $HOME/.core-fail.log | head -40
+      grep -E "FAILED|FAILURE:|What went wrong" -A4 $HOME/.core-fail.log | head -60
+      grep -E "^> Task |Caused by:|AssertionError|Stub!|tests? (completed|failed)" $HOME/.core-fail.log | head -20
+    } > $ERR
+    echo "Build errors (saved to $ERR, full log ~/.core-fail.log):"; head -40 $ERR
     command -v termux-clipboard-set >/dev/null && termux-clipboard-set < $ERR && echo "Copied to clipboard. Paste it to Claude."
     exit 2
   fi
@@ -107,8 +112,8 @@ for n in $(seq 1 $MAX); do
     gh workflow run build.yml >/dev/null 2>&1; sleep 10; NEW=0; continue
   fi
 
-  tail -40 $HOME/.core-fail.log > $ERR
-  echo "Unknown failure. Last lines saved to $ERR:"; tail -15 $ERR
+  grep -vE "^[[:space:]]+at " $HOME/.core-fail.log | tail -40 > $ERR
+  echo "Unknown failure (stack frames stripped). Saved to $ERR:"; tail -20 $ERR
   command -v termux-clipboard-set >/dev/null && termux-clipboard-set < $ERR && echo "Copied to clipboard."
   exit 3
 done
