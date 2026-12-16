@@ -49,6 +49,8 @@ class AppState(ctx: Context) {
     var meshTvAgent by mutableStateOf<Boolean?>(null)
     var meshProxy by mutableStateOf<Boolean?>(null)
     var meshFeedback by mutableStateOf("")
+    var remedyFeedback by mutableStateOf("")
+    private var remedyWatch: kotlinx.coroutines.Job? = null
     // One-button self-ADB + proxy fix (v2.3.6).
     var proxyDirty by mutableStateOf<Boolean?>(null)
     var proxyVerdict by mutableStateOf<com.example.secmon.core.SelfAdbLogic.ProxyVerdict?>(null)
@@ -376,6 +378,43 @@ class AppState(ctx: Context) {
         store.log("pentest", "bridge nmap imported ${hosts.size} hosts")
         return "imported ${hosts.size} hosts, ${findings.size} findings"
     }
+    /** v2.4.2 Fix-button repair: every remedy job is watched live —
+     *  queued -> running -> done/failed with output tail, then auto
+     *  meshCheck verify. Helper not polling = honest PENDING + exact
+     *  start command after 25s, never a dead button. */
+    fun enqueueRemedy(cmd: String, label: String): String {
+        if (!bridge.running) { bridge.start(); store.bridgeOn = true }
+        val job = bridge.enqueue(cmd)
+        val out = "$label queued ${job.id} — watching for helper…"
+        remedyFeedback = out; execFeedback = out; meshFeedback = out
+        remedyWatch?.cancel()
+        remedyWatch = coreScope.launch {
+            var waited = 0
+            while (waited < 300) {
+                delay(1000); waited++
+                val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
+                when (j.state) {
+                    "running" -> { val m = "$label RUNNING ${j.id} in Termux…"
+                        remedyFeedback = m; execFeedback = m; meshFeedback = m }
+                    "done", "failed" -> {
+                        val tail = j.output.trim().lines().takeLast(3).joinToString(" · ").take(240)
+                        val m = "$label ${if (j.state == "done") "DONE" else "FAILED"} exit=${j.exit} — $tail · verifying mesh…"
+                        remedyFeedback = m; execFeedback = m; meshFeedback = m
+                        store.log("remedy", m); meshCheck(force = true); return@launch }
+                    else -> if (waited == 25) {
+                        val m = "PENDING $label still queued — bridge helper not polling. In Termux run: tmux new -As secbridge 'bash ~/downloads/secmon-clean/scripts/termux-bridge.sh' then tap Fix again"
+                        remedyFeedback = m; execFeedback = m; meshFeedback = m; store.log("remedy", m) }
+                }
+            }
+        }
+        return out
+    }
+    /** Robust debugging-off: wireless-debugging setting + legacy tcpip
+     *  adbd stop, then port-closed verify from Termux itself. */
+    fun adbOffCmd(host: String, name: String): String =
+        "adb connect $host:5555; adb -s $host:5555 shell 'settings put global adb_wifi_enabled 0; setprop service.adb.tcp.port -1; (sleep 1; stop adbd) >/dev/null 2>&1 &'; adb disconnect $host:5555; " +
+        "for i in 1 2 3 4 5 6 7 8 9 10; do timeout 2 bash -c '</dev/tcp/$host/5555' 2>/dev/null || { echo VERIFIED $name :5555 closed; exit 0; }; sleep 1; done; " +
+        "echo PENDING $name :5555 still open — toggle Wireless debugging OFF on $name, then Verify mesh; exit 2"
     /** Executive pipelines (v2.1): every Run shows feedback; Bridge jobs are
      *  queued honestly (helper must poll), never faked as done. */
     fun queuePipe(id: String): String {
@@ -383,29 +422,21 @@ class AppState(ctx: Context) {
             "rf-assess" -> { refresh(); meshCheck(force = true)
                 "RF assess running: scan refresh + mesh check — digest updates on Home/Exec" }
             "pentest-deep" -> queueDeepScan()
-            "investigate" -> bridge.enqueue(
-                "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'")
-                .let { "investigate queued ${it.id} (helper must be polling)" }
+            "investigate" -> enqueueRemedy(
+                "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'", "Investigate")
             "mesh-verify" -> { meshCheck(force = true)
                 "mesh verify running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            "server-push" -> bridge.enqueue(
-                "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'")
-                .let { "server-push status queued ${it.id} (helper must be polling)" }
+            "server-push" -> enqueueRemedy(
+                "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'", "Server-push status")
             "stream" -> { verdeConnect(); "verde stream connecting — camera in Verde tab" }
             "report" -> { generateExecutiveReport(); "executive report generated below" }
-            "mesh-proxy-start" -> bridge.enqueue(
-                "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'")
-                .let { "mesh proxy start queued ${it.id} (helper must be polling)" }
-            "adb-off-verde" -> bridge.enqueue(
-                "adb connect 100.86.112.88:5555 >/dev/null 2>&1; adb -s 100.86.112.88:5555 shell settings put global adb_wifi_enabled 0; adb disconnect 100.86.112.88:5555; echo verde wireless-debugging OFF sent — verify in CORE Devices > Mesh check")
-                .let { "Fix queued ${it.id}: verde debugging OFF via ADB — then Mesh check to verify :5555 closed" }
-            "adb-off-tv" -> bridge.enqueue(
-                "adb connect 192.168.4.23:5555 >/dev/null 2>&1; adb -s 192.168.4.23:5555 shell settings put global adb_wifi_enabled 0; adb disconnect 192.168.4.23:5555; echo TV wireless-debugging OFF sent — verify in CORE Devices > Mesh check")
-                .let { "Fix queued ${it.id}: TV debugging OFF via ADB — then Mesh check to verify :5555 closed" }
+            "mesh-proxy-start" -> enqueueRemedy(
+                "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh proxy start")
+            "adb-off-verde" -> enqueueRemedy(adbOffCmd("192.168.4.26", "verde"), "Fix: verde debugging OFF")
+            "adb-off-tv" -> enqueueRemedy(adbOffCmd("192.168.4.23", "TV"), "Fix: TV debugging OFF")
             "self-adb-proxy" -> selfAdbProxyFix()
-            "mesh-upgrade" -> bridge.enqueue(
-                "mesh upgrade-all 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh upgrade-all || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'")
-                .let { "mesh upgrade-all queued ${it.id} (helper must be polling)" }
+            "mesh-upgrade" -> enqueueRemedy(
+                "mesh upgrade-all 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh upgrade-all || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh upgrade")
             else -> "unknown pipeline: $id"
         }
         execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
@@ -414,8 +445,7 @@ class AppState(ctx: Context) {
     fun queueTool(id: String): String {
         val t = com.example.secmon.core.ConsolidatedLogic.tool(id)
             ?: return "unknown tool: $id — try: tools"
-        val job = bridge.enqueue(com.example.secmon.core.ConsolidatedLogic.command(t))
-        val out = "${t.label} queued ${job.id} (helper must be polling) — ${t.desc}"
+        val out = enqueueRemedy(com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
         execFeedback = out; meshFeedback = out; store.log("exec", "tool $id: $out"); return out
     }
     fun generateExecutiveReport(): String {

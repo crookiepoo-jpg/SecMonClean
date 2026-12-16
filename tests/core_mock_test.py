@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.4.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.4.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.4.1", (ROOT/"version.txt").read_text().strip() == "2.4.1")
+check("version 2.4.2", (ROOT/"version.txt").read_text().strip() == "2.4.2")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -163,6 +163,9 @@ check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
       and "self-adb-proxy-fix.sh" in sa)
 check("home one button", "Fix proxy (self-ADB)" in home and "selfAdbProxyFix" in home)
 appstate = (ui/"AppState.kt").read_text()
+check("fix watcher live", "enqueueRemedy" in appstate and "RUNNING" in appstate and "termux-bridge.sh" in appstate)
+check("fix feedback under buttons", "remedyFeedback" in es)
+check("adb-off verify", "VERIFIED" in appstate and "adbOffCmd" in appstate)
 check("appstate remedy", "fun selfAdbProxyFix" in appstate
       and '"self-adb-proxy" -> selfAdbProxyFix()' in appstate
       and "Settings.Global" in appstate)

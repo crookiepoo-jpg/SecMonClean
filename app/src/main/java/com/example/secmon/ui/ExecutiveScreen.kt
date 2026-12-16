@@ -145,7 +145,10 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
                 BigButton("Verify mesh", { state.meshCheck(force = true)
                     state.execFeedback = "Verifying mesh paths…" }, Modifier.fillMaxWidth())
             }
-            Text("Remedy buttons queue via Bridge with feedback; Verify re-probes.",
+            if (state.remedyFeedback.isNotBlank())
+                Text(state.remedyFeedback, color = Mx.Phosphor, fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 8.dp))
+            Text("Remedy buttons execute via Bridge helper with live feedback + auto-verify; Verify re-probes.",
                 color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
 
