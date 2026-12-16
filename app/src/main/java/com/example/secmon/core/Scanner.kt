@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
@@ -42,6 +43,11 @@ class Scanner(private val ctx: Context) {
     @Volatile private var mdnsStarted = false
     val beacon = OwnBeacon(ctx)
     @Volatile var nfcTagText: String = ""
+    @Volatile var bleDiag: String = "not started"; private set
+    @Volatile private var bleFail: String = ""
+    @Volatile private var bleResults: Int = 0
+    @Volatile private var bleLastResultAt: Long = 0L
+    @Volatile private var bleStartedAt: Long = 0L
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
@@ -67,11 +73,14 @@ class Scanner(private val ctx: Context) {
             try {
                 val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
                 startMdns()
+                startBle(forceRestart = true)
+                val bleWait = async { delay(3000) }
                 val wifiD = async { wifi(st) }
                 val cellD = async { cell(st) }
                 val lanD = async { lan(st) }
                 val ssdpD = async { ssdp(st) }
                 val tailD = async { tailnetVerdeTv(st) }
+                bleWait.await()
                 val out = wifiD.await() + cellD.await() + lanD.await() + ssdpD.await() + tailD.await() +
                     synchronized(bleSeen) { bleSeen.values.toList() } +
                     synchronized(mdnsSeen) { mdnsSeen.values.toList() }
@@ -147,66 +156,104 @@ class Scanner(private val ctx: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun startBle() {
-        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) return
-        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        if (!adapter.isEnabled) return
-        // Classic/bonded devices (audio/HID/serial paired) - every kind Android exposes.
+    fun startBle(forceRestart: Boolean = false) {
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) { bleDiag = "blocked: no Bluetooth adapter"; return }
+        if (!adapter.isEnabled) { bleDiag = "off: Bluetooth disabled"; bleCallback = null; return }
+        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) {
+            bleDiag = "blocked: BLUETOOTH_SCAN (Nearby devices) not granted"; bleCallback = null; return
+        }
+        // Bonded devices are real BLE info even when no adverts arrive: put in digest too.
         if (Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT)) {
             runCatching { adapter.bondedDevices.orEmpty().forEach { d ->
                 val kind = when (d.type) { 1 -> "classic bonded"; 2 -> "BLE bonded"; 3 -> "dual bonded"; else -> "bonded" }
-                synchronized(bleDevices) { bleDevices[d.address] = BleDevice(
-                    name = runCatching { d.name }.getOrNull() ?: d.address, address = d.address,
-                    kind = kind, bonded = true) }
-            } }
+                val nm = runCatching { d.name }.getOrNull() ?: d.address
+                synchronized(bleDevices) { if (bleDevices[d.address]?.rssi == null) bleDevices[d.address] =
+                    BleDevice(name = nm, address = d.address, kind = kind, bonded = true) }
+                synchronized(bleSeen) { bleSeen.putIfAbsent("ble:${d.address}", Signal(
+                    "ble:${d.address}", Source.BLE, nm,
+                    "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85)) }
+            } }.onFailure { bleDiag = "bonded read failed: ${it.javaClass.simpleName} ${it.message ?: ""}" }
         }
-        if (bleCallback != null) return
+        if (bleCallback != null && !forceRestart) return
+        if (bleCallback != null) { // dead/stale callback must never block a rescan (v2.5.0 BLE 0)
+            runCatching { adapter.bluetoothLeScanner?.stopScan(bleCallback) }
+            bleCallback = null
+        }
         val cb = object : ScanCallback() {
-            override fun onScanResult(type: Int, result: ScanResult) {
-                val addr = result.device.address
-                val rec = result.scanRecord
-                val name = runCatching { rec?.deviceName }.getOrNull()
-                    ?: runCatching { result.device.name }.getOrNull() ?: addr
-                val services = rec?.serviceUuids.orEmpty().map { it.uuid.toString() }
-                val mfr = buildString {
-                    val data = rec?.manufacturerSpecificData
-                    if (data != null) for (i in 0 until data.size()) {
-                        val id = data.keyAt(i); val bytes = data.valueAt(i)
-                        append("%04x:".format(id))
-                        append(bytes.take(12).joinToString("") { "%02x".format(it) })
-                        append(" ")
-                    }
-                }.trim()
-                val svcData = buildString {
-                    val sd = rec?.serviceData
-                    if (sd != null) for ((u, bytes) in sd) {
-                        append(u.uuid.toString().substring(4, 8)); append(":")
-                        append(bytes.take(16).joinToString("") { "%02x".format(it) }); append(" ")
-                    }
-                }.trim()
-                val verdict = TagLogic.classify(services, mfr, svcData, name)
-                val bonded = runCatching { result.device.bondState == 12 }.getOrDefault(false)
-                val dev = BleDevice(name, addr, result.rssi,
-                    if (verdict.isTag) verdict.kind else BleExportLogic.kindOf(services, mfr, bonded),
-                    services, mfr,
-                    if (result.txPower == Int.MIN_VALUE) null else result.txPower,
-                    runCatching { result.isConnectable }.getOrNull(), bonded,
-                    tagKind = if (verdict.isTag) verdict.kind else "", serviceData = svcData)
-                synchronized(bleDevices) { bleDevices[addr] = dev }
-                synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
-                    "ble:$addr", Source.BLE, name,
-                    "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
-                    result.rssi, confidence = 70) }
+            override fun onScanResult(type: Int, result: ScanResult) = handleBle(result)
+            override fun onBatchScanResults(results: MutableList<ScanResult>) { results.forEach { handleBle(it) } }
+            override fun onScanFailed(errorCode: Int) {
+                bleFail = "scan failed code $errorCode " + when (errorCode) {
+                    1 -> "(already started)"; 2 -> "(app registration failed — toggle Bluetooth, retry)"
+                    3 -> "(internal error)"; 4 -> "(feature unsupported)"
+                    5 -> "(out of hardware resources)"; 6 -> "(scanning too frequently — wait 30s)"
+                    else -> ""
+                }
+                bleDiag = bleFail
+                if (bleCallback === this) bleCallback = null // next Refresh truly restarts
             }
         }
-        bleCallback = cb
-        runCatching { adapter.bluetoothLeScanner?.startScan(cb) }
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) { bleDiag = "blocked: bluetoothLeScanner null (BT restarting?)"; return }
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setReportDelay(0)
+            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+            .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
+            .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
+            .build()
+        bleCallback = cb; bleStartedAt = System.currentTimeMillis(); bleFail = ""
+        runCatching { scanner.startScan(null, settings, cb) }
+            .onSuccess { bleDiag = "scanning low-latency (results $bleResults)" }
+            .onFailure {
+                bleCallback = null
+                bleFail = "startScan threw ${it.javaClass.simpleName}: ${it.message ?: ""}"
+                bleDiag = bleFail
+            }
+    }
+    @SuppressLint("MissingPermission")
+    private fun handleBle(result: ScanResult) {
+        bleResults++; bleLastResultAt = System.currentTimeMillis()
+        val addr = result.device.address
+        val rec = result.scanRecord
+        val name = runCatching { rec?.deviceName }.getOrNull()
+            ?: runCatching { result.device.name }.getOrNull() ?: addr
+        val services = rec?.serviceUuids.orEmpty().map { it.uuid.toString() }
+        val mfr = buildString {
+            val data = rec?.manufacturerSpecificData
+            if (data != null) for (i in 0 until data.size()) {
+                append("%04x:".format(data.keyAt(i)))
+                append(data.valueAt(i).take(12).joinToString("") { "%02x".format(it) }); append(" ")
+            }
+        }.trim()
+        val svcData = buildString {
+            val sd = rec?.serviceData
+            if (sd != null) for ((u, bytes) in sd) {
+                append(u.uuid.toString().substring(4, 8)); append(":")
+                append(bytes.take(16).joinToString("") { "%02x".format(it) }); append(" ")
+            }
+        }.trim()
+        val verdict = TagLogic.classify(services, mfr, svcData, name)
+        val bonded = runCatching { result.device.bondState == 12 }.getOrDefault(false)
+        val dev = BleDevice(name, addr, result.rssi,
+            if (verdict.isTag) verdict.kind else BleExportLogic.kindOf(services, mfr, bonded),
+            services, mfr,
+            if (result.txPower == Int.MIN_VALUE) null else result.txPower,
+            runCatching { result.isConnectable }.getOrNull(), bonded,
+            tagKind = if (verdict.isTag) verdict.kind else "", serviceData = svcData)
+        synchronized(bleDevices) { bleDevices[addr] = dev }
+        synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
+            "ble:$addr", Source.BLE, name,
+            "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
+            result.rssi, confidence = 70) }
+        bleDiag = "scanning low-latency (results $bleResults, devices ${synchronized(bleSeen) { bleSeen.size }})"
     }
     @SuppressLint("MissingPermission")
     fun stopBle() {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         bleCallback?.let { runCatching { adapter.bluetoothLeScanner?.stopScan(it) } }
-        bleCallback = null
+        bleCallback = null; bleDiag = "stopped (results $bleResults)"
     }
     /** BLE export JSON for HUB dashboard. scanSeconds>0: (re)start scan and wait. */
     fun bleExportJson(scanSeconds: Int = 0): String {
@@ -395,12 +442,22 @@ class Scanner(private val ctx: Context) {
     }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        val locOn = runCatching { ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled == true }
+            .getOrDefault(false)
+        val n = synchronized(bleSeen) { bleSeen.size }
+        val age = if (bleLastResultAt == 0L) "no advert yet"
+            else "last advert ${(System.currentTimeMillis() - bleLastResultAt) / 1000}s ago"
         return when {
-            adapter == null -> SourceStatus("BLE", "blocked", "no Bluetooth")
-            !adapter.isEnabled -> SourceStatus("BLE", "off", "turn Bluetooth on")
+            adapter == null -> SourceStatus("BLE", "blocked", "no Bluetooth adapter")
+            !adapter.isEnabled -> SourceStatus("BLE", "off", "turn Bluetooth ON, then Refresh")
             Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN) ->
-                SourceStatus("BLE", "blocked", "Bluetooth scan permission needed")
-            else -> SourceStatus("BLE", "ok", "${synchronized(bleSeen) { bleSeen.size }} devices")
+                SourceStatus("BLE", "blocked", "grant Nearby devices (BLUETOOTH_SCAN): Home > Health > Fix, or Settings > Apps > CORE > Permissions")
+            bleFail.isNotBlank() -> SourceStatus("BLE", "error", "$bleFail · $n devices · Refresh restarts scan")
+            bleCallback == null -> SourceStatus("BLE", "error", "scanner not running ($bleDiag) · Refresh restarts")
+            n == 0 -> SourceStatus("BLE", "scanning",
+                "0 yet · $bleDiag · $age · BT on · scan perm ok · Location ${if (locOn) "on" else "OFF (turn on — Samsung may hide results)"} · wait 10s + Refresh")
+            else -> SourceStatus("BLE", "ok", "$n devices · $bleResults adverts · $age")
         }
     }
+
 }

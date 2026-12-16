@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (::state.isInitialized) state.refresh()
+        if (::state.isInitialized) { state.scanner.startBle(forceRestart = true); state.refresh() }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); setIntent(intent); handleDeepLink(intent)

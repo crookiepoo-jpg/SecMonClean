@@ -81,6 +81,8 @@ fun DigestView(state: AppState) {
                 color = Mx.Text, fontSize = 13.sp)
             Text(state.nfcTagText.ifBlank { "NFC: tap a tag to the phone with CORE open" },
                 color = Mx.Dim, fontSize = 12.sp)
+            state.statuses.firstOrNull { it.name == "BLE" }?.let {
+                Text("BLE ${it.state}: ${it.detail}", color = Mx.Cyan, fontSize = 12.sp) }
             if (state.tagFeedback.isNotBlank())
                 Text(state.tagFeedback, color = Mx.Cyan, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))

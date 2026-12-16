@@ -90,7 +90,7 @@ fun SetupScreen(state: AppState) {
                     if (stepsDone[1]) Text("✓ Granted / not needed", color = Mx.Phosphor, fontSize = 14.sp)
                     else BigButton("Grant Bluetooth scan", {
                         if (Build.VERSION.SDK_INT >= 31)
-                            state.requestPerms(listOf(Manifest.permission.BLUETOOTH_SCAN))
+                            state.requestPerms(listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
                     }, Modifier.fillMaxWidth())
                 }
                 2 -> {

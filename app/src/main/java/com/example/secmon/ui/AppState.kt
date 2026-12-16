@@ -456,7 +456,7 @@ class AppState(ctx: Context) {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
         beaconOn = scanner.beacon.on; store.log("beacon", tagFeedback)
     }
-    fun tagScan() { scanner.startBle(); refresh()
+    fun tagScan() { scanner.startBle(forceRestart = true); refresh()
         tagFeedback = "tag sniff running — BLE tags classify in Digest (TAG rows), hub tags for fusion" }
     fun onNfcTag(uidHex: String, techs: List<String>) {
         val text = "${TagLogic.nfcKind(techs)} uid=${TagLogic.maskUid(uidHex)} techs=${techs.size}"

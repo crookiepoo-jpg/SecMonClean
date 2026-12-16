@@ -107,7 +107,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                                 add(Manifest.permission.ACCESS_FINE_LOCATION)
                                 add(Manifest.permission.ACCESS_COARSE_LOCATION)
                                 add(Manifest.permission.READ_PHONE_STATE)
-                                if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_SCAN)
+                                if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT) }
                                 if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
                             })
                             "setup" -> state.showSetup = true
