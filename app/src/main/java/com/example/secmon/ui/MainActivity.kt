@@ -61,7 +61,7 @@ fun SecMonApp(state: AppState) {
     val haptic = LocalHapticFeedback.current
     // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
-    Column(Modifier.fillMaxSize().background(Mx.Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().carbonWeave(Mx.Bg).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.weight(1f)) {
             when {
                 state.showSetup -> SetupScreen(state)
@@ -79,7 +79,7 @@ fun SecMonApp(state: AppState) {
             }
         }
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
-        Row(Modifier.fillMaxWidth().background(Mx.Panel).padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->
                 val label = labels[id] ?: id
                 val sel = tab.substringBefore(":") == id && state.panel == null && !state.showSetup

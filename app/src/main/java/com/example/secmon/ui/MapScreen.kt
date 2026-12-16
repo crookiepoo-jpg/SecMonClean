@@ -73,7 +73,7 @@ private fun sourceColor(source: Source): Color = when (source) {
 @Composable
 private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(50))
-        .background(if (selected) Mx.Phosphor.copy(alpha = 0.25f) else Mx.Bg.copy(alpha = 0.72f))
+        .background(if (selected) Mx.Phosphor.copy(alpha = 0.25f) else Mx.Panel.copy(alpha = 0.92f))
         .border(1.dp, if (selected) Mx.Phosphor else Mx.Line, RoundedCornerShape(50))
         .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text(text, color = if (selected) Mx.Phosphor else Mx.Text, fontSize = 12.sp)
@@ -112,9 +112,9 @@ fun MapScreen(state: AppState) {
         tileFailed = failed == 9
     }
 
-    Box(Modifier.fillMaxSize().background(Mx.Bg)) {
+    Box(Modifier.fillMaxSize().carbonWeave(Mx.Bg)) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Mx.Panel)
+            drawRect(Mx.Bg)
             val c = Offset(size.width / 2, size.height / 2)
             val half = size.minDimension / 2
             if (loc != null && size.width > 0f && size.height > 0f) {
@@ -128,8 +128,8 @@ fun MapScreen(state: AppState) {
                     }
                 }
             }
-            // Satellite cyan-blue terrain wash + tactical grid (photo ref).
-            drawRect(Mx.Terrain.copy(alpha = 0.22f))
+            // Carbon dark satellite wash + tactical grid; rings/badges stay high contrast.
+            drawRect(Mx.Terrain.copy(alpha = 0.38f))
             var gx = 0f; while (gx < size.width) { drawLine(Mx.Cyan.copy(alpha = 0.16f), Offset(gx, 0f), Offset(gx, size.height), 1f); gx += 72f }
             var gy = 0f; while (gy < size.height) { drawLine(Mx.Cyan.copy(alpha = 0.16f), Offset(0f, gy), Offset(size.width, gy), 1f); gy += 72f }
             // Faint reference rings at band edges.
@@ -144,7 +144,7 @@ fun MapScreen(state: AppState) {
                 drawCircle(col.copy(alpha = if (cl.beyond) 0.55f else 0.95f), r, c,
                     style = Stroke((2f + cl.count.coerceAtMost(12) * 0.7f)))
                 val badge = Offset(c.x, c.y - r)
-                drawCircle(Color.White.copy(alpha = 0.92f), 13f, badge)
+                drawCircle(Mx.Bg.copy(alpha = 0.95f), 13f, badge)
                 drawCircle(col, 13f, badge, style = Stroke(2f))
                 drawContext.canvas.nativeCanvas.drawText(
                     "${cl.source.name.take(1)}${cl.count}", badge.x, badge.y + 4f,
@@ -160,7 +160,7 @@ fun MapScreen(state: AppState) {
 
         // Top-left: one compact status pill. Top-right: loc/scan/⚙.
         Box(Modifier.align(Alignment.TopStart).padding(8.dp)
-            .clip(RoundedCornerShape(10.dp)).background(Mx.Bg.copy(alpha = 0.72f))
+            .clip(RoundedCornerShape(10.dp)).background(Mx.Panel.copy(alpha = 0.92f))
             .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(buildString {
@@ -185,7 +185,7 @@ fun MapScreen(state: AppState) {
 
         if (controlsOpen) {
             Column(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 8.dp)
-                .clip(RoundedCornerShape(8.dp)).background(Mx.Bg.copy(alpha = 0.88f))
+                .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
                 .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -209,7 +209,7 @@ fun MapScreen(state: AppState) {
 
         // Bottom readout: one line, tap to expand. Never hogs the map.
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)
-            .clip(RoundedCornerShape(8.dp)).background(Mx.Bg.copy(alpha = 0.82f))
+            .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
             .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
             .clickable { readoutOpen = !readoutOpen }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -312,7 +312,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/2.3.2 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/2.3.3 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0

@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
@@ -31,26 +34,48 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Bright tactical satellite theme: pale terrain, navy text, cyan borders, translucent panels; daylight readable. */
+/** Carbon dark mode: 1080 HD carbon-fibre weave, near-black panels, pure-white
+ *  high-contrast text, bright cyan/green accents for easy viewing. */
 object Mx {
-    val Bg = Color(0xFFEAF4F8); val Panel = Color(0xE6F7FCFF); val Surface2 = Color(0xFFDCEEF6)
-    val Line = Color(0xFF1687B8); val Phosphor = Color(0xFF007FA8); val Text = Color(0xFF082A42)
-    val Dim = Color(0xFF416A80); val Amber = Color(0xFFB96A00); val Bad = Color(0xFFD92D3A)
-    val Blue = Color(0xFF0077C8); val Magenta = Color(0xFF0097B8); val Orange = Color(0xFFC46A00)
-    val Violet = Color(0xFF2478B8); val Cyan = Color(0xFF008FB8)
-    val Glow = Color(0xFF55D8F5); val Terrain = Color(0xFFBFE6F2)
+    val Bg = Color(0xFF050708); val Panel = Color(0xF20D1114); val Surface2 = Color(0xFF1A2127)
+    val Line = Color(0xFF4A5A66); val Phosphor = Color(0xFF3DFFA8); val Text = Color(0xFFFFFFFF)
+    val Dim = Color(0xFFD3DEE6); val Amber = Color(0xFFFFC400); val Bad = Color(0xFFFF5566)
+    val Blue = Color(0xFF55C2FF); val Magenta = Color(0xFFFF6BE5); val Orange = Color(0xFFFF9E2C)
+    val Violet = Color(0xFFB18CFF); val Cyan = Color(0xFF35D6FF)
+    val Glow = Color(0xFF7DEBFF); val Terrain = Color(0xFF06222E)
+    val CarbonHi = Color(0xFF2B343C); val CarbonLo = Color(0xFF090D10)
+}
+
+/** Procedural 2x2 twill carbon-fibre weave (no bitmap, crisp at 1080 HD).
+ *  Subtle tonal cells + diagonal sheen; text stays pure white on top. */
+fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = drawBehind {
+    drawRect(base)
+    var y = 0f; var row = 0
+    while (y < size.height) {
+        var x = 0f; var col = 0
+        while (x < size.width) {
+            val hi = (row + col) % 2 == 0
+            drawRect(if (hi) Mx.CarbonHi else Mx.CarbonLo,
+                Offset(x, y), Size(cell, cell), alpha = 0.62f)
+            // fibre sheen: one bright diagonal strand per cell
+            drawLine(Mx.Glow.copy(alpha = if (hi) 0.10f else 0.04f),
+                Offset(x, y + cell), Offset(x + cell, y), strokeWidth = 2f)
+            x += cell; col++
+        }
+        y += cell; row++
+    }
 }
 
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    Column(modifier.clip(shape).background(Mx.Panel).border(1.dp, Mx.Line.copy(alpha = 0.85f), shape).padding(14.dp), content = content)
+    Column(modifier.clip(shape).carbonWeave(Mx.Panel, 20f).border(1.dp, Mx.Line, shape).padding(14.dp), content = content)
 }
 @Composable fun SectionTitle(text: String) =
     Text(text.uppercase(), color = Mx.Cyan, fontSize = 11.sp, letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
 @Composable fun Pill(text: String, color: Color) =
     Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Bg.copy(alpha = 0.72f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Panel.copy(alpha = 0.92f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp))
 @Composable fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mx.Phosphor, filled: Boolean = false) {
     Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp))
@@ -59,7 +84,7 @@ object Mx {
         .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
         .semantics { contentDescription = text },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (filled) Color.White else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (filled) Color(0xFF001018) else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.2", (ROOT/"version.txt").read_text().strip() == "2.3.2")
+check("version 2.3.3", (ROOT/"version.txt").read_text().strip() == "2.3.3")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -137,7 +137,20 @@ check("remedy pipes execute+feedback", all(x in app for x in
       ['"adb-off-verde"','"adb-off-tv"',"adb_wifi_enabled 0","meshFeedback"]))
 check("exec threat fix buttons", "Fix: verde debugging OFF" in es and "Verify mesh" in es)
 theme=(ui/"Theme.kt").read_text()
-check("bright tactical theme", all(s in theme for s in ["0xFFEAF4F8","0xFF082A42","0xFF008FB8","0xE6F7FCFF","0xFFB96A00","0xFFD92D3A"]))
-check("map terrain wash grid glow legend", all(s in mp for s in ["Terrain.copy","alpha = 0.16f","// glow",'Pill("● WiFi"','Pill("● BLE"','Pill("● Cell"']))
+check("carbon dark high contrast theme", all(s in theme for s in ["0xFF050708","0xFFFFFFFF","0xFF35D6FF","0xFF3DFFA8","CarbonHi","CarbonLo"]))
+check("carbon fibre weave procedural", "fun Modifier.carbonWeave" in theme and "2x2 twill" in theme and "carbonWeave(Mx.Panel" in theme)
+main_src=(ui/"MainActivity.kt").read_text()
+check("carbon app-wide root+nav", main_src.count("carbonWeave(") >= 2)
+check("map carbon panels wash grid glow legend", all(s in mp for s in ["carbonWeave(Mx.Bg)","Terrain.copy","alpha = 0.38f","// glow",'Pill("● WiFi"','Pill("● BLE"','Pill("● Cell"']))
+# WCAG-ish contrast: white text / dim on carbon bg must be > 10:1
+def lum(hexv):
+    c=[int(hexv[i:i+2],16)/255 for i in (0,2,4)]
+    c=[x/12.92 if x<=0.03928 else ((x+0.055)/1.055)**2.4 for x in c]
+    return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]
+def ratio(a,b):
+    la,lb=lum(a),lum(b); return (max(la,lb)+0.05)/(min(la,lb)+0.05)
+check("white on carbon contrast >15", ratio("FFFFFF","050708") > 15)
+check("dim on carbon contrast >10", ratio("D3DEE6","050708") > 10)
+check("cyan on carbon contrast >7", ratio("35D6FF","050708") > 7)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)
