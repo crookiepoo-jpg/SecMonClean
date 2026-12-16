@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.3 — MapScreen compile fix
+- fetchTiles: bare `return` inside coroutineScope lambda (prohibited, CI
+  MapScreen.kt:280) -> `return@coroutineScope`. Audited all bare returns:
+  remaining ones are in named functions, inline lambdas (runCatching/map/
+  use/let), or already labelled (@withContext/@LaunchedEffect/@Column/
+  @forEach/@detectDragGesturesAfterLongPress/@runCatching).
+
 ## 2.1.2 — OSINT crash guards
 - Tile fetch failures are isolated per tile; map stays live offline/corrupt cache/OOM-safe bounded decode.
 - Null/invalid location, coarse permission, stale range/base/widget prefs, huge signal lists guarded.

@@ -277,7 +277,7 @@ private fun layerUrls(base: String): List<String> = when (base) {
 private suspend fun fetchTiles(
     ctx: Context, lat: Double, lon: Double, zoom: Int, base: String,
 ): Triple<Map<String, ImageBitmap>, Int, Int> = coroutineScope {
-    val safe = MapLogic.safeLoc(lat, lon) ?: return Triple(emptyMap(), 0, 9)
+    val safe = MapLogic.safeLoc(lat, lon) ?: return@coroutineScope Triple(emptyMap(), 0, 9)
     val (xt, yt) = MapLogic.tileXY(safe.first, safe.second, zoom.coerceIn(0, 19))
     val diskDir = File(ctx.cacheDir, "tiles").apply { runCatching { mkdirs() } }
     val jobs = (-1..1).flatMap { dy -> (-1..1).map { dx -> dx to dy } }.map { (dx, dy) ->
@@ -322,7 +322,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/2.1.2 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/2.1.3 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0
