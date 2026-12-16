@@ -79,7 +79,7 @@ fun SecMonApp(state: AppState) {
             }
         }
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
-        Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->
                 val label = labels[id] ?: id
                 val sel = tab.substringBefore(":") == id && state.panel == null && !state.showSetup
@@ -115,8 +115,8 @@ fun SecMonApp(state: AppState) {
                     .semantics { contentDescription = "$label — long-press drag to reorder" },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    Text(if (sel) "●" else "○", color = if (sel) Mx.Phosphor else Mx.Dim, fontSize = 12.sp)
-                    Text(label, color = if (sel) Mx.Phosphor else Mx.Dim, fontSize = 12.sp,
+                    Text(if (sel) "●" else "○", color = if (sel) Mx.StripeHi else Mx.Dim, fontSize = 12.sp)
+                    Text(label, color = if (sel) Mx.Text else Mx.Dim, fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }
             }

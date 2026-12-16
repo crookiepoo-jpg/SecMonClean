@@ -154,14 +154,14 @@ fun MapScreen(state: AppState) {
                     })
             }
             drawCircle(Color.White, 11f, c)
-            drawCircle(Mx.Cyan, 9f, c) // you
+            drawCircle(Mx.Stripe, 9f, c) // you: red-stripe accent
             drawCircle(Color.White, 3f, c)
         }
 
         // Top-left: one compact status pill. Top-right: loc/scan/⚙.
         Box(Modifier.align(Alignment.TopStart).padding(8.dp)
             .clip(RoundedCornerShape(10.dp)).background(Mx.Panel.copy(alpha = 0.92f))
-            .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+            .border(1.dp, Mx.Stripe.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(buildString {
                 append(loc?.let { "MGRS~ ${Geo.mgrsApprox(it.first, it.second)}" } ?: "no location fix")
@@ -186,7 +186,7 @@ fun MapScreen(state: AppState) {
         if (controlsOpen) {
             Column(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 8.dp)
                 .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
-                .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp)).padding(10.dp),
+                .border(1.dp, Mx.Stripe.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MapLogic.RANGES.forEach { (m, label) ->
@@ -210,7 +210,7 @@ fun MapScreen(state: AppState) {
         // Bottom readout: one line, tap to expand. Never hogs the map.
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)
             .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
-            .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+            .border(1.dp, Mx.Stripe.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
             .clickable { readoutOpen = !readoutOpen }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             val head = nearest.firstOrNull()

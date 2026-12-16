@@ -22,7 +22,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +36,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Carbon dark mode: 1080 HD carbon-fibre weave, near-black panels, pure-white
- *  high-contrast text, bright cyan/green accents for easy viewing. */
+/** Carbon + red stripe: black carbon weave, glossy red diagonal stripe accent
+ *  (photo ref), pure-white high-contrast text. Cyan/green keep signal meaning. */
 object Mx {
     val Bg = Color(0xFF050708); val Panel = Color(0xF20D1114); val Surface2 = Color(0xFF1A2127)
     val Line = Color(0xFF4A5A66); val Phosphor = Color(0xFF3DFFA8); val Text = Color(0xFFFFFFFF)
@@ -44,6 +46,8 @@ object Mx {
     val Violet = Color(0xFFB18CFF); val Cyan = Color(0xFF35D6FF)
     val Glow = Color(0xFF7DEBFF); val Terrain = Color(0xFF06222E)
     val CarbonHi = Color(0xFF2B343C); val CarbonLo = Color(0xFF090D10)
+    val Stripe = Color(0xFFE0112B); val StripeHi = Color(0xFFFF6B6B); val StripeLo = Color(0xFF7A0014)
+    val Honey = Color(0xFFFF2038); val Pink = Color(0xFFFF4D6D); val Matte = Color(0xF20A0A0C)
 }
 
 /** Procedural 2x2 twill carbon-fibre weave (no bitmap, crisp at 1080 HD).
@@ -64,36 +68,62 @@ fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = dra
         }
         y += cell; row++
     }
+    // Red honeycomb mesh glow (photo ref): faint hex-dot grid + soft centre
+    // glow over the carbon weave. Accent only — never a full red wash.
+    drawRect(Brush.radialGradient(
+        listOf(Mx.Honey.copy(alpha = 0.16f), Color.Transparent),
+        center = Offset(size.width / 2f, size.height / 2f),
+        radius = maxOf(size.width, size.height) * 0.62f))
+    val hr = 13f; var hy = hr; var hrow = 0
+    while (hy < size.height) {
+        var hx = if (hrow % 2 == 0) hr else hr * 2f
+        while (hx < size.width) {
+            drawCircle(Mx.Honey.copy(alpha = 0.20f), hr * 0.42f, Offset(hx, hy), style = Stroke(1.4f))
+            hx += hr * 2f
+        }
+        hy += hr * 1.55f; hrow++
+    }
 }
 
+/** Glossy red diagonal stripe: deep-red band + bright gloss line + dark edge,
+ *  clipped to the host shape. Corner accent on cards, top band on nav/map. */
+fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
+    val w = size.width
+    drawLine(Mx.StripeLo, Offset(w - band * 4.2f, -band), Offset(w + band, band * 3.2f), band * 1.15f)
+    drawLine(Mx.Stripe, Offset(w - band * 4.0f, -band), Offset(w + band, band * 3.0f), band)
+    drawLine(Mx.StripeHi.copy(alpha = 0.85f), Offset(w - band * 4.35f, -band), Offset(w + band, band * 2.65f), band * 0.28f)
+}
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    Column(modifier.clip(shape).carbonWeave(Mx.Panel, 20f).border(1.dp, Mx.Line, shape).padding(14.dp), content = content)
+    Column(modifier.clip(shape).carbonWeave(Mx.Matte, 20f).redStripe(18f).border(1.dp, Mx.Pink.copy(alpha = 0.45f), shape).padding(14.dp), content = content)
 }
 @Composable fun SectionTitle(text: String) =
-    Text(text.uppercase(), color = Mx.Cyan, fontSize = 11.sp, letterSpacing = 1.2.sp,
-        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+    Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(Mx.Stripe))
+        Text("  " + text.uppercase(), color = Mx.Text, fontSize = 12.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    }
 @Composable fun Pill(text: String, color: Color) =
     Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Panel.copy(alpha = 0.92f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp))
 @Composable fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mx.Phosphor, filled: Boolean = false) {
-    Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp))
-        .background(if (filled) color else color.copy(alpha = 0.16f))
-        .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+    Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(50))
+        .background(if (filled) Mx.Stripe else Mx.Matte)
+        .border(1.dp, if (filled) Mx.Pink else color.copy(alpha = 0.6f), RoundedCornerShape(50))
         .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
         .semantics { contentDescription = text },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (filled) Color(0xFF001018) else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (filled) Mx.Text else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(50))
-        .background(if (selected) Mx.Phosphor.copy(alpha = 0.22f) else Mx.Surface2)
-        .border(1.dp, if (selected) Mx.Phosphor else Mx.Line, RoundedCornerShape(50))
+        .background(if (selected) Mx.Stripe else Mx.Matte)
+        .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, RoundedCornerShape(50))
         .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp)
         .semantics { contentDescription = text }) {
-        Text(text, color = if (selected) Mx.Phosphor else Mx.Dim, fontSize = 13.sp)
+        Text(text, color = if (selected) Mx.Text else Mx.Dim, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
 }
 /** Every text field in the app goes through here: explicit white text, visible cursor. */
@@ -107,7 +137,7 @@ fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = dra
                 onSend = { onSubmit?.invoke() }, onDone = { onSubmit?.invoke() },
                 onSearch = { onSubmit?.invoke() }, onGo = { onSubmit?.invoke() }),
             textStyle = TextStyle(color = Mx.Text, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
-            cursorBrush = SolidColor(Mx.Cyan),
+            cursorBrush = SolidColor(Mx.StripeHi),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(10.dp))
                 .padding(12.dp).semantics { contentDescription = label })

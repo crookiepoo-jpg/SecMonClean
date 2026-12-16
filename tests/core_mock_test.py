@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.5 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.3", (ROOT/"version.txt").read_text().strip() == "2.3.3")
+check("version 2.3.5", (ROOT/"version.txt").read_text().strip() == "2.3.5")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -138,7 +138,7 @@ check("remedy pipes execute+feedback", all(x in app for x in
 check("exec threat fix buttons", "Fix: verde debugging OFF" in es and "Verify mesh" in es)
 theme=(ui/"Theme.kt").read_text()
 check("carbon dark high contrast theme", all(s in theme for s in ["0xFF050708","0xFFFFFFFF","0xFF35D6FF","0xFF3DFFA8","CarbonHi","CarbonLo"]))
-check("carbon fibre weave procedural", "fun Modifier.carbonWeave" in theme and "2x2 twill" in theme and "carbonWeave(Mx.Panel" in theme)
+check("carbon fibre weave procedural", "fun Modifier.carbonWeave" in theme and "2x2 twill" in theme and "carbonWeave(Mx.Matte" in theme)
 main_src=(ui/"MainActivity.kt").read_text()
 check("carbon app-wide root+nav", main_src.count("carbonWeave(") >= 2)
 check("map carbon panels wash grid glow legend", all(s in mp for s in ["carbonWeave(Mx.Bg)","Terrain.copy","alpha = 0.38f","// glow",'Pill("● WiFi"','Pill("● BLE"','Pill("● Cell"']))
@@ -152,5 +152,10 @@ def ratio(a,b):
 check("white on carbon contrast >15", ratio("FFFFFF","050708") > 15)
 check("dim on carbon contrast >10", ratio("D3DEE6","050708") > 10)
 check("cyan on carbon contrast >7", ratio("35D6FF","050708") > 7)
+check("red stripe glossy theme", all(x in theme for x in ["0xFFE0112B","0xFFFF6B6B","0xFF7A0014","fun Modifier.redStripe","redStripe(18f)","background(Mx.Stripe)"]))
+check("stripe nav+map accents", "redStripe(14f)" in main_src and "Mx.Stripe.copy(alpha = 0.85f)" in mp and "drawCircle(Mx.Stripe, 9f, c)" in mp)
+check("stripe-hi on carbon contrast >5", ratio("FF6B6B","050708") > 5)
+check("honeycomb glow combined carbon stripe", all(x in theme for x in ["0xFFFF2038","0xFFFF4D6D","honeycomb","radialGradient","carbonWeave(Mx.Matte","redStripe(18f)"]))
+check("matte cards thin pink line red circular buttons", all(x in theme for x in ["Mx.Matte","Mx.Pink.copy(alpha = 0.45f)","RoundedCornerShape(50)","background(if (filled) Mx.Stripe"]))
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

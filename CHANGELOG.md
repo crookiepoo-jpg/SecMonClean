@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.3.5 — carbon + glossy red diagonal stripe theme (photo ref): stripe on cards/nav/map panels, red section bars, white high-contrast text
+
 ## 2.3.3 — carbon dark mode: procedural 2x2 twill carbon-fibre weave app-wide + map panels, pure-white high-contrast text, bright accents
 ## 2.3.2 — tactical satellite theme — Mesh upgrade incorporated (shield/gate removed)
 - Devices Mesh + Exec connection manager now show direct mesh status:
