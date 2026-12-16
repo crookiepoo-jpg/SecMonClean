@@ -1,3 +1,5 @@
+## 2.5.2 — BLE live meter: animated RSSI bar + dBm/~m/zone (CLOSE/ROOM/FAR/FAINT) + closer/farther trend on every BLE row (digest + raw), 1.5s live tick while scanning (no scan restart), range only no bearing
+
 ## 2.5.1 — BLE 0 fix: every Refresh force-restarts low-latency scan (stale callback cleared), onScanFailed/startScan errors surfaced + auto-retryable, bonded devices in digest, BLUETOOTH_CONNECT requested, BLE diagnostics line in Scan (state/perm/Location/last advert), scan waits 3s for adverts
 
 # Changelog

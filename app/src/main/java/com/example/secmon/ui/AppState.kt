@@ -239,6 +239,16 @@ class AppState(ctx: Context) {
             if (scanner.statuses != statuses) statuses = scanner.statuses
         }
     }
+    /** Live BLE meter tick (v2.5.2): swap in fresh advert RSSIs without a
+     *  full rescan/restart, so every BLE meter moves in near-real time. */
+    fun liveBleTick() {
+        if (!scanning) return
+        val ble = scanner.bleSignals().map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        if (ble.isEmpty()) return
+        val next = (signals.filter { it.source != Source.BLE } + ble)
+            .sortedByDescending { it.rssi ?: -999 }
+        if (next.map { it.copy(lastSeen = 0) } != signals.map { it.copy(lastSeen = 0) }) signals = next
+    }
     fun updateScanning(on: Boolean) {
         scanning = on; store.scanOn = on
         val intent = Intent(appCtx, ScanService::class.java)

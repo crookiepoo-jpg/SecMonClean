@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.5.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.5.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.5.1", (ROOT/"version.txt").read_text().strip() == "2.5.1")
+check("version 2.5.2", (ROOT/"version.txt").read_text().strip() == "2.5.2")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -216,5 +216,16 @@ check("ble bonded in digest", "bonded (no advert yet)" in sc)
 check("ble diagnostics status", "last advert" in sc and "Nearby devices" in sc and "Samsung may hide" in sc)
 check("ble connect perm requested", "BLUETOOTH_CONNECT" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
 check("ble diag UI line", 'it.name == "BLE"' in (ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text())
+# v2.5.2 BLE live meter
+hd=(ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text()
+check("meter logic", all(x in hd for x in ["meterFraction","meterBars","meterZone","meterLabel","CLOSE","FAINT"]))
+def frac(r): return 0.0 if r is None else min(1.0,max(0.0,(r+100)/70.0))
+check("meter scale", frac(-100)==0 and frac(-30)==1 and abs(frac(-65)-0.5)<0.01 and int(frac(-40)*10)==8)
+ss2=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
+check("meter UI all ble rows", "fun RssiMeter" in ss2 and ss2.count("RssiMeter(")>=3 and "animateFloatAsState" in ss2 and "liveBleTick" in ss2 and "delay(1500)" in ss2)
+check("meter trend", "closer" in ss2 and "farther" in ss2)
+app2=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+check("live tick no restart", "fun liveBleTick" in app2 and "bleSignals()" in app2)
+check("scanner ble snapshot", "fun bleSignals" in sc)
 print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

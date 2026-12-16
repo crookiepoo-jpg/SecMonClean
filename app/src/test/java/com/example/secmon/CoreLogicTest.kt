@@ -189,4 +189,19 @@ class CoreLogicTest {
         assertTrue(SelfAdbLogic.remedyCommand().contains("self-adb-proxy-fix.sh"))
         assertTrue(SelfAdbLogic.queuedLine("j1", true).contains("direct"))
     }
+
+    @Test fun bleLiveMeter() {
+        assertTrue(HubDigest.meterFraction(null) == 0f)
+        assertTrue(HubDigest.meterFraction(-100) == 0f)
+        assertTrue(HubDigest.meterFraction(-30) == 1f)
+        assertTrue(HubDigest.meterFraction(-65) in 0.49f..0.51f)
+        assertTrue(HubDigest.meterBars(-40) == 8)
+        assertTrue(HubDigest.meterBars(null) == 0)
+        assertTrue(HubDigest.meterZone(-45) == "CLOSE")
+        assertTrue(HubDigest.meterZone(-60) == "ROOM")
+        assertTrue(HubDigest.meterZone(-75) == "FAR")
+        assertTrue(HubDigest.meterZone(-90) == "FAINT")
+        assertTrue(HubDigest.meterLabel(-59).contains("-59 dBm"))
+        assertTrue(HubDigest.meterLabel(null) == "no advert yet")
+    }
 }

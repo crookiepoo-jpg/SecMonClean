@@ -262,6 +262,11 @@ class Scanner(private val ctx: Context) {
         val devices = synchronized(bleDevices) { bleDevices.values.toList() }
         return BleExportLogic.toJson(devices, "${st.state}: ${st.detail}")
     }
+    /** Live BLE snapshot for the meter (v2.5.2): current advert RSSIs,
+     *  no scan restart — the low-latency callback keeps this map fresh. */
+    fun bleSignals(): List<Signal> =
+        synchronized(bleSeen) { bleSeen.values.toList() }
+            .sortedByDescending { it.rssi ?: -999 }
     fun tagDevices(): List<BleDevice> =
         synchronized(bleDevices) { bleDevices.values.filter { it.tagKind.isNotBlank() }
             .sortedByDescending { it.rssi ?: -999 } }

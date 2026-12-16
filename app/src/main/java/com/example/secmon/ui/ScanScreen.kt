@@ -1,7 +1,10 @@
 package com.example.secmon.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -23,6 +26,43 @@ fun sectionColor(section: String): Color = when (section) {
 }
 fun severityColor(sev: String): Color = when (sev) {
     "CRITICAL" -> Mx.Bad; "WARNING" -> Mx.Amber; else -> Mx.Phosphor
+}
+
+/** Live BLE RSSI meter (v2.5.2): animated segmented bar + dBm/~m/zone +
+ *  trend arrow vs previous reading. Range only — no bearing. */
+@Composable
+fun RssiMeter(key: String, rssi: Int?, live: Boolean) {
+    var prev by remember(key) { mutableStateOf<Int?>(null) }
+    var cur by remember(key) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(key, rssi) {
+        if (rssi != null && rssi != cur) { prev = cur; cur = rssi }
+    }
+    val frac by animateFloatAsState(HubDigest.meterFraction(rssi), label = "rssi")
+    val bars = (frac * 10).toInt().coerceIn(0, 10)
+    val barColor = when {
+        rssi == null -> Mx.Dim
+        rssi >= -65 -> Mx.Phosphor
+        rssi >= -80 -> Mx.Amber
+        else -> Mx.Bad
+    }
+    val trend = when {
+        prev == null || cur == null -> ""
+        (cur!! - prev!!) >= 2 -> " ▲ closer"
+        (prev!! - cur!!) >= 2 -> " ▼ farther"
+        else -> " ● steady"
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 3.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(10) { i ->
+                Box(Modifier.width(14.dp).height(10.dp)
+                    .background(if (i < bars) barColor else Mx.Surface2, RoundedCornerShape(2.dp)))
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text((if (live) "LIVE " else "") + HubDigest.meterLabel(rssi) + trend,
+            color = barColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** CORE Scan: HUB digest first (one screen), then OSINT / Network / Pentest. */
@@ -56,6 +96,14 @@ fun DigestView(state: AppState) {
     val nfcState = remember {
         val a = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
         when { a == null -> "NFC not present"; a.isEnabled -> "NFC on"; else -> "NFC off" }
+    }
+    // Live meter: while scanning, pull fresh advert RSSIs every 1.5s
+    // (no scan restart) so all BLE meters move as you walk.
+    LaunchedEffect(state.scanning) {
+        while (state.scanning) {
+            kotlinx.coroutines.delay(1500)
+            state.liveBleTick()
+        }
     }
     val rows = remember(state.signals, state.verdeState.phase, state.meshVerdeAdb,
         state.meshTvAdb, state.bridge.running, state.wanIp, nfcState) {
@@ -123,6 +171,7 @@ fun DigestView(state: AppState) {
                         }
                         if (r.detail.isNotBlank())
                             Text(r.detail, color = Mx.Dim, fontSize = 11.sp)
+                        if (section == "BLE") RssiMeter(key, r.rssi, state.scanning)
                         if (expanded == key) {
                             Text("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
                             Text("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
@@ -138,8 +187,11 @@ fun DigestView(state: AppState) {
             Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 state.signals.filter { it.source == Source.BLE }
                     .sortedByDescending { it.rssi ?: -999 }.forEach { s ->
-                        KV("${s.rssi ?: "?"} dBm", "${s.label} · ${s.detail}" +
-                            if (s.approved) " · mine" else "")
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
+                                color = Mx.Text, fontSize = 12.sp)
+                            RssiMeter(s.id, s.rssi, state.scanning)
+                        }
                     }
             }
         }

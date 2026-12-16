@@ -24,6 +24,24 @@ object HubDigest {
     fun distanceLabel(rssi: Int?, txPower: Int? = null): String =
         if (rssi == null) "" else "~%.1fm".format(distanceM(rssi, txPower))
 
+    /** Live BLE meter (v2.5.2): RSSI -> bar fraction / segments / zone.
+     *  Scale -100 dBm (faint) .. -30 dBm (touching). Distance is the
+     *  path-loss estimate above — range only, no bearing claimed. */
+    fun meterFraction(rssi: Int?): Float =
+        if (rssi == null) 0f else ((rssi + 100) / 70f).coerceIn(0f, 1f)
+    fun meterBars(rssi: Int?, total: Int = 10): Int =
+        if (rssi == null) 0 else (meterFraction(rssi) * total).toInt().coerceIn(0, total)
+    fun meterZone(rssi: Int?): String = when {
+        rssi == null -> "NO SIGNAL"
+        rssi >= -50 -> "CLOSE"
+        rssi >= -65 -> "ROOM"
+        rssi >= -80 -> "FAR"
+        else -> "FAINT"
+    }
+    fun meterLabel(rssi: Int?, txPower: Int? = null): String =
+        if (rssi == null) "no advert yet" else
+            "$rssi dBm · ${distanceLabel(rssi, txPower)} · ${meterZone(rssi)}"
+
     fun bleKind(s: Signal): String =
         s.detail.split("·").getOrNull(1)?.trim()?.ifBlank { "BLE peripheral" } ?: "BLE peripheral"
     fun bleTx(s: Signal): Int? =
