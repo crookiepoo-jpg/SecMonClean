@@ -236,4 +236,18 @@ class PureLogicTest {
         assertEquals("HID keyboard/mouse", BleExportLogic.kindOf(listOf("00001812-x"), "", false))
         assertEquals("Apple device/beacon", BleExportLogic.kindOf(emptyList(), "004c:0215", false))
     }
+    @Test fun tagClassifyAndBeacon() {
+        assertTrue(TagLogic.classify(listOf("0000feaa-x"), "").isTag)
+        assertEquals("iBeacon tag", TagLogic.classify(emptyList(), "004c:0215aabb").kind)
+        assertTrue(TagLogic.classify(emptyList(), "004c:120100").kind.contains("FindMy"))
+        assertFalse(TagLogic.classify(listOf("00001812-x"), "").isTag)
+        assertFalse(TagLogic.classify(listOf("0000fd6f-x"), "").isTag)
+        assertEquals("MIFARE Ultralight/NTAG tag",
+            TagLogic.nfcKind(listOf("android.nfc.tech.MifareUltralight")))
+        assertEquals("04…c3", TagLogic.maskUid("04a1b2c3"))
+        assertTrue(TagLogic.beaconJson(true, "broadcasting").contains("CORE-SAMSUNG"))
+        val lines = TagLogic.hubLines(listOf(BleDevice("t", "AA:BB", -60,
+            tagKind = "iBeacon tag")), true, "NDEF tag uid=04…c3")
+        assertEquals(3, lines.size); assertTrue(lines[0].startsWith("CORE-TAG"))
+    }
 }

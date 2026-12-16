@@ -56,6 +56,10 @@ class AppState(ctx: Context) {
     var proxyVerdict by mutableStateOf<com.example.secmon.core.SelfAdbLogic.ProxyVerdict?>(null)
     var selfFixFeedback by mutableStateOf("")
     var wanIp by mutableStateOf("")
+    // v2.5.0 tag sniff + own beacon broadcast
+    var beaconOn by mutableStateOf(false)
+    var tagFeedback by mutableStateOf("")
+    var nfcTagText by mutableStateOf("")
     private var meshCheckedAt = 0L
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -448,6 +452,17 @@ class AppState(ctx: Context) {
         val out = enqueueRemedy(com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
         execFeedback = out; meshFeedback = out; store.log("exec", "tool $id: $out"); return out
     }
+    fun toggleBeacon() {
+        tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
+        beaconOn = scanner.beacon.on; store.log("beacon", tagFeedback)
+    }
+    fun tagScan() { scanner.startBle(); refresh()
+        tagFeedback = "tag sniff running — BLE tags classify in Digest (TAG rows), hub tags for fusion" }
+    fun onNfcTag(uidHex: String, techs: List<String>) {
+        val text = "${TagLogic.nfcKind(techs)} uid=${TagLogic.maskUid(uidHex)} techs=${techs.size}"
+        scanner.nfcTagText = text; nfcTagText = text
+        tagFeedback = "NFC tag read: $text"; store.log("nfc", text)
+    }
     fun generateExecutiveReport(): String {
         val crit = pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
         val high = pentestResult?.findings?.count { it.severity == Severity.HIGH } ?: 0
@@ -485,6 +500,12 @@ class AppState(ctx: Context) {
                 scanner.bleExportJson(0).take(900) }
             cmd == "rf" || cmd == "rf diag" || cmd == "rf status" -> scanner.rfSnapshotJson(0, "rf_status").take(1800)
             cmd == "rf live" -> { scanner.startBle(); "RF live via Bridge: HUB hub rf 30  (BLE/Wi-Fi/cell/NFC JSON lines). Diag: " + scanner.rfDiagnosticsJson().take(900) }
+            cmd == "tag scan" || cmd == "tags" -> { tagScan(); tagFeedback }
+            cmd == "tag export" || cmd == "tag status" -> scanner.tagExportJson(0).take(1200)
+            cmd == "beacon on" -> { if (!scanner.beacon.on) toggleBeacon(); tagFeedback }
+            cmd == "beacon off" -> { if (scanner.beacon.on) toggleBeacon(); tagFeedback }
+            cmd == "beacon status" -> TagLogic.beaconJson(scanner.beacon.on, scanner.beacon.status)
+            cmd == "nfc tag" -> nfcTagText.ifBlank { "no NFC tag tapped yet — CORE foreground, tap tag to phone" }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
             cmd == "exec report" || cmd == "report" -> generateExecutiveReport().take(1800)
             cmd == "conn status" -> ExecutiveLogic.nodes(verdeState.phase, verdeState.base,
@@ -511,7 +532,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

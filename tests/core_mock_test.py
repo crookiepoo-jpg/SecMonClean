@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.4.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.5.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.4.2", (ROOT/"version.txt").read_text().strip() == "2.4.2")
+check("version 2.5.0", (ROOT/"version.txt").read_text().strip() == "2.5.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -191,5 +191,22 @@ check("queueTool+tools cmd", "fun queueTool" in app and '"tools"' in app)
 check("consolidation audit doc", (ROOT/"CONSOLIDATION.md").exists() and "Duplicates found" in (ROOT/"CONSOLIDATION.md").read_text())
 sa=(ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
 check("tailscale recognition", "TAILSCALE_BENIGN" in sa and "ProxyVerdict" in sa)
+# v2.5.0 tag sniff + broadcast + hub fusion
+tb=(ROOT/"app/src/main/java/com/example/secmon/core/TagBeacon.kt").read_text()
+check("tag classify", all(x in tb for x in ["Eddystone","iBeacon","FindMy","SmartTag","Fast Pair","nfcKind","maskUid"]))
+check("own beacon advertiser", "startAdvertising" in tb and "CORE-SAMSUNG" in tb and "BLUETOOTH_ADVERTISE" in tb)
+check("no tag cloning/spoofing", "clone" not in tb.lower() or "no connecting" in tb)
+man=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
+check("advertise permission", "BLUETOOTH_ADVERTISE" in man)
+sc=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
+check("scanner tags+beacon in rf", "tagExportJson" in sc and "tags" in sc and "beaconJson" in sc and "TagLogic.classify" in sc)
+br=(ROOT/"app/src/main/java/com/example/secmon/core/Bridge.kt").read_text()
+check("bridge tag/beacon cmds", 'startsWith("tag")' in br and 'startsWith("beacon")' in br and "tags.json" in br)
+ma=(ROOT/"app/src/main/java/com/example/secmon/ui/MainActivity.kt").read_text()
+check("nfc reader mode", "enableReaderMode" in ma and "onNfcTag" in ma)
+ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
+check("scan tag card", "TAG SNIFF + BROADCAST" in ss and "toggleBeacon" in ss)
+hub=(ROOT/"scripts/hub/xpipe-hub.sh").read_text()
+check("hub tags fusion", "hub_tags()" in hub and "CORE-TAG" in hub and ".hub-fusion" in hub and "tags|tag)" in hub)
 print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

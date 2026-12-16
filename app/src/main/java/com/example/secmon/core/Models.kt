@@ -24,6 +24,7 @@ data class BleDevice(
     val manufacturer: String = "", val txPower: Int? = null,
     val connectable: Boolean? = null, val bonded: Boolean = false,
     val lastSeen: Long = System.currentTimeMillis(),
+    val tagKind: String = "", val serviceData: String = "",
 )
 /** Pure JSON export for HUB dashboard import (unit-testable, no Android deps). */
 object BleExportLogic {
@@ -51,6 +52,7 @@ object BleExportLogic {
             "\"services\":[$svcs],\"manufacturer\":\"${esc(d.manufacturer)}\"," +
             "\"tx\":${d.txPower?.toString() ?: "null"}," +
             "\"connectable\":${d.connectable?.toString() ?: "null"}," +
+            "\"tag\":\"${esc(d.tagKind)}\",\"service_data\":\"${esc(d.serviceData)}\"," +
             "\"bonded\":${d.bonded},\"last_seen\":${d.lastSeen}}"
         }
         return "[$items]"

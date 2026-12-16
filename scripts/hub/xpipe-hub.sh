@@ -846,6 +846,38 @@ source_capabilities(){ # [full] full also tries SecMon wifi/cell bridge commands
   command -v termux-telephony-cellinfo >/dev/null && ok "Termux cellinfo available" || warn "Termux cell limited - using SecMon cell fallback"
 }
 # ---- v2.0.0 live RF pull: SecMon scans BLE/Wi-Fi/cell/NFC, HUB displays stream ----
+hub_tags(){ # hub tags: CORE tag sniff + beacon + NFC from last RF/tags export -> fusion
+  command -v python3 >/dev/null || { warn "python3 missing (pkg install python)"; return 1; }
+  python3 - <<'TAGPY'
+import json, os
+home=os.path.expanduser("~"); d=None
+for p in (home+"/.hub-tags.json",):
+    try: d=json.load(open(p)); break
+    except Exception: pass
+if d is None:
+    try:
+        lines=[l for l in open(home+"/.hub-rf.jsonl") if l.strip()]
+        d=json.loads(lines[-1]) if lines else None
+    except Exception: d=None
+if not d:
+    print("PENDING no CORE sensor data yet - run: hub rf 30 (Bridge ON), then hub tags"); raise SystemExit(2)
+tags=d.get("tags") or [b for b in (d.get("ble") or []) if b.get("tag")]
+beacon=d.get("beacon") or {}; nfc=d.get("nfc") or {}
+print(f"== CORE TAGS {len(tags)} beacon={'ON '+str(beacon.get('label','')) if beacon.get('on') else 'off'} NFC={nfc.get('last_tag') or ('on' if nfc.get('on') else 'off/absent')}")
+fusion=[]
+for x in sorted(tags, key=lambda z:-(z.get("rssi") or -999)):
+    print(f"  TAG {x.get('tag') or x.get('kind')} {x.get('address')} rssi={x.get('rssi')} {x.get('name','')} detected=CORE BLE advert way-in=identify/approve if yours, reject pairing")
+    fusion.append(f"CORE-TAG {x.get('tag') or x.get('kind')} {x.get('address')} rssi={x.get('rssi')} {x.get('name','')}")
+fusion.append(f"CORE-BEACON {'on' if beacon.get('on') else 'off'} {beacon.get('label','CORE-SAMSUNG')}")
+if nfc.get("last_tag"): fusion.append("CORE-NFC "+str(nfc["last_tag"]))
+try:
+    old=open(home+"/.hub-fusion").read().splitlines()
+except Exception: old=[]
+keep=[l for l in old if not l.startswith(("CORE-TAG","CORE-BEACON","CORE-NFC"))]
+open(home+"/.hub-fusion","w").write("\n".join(keep+fusion)+"\n")
+print(f"  fusion: {len(fusion)} CORE sensor lines -> ~/.hub-fusion (hub digest reads them)")
+TAGPY
+}
 hub_rf(){ # hub rf [seconds] [interval] [--full] [--no-assess] [--no-menu] default compact + digest
   local secs intv _assess _menu _n a rc; secs=30; intv=2; _assess=1; _menu=1; _n=0
   for a in "$@"; do case "$a" in --full) HUB_FULL=1;; --no-assess) _assess=0;; --assess) _assess=1;; --no-menu) _menu=0;;
@@ -2840,9 +2872,9 @@ case "${1:-menu}" in
   menu|"") menu;; status) run_colored status;; preflight) run_colored preflight;;
   lock|unlock|check|restart) guard_cmd "$1";;
   push) shift; server_push "$@";; scan) run_colored scan;; shell) shell_verde;;
-  files) shift; files "$@";; dashboard) shift; run_colored --no-legend dashboard "$@";; ble) shift; run_colored hub_ble "$@";; rf) shift; run_colored hub_rf "$@";; report) shift; hub_report "$@";; sources) run_colored source_capabilities full;; probe) shift; run_colored hub_probe "${1:-}";; info|wayin|lookup) shift; run_colored hub_info "${1:-}";; investigate|case|query) shift; run_colored hub_investigate "$@";; shape|topology|infer) shift; run_colored hub_shape "$@";; fix) fix_all;; discover|devices) run_colored discover;; hardcore|discover-hard) shift; run_colored hardcore "$@";; gui) gui;; approve) shift; approve_device "$1";; device) shift; run_colored device_menu "$1";; tv) tv_shell;; bridge) run_colored bridge;; github) run_colored github;; logs) run_colored logs;; legend|colors|color) hub_legend;; go) shift; run_colored hub_path go "$@";; ls) shift; run_colored hub_path ls "$@";; cd) shift; run_colored hub_path cd "$@";; pwd) run_colored hub_path pwd;; nav|paths) shift; run_colored hub_nav "$@";; complete) shift; hub_complete "${1:-}";; macro|micro) run_colored hub_path go "$1";; orbit|solar|system) shift; if [ $# -eq 0 ]; then run_colored hub_orbit; else run_colored hub_path go "orbit/$1"; fi;; digest|quick|now|summary) shift; run_colored hub_digest "$@";; chart|charts) shift; run_colored hub_chart "$@";; assess|review|verdict) shift; run_colored hub_assess "$@";; ble-assess|signal-assess) shift; run_colored hub_ble_assess_cmd "$@";;
+  files) shift; files "$@";; dashboard) shift; run_colored --no-legend dashboard "$@";; ble) shift; run_colored hub_ble "$@";; tags|tag) run_colored hub_tags;; rf) shift; run_colored hub_rf "$@";; report) shift; hub_report "$@";; sources) run_colored source_capabilities full;; probe) shift; run_colored hub_probe "${1:-}";; info|wayin|lookup) shift; run_colored hub_info "${1:-}";; investigate|case|query) shift; run_colored hub_investigate "$@";; shape|topology|infer) shift; run_colored hub_shape "$@";; fix) fix_all;; discover|devices) run_colored discover;; hardcore|discover-hard) shift; run_colored hardcore "$@";; gui) gui;; approve) shift; approve_device "$1";; device) shift; run_colored device_menu "$1";; tv) tv_shell;; bridge) run_colored bridge;; github) run_colored github;; logs) run_colored logs;; legend|colors|color) hub_legend;; go) shift; run_colored hub_path go "$@";; ls) shift; run_colored hub_path ls "$@";; cd) shift; run_colored hub_path cd "$@";; pwd) run_colored hub_path pwd;; nav|paths) shift; run_colored hub_nav "$@";; complete) shift; hub_complete "${1:-}";; macro|micro) run_colored hub_path go "$1";; orbit|solar|system) shift; if [ $# -eq 0 ]; then run_colored hub_orbit; else run_colored hub_path go "orbit/$1"; fi;; digest|quick|now|summary) shift; run_colored hub_digest "$@";; chart|charts) shift; run_colored hub_chart "$@";; assess|review|verdict) shift; run_colored hub_assess "$@";; ble-assess|signal-assess) shift; run_colored hub_ble_assess_cmd "$@";;
   --install|install) install_hub;; --version) echo "hub $VERSION";;
   */*) run_colored hub_path go "$1";;
   ble|wifi|cell|lan|nfc|verde|tv|secmon) run_colored hub_path go "$1";;
-  *) say "hub [digest [ble|wifi|lan|cell|nfc|all|<n>] [--keys 1,a,q]|rf [sec]|ble [sec]|dashboard [full|watch]|go <path>|ls [path]|cd <path>|pwd|nav|complete <prefix>|macro|micro|macro/system|orbit/<planet>|<planet>/moon/<n>|orbit [planet] [--html] [--open] [--keys 1,+,b,q]| [planet] [--html] [--open] [--keys 1,+,b,q]|chart|assess [--condensed|expand|ble|wifi|cell|lan|nfc|device <id>]|ble-assess on|off|menu-on|menu-off|status|legend|rf [sec] [interval]|shape [priors|learn <ip> <role>]|investigate start|run|status|step|note|close|list|info <any-address>|sources|report|probe <any>|ble [sec]|fix|hardcore|menu|gui|dashboard [watch]|status|discover|device <ip>|approve <ip>|preflight|lock|unlock|check|restart|push|scan|shell|files|tv|bridge|github|logs|--install]"; exit 2;;
+  *) say "hub [tags|digest [ble|wifi|lan|cell|nfc|all|<n>] [--keys 1,a,q]|rf [sec]|ble [sec]|dashboard [full|watch]|go <path>|ls [path]|cd <path>|pwd|nav|complete <prefix>|macro|micro|macro/system|orbit/<planet>|<planet>/moon/<n>|orbit [planet] [--html] [--open] [--keys 1,+,b,q]| [planet] [--html] [--open] [--keys 1,+,b,q]|chart|assess [--condensed|expand|ble|wifi|cell|lan|nfc|device <id>]|ble-assess on|off|menu-on|menu-off|status|legend|rf [sec] [interval]|shape [priors|learn <ip> <role>]|investigate start|run|status|step|note|close|list|info <any-address>|sources|report|probe <any>|ble [sec]|fix|hardcore|menu|gui|dashboard [watch]|status|discover|device <ip>|approve <ip>|preflight|lock|unlock|check|restart|push|scan|shell|files|tv|bridge|github|logs|--install]"; exit 2;;
 esac

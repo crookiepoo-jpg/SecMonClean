@@ -39,6 +39,25 @@ class MainActivity : ComponentActivity() {
         val token = intent?.data?.getQueryParameter("token") ?: return
         if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
     }
+    override fun onResume() {
+        super.onResume()
+        // NFC tag sniff: foreground reader mode, UID + tech list only.
+        runCatching {
+            android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
+                { tag ->
+                    val uid = tag.id?.joinToString("") { "%02x".format(it) } ?: ""
+                    val techs = tag.techList?.toList() ?: emptyList()
+                    runOnUiThread { if (::state.isInitialized) state.onNfcTag(uid, techs) }
+                },
+                android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or
+                android.nfc.NfcAdapter.FLAG_READER_NFC_F or android.nfc.NfcAdapter.FLAG_READER_NFC_V,
+                null)
+        }
+    }
+    override fun onPause() {
+        runCatching { android.nfc.NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this) }
+        super.onPause()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         state = AppState(this)

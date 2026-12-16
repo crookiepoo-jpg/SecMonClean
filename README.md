@@ -1,4 +1,4 @@
-# CORE 2.4.2 — carbon dark mode (1080 HD carbon-fibre weave, near-black panels, pure-white high-contrast text, bright cyan/green accents) — SecMon + Verde Portal + HUB, one product
+# CORE 2.5.0 — tag sniff (BLE tracker/beacon classify + NFC foreground tap) + own CORE-SAMSUNG beacon broadcast, sensor fusion to HUB (hub tags, rf tags/beacon) — was 2.4.2 — carbon dark mode (1080 HD carbon-fibre weave, near-black panels, pure-white high-contrast text, bright cyan/green accents) — SecMon + Verde Portal + HUB, one product
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
 prefs/token/layout/approvals survive. Verde Portal and HUB are no longer

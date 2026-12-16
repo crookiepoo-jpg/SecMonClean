@@ -91,6 +91,18 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     }
                     store.log("rf", "live stream ${secs}s interval=${interval}s snapshots=$seq")
                 }
+                cmd.startsWith("tag") || cmd.startsWith("beacon") || cmd == "nfc tag" -> {
+                    val json = when {
+                        cmd == "beacon on" -> { scanner?.beacon?.start(); scanner?.tagExportJson(0) }
+                        cmd == "beacon off" -> { scanner?.beacon?.stop(); scanner?.tagExportJson(0) }
+                        cmd.startsWith("tag scan") -> scanner?.tagExportJson(
+                            cmd.removePrefix("tag scan").trim().toIntOrNull() ?: 8)
+                        else -> scanner?.tagExportJson(0)
+                    } ?: "{\"ok\":false,\"source\":\"core-tags\",\"count\":0,\"tags\":[]}"
+                    runCatching { sharedDir.mkdirs(); File(sharedDir, "tags.json").writeText(json) }
+                    store.log("tags", cmd)
+                    out.write(json + "\n")
+                }
                 cmd == "ble export" || cmd == "ble status" || cmd.startsWith("ble scan") -> {
                     val secs = if (cmd.startsWith("ble scan"))
                         cmd.removePrefix("ble scan").trim().toIntOrNull() ?: 8 else 0

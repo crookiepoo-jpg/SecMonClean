@@ -40,6 +40,8 @@ class Scanner(private val ctx: Context) {
     private val inFlight = AtomicBoolean(false)
     private val mdnsSeen = mutableMapOf<String, Signal>()
     @Volatile private var mdnsStarted = false
+    val beacon = OwnBeacon(ctx)
+    @Volatile var nfcTagText: String = ""
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
@@ -175,15 +177,25 @@ class Scanner(private val ctx: Context) {
                         append(" ")
                     }
                 }.trim()
+                val svcData = buildString {
+                    val sd = rec?.serviceData
+                    if (sd != null) for ((u, bytes) in sd) {
+                        append(u.uuid.toString().substring(4, 8)); append(":")
+                        append(bytes.take(16).joinToString("") { "%02x".format(it) }); append(" ")
+                    }
+                }.trim()
+                val verdict = TagLogic.classify(services, mfr, svcData, name)
                 val bonded = runCatching { result.device.bondState == 12 }.getOrDefault(false)
                 val dev = BleDevice(name, addr, result.rssi,
-                    BleExportLogic.kindOf(services, mfr, bonded), services, mfr,
+                    if (verdict.isTag) verdict.kind else BleExportLogic.kindOf(services, mfr, bonded),
+                    services, mfr,
                     if (result.txPower == Int.MIN_VALUE) null else result.txPower,
-                    runCatching { result.isConnectable }.getOrNull(), bonded)
+                    runCatching { result.isConnectable }.getOrNull(), bonded,
+                    tagKind = if (verdict.isTag) verdict.kind else "", serviceData = svcData)
                 synchronized(bleDevices) { bleDevices[addr] = dev }
                 synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
                     "ble:$addr", Source.BLE, name,
-                    "$addr · ${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
+                    "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
                     result.rssi, confidence = 70) }
             }
         }
@@ -202,6 +214,20 @@ class Scanner(private val ctx: Context) {
         val st = bleStatus()
         val devices = synchronized(bleDevices) { bleDevices.values.toList() }
         return BleExportLogic.toJson(devices, "${st.state}: ${st.detail}")
+    }
+    fun tagDevices(): List<BleDevice> =
+        synchronized(bleDevices) { bleDevices.values.filter { it.tagKind.isNotBlank() }
+            .sortedByDescending { it.rssi ?: -999 } }
+    /** Tag sniff export for HUB fusion: BLE tags + own beacon + last NFC tap. */
+    fun tagExportJson(scanSeconds: Int = 0): String {
+        if (scanSeconds > 0) { startBle(); Thread.sleep(scanSeconds.coerceIn(1, 20) * 1000L) }
+        val tags = tagDevices()
+        val fusion = TagLogic.hubLines(tags, beacon.on, nfcTagText)
+            .joinToString(",") { "\"${BleExportLogic.esc(it)}\"" }
+        return "{\"ok\":true,\"source\":\"core-tags\",\"count\":${tags.size}," +
+            "\"tags\":${BleExportLogic.devicesJson(tags)}," +
+            "\"beacon\":${TagLogic.beaconJson(beacon.on, beacon.status)}," +
+            "\"nfc\":${nfcJson()},\"fusion\":[$fusion]}"
     }
     private fun channelOf(freq: Int): Int = when {
         freq in 2412..2484 -> (freq - 2407) / 5
@@ -350,7 +376,8 @@ class Scanner(private val ctx: Context) {
     private fun nfcJson(): String {
         val nfc = runCatching { NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
         return "{\"present\":${nfc != null},\"on\":${nfc?.isEnabled == true}," +
-            "\"note\":\"status only; tag read needs tag tap in SecMon foreground (Android NFC dispatch)\"}"
+            "\"last_tag\":\"${BleExportLogic.esc(nfcTagText)}\"," +
+            "\"note\":\"foreground reader mode: tap tag to CORE to read UID+techs\"}"
     }
     /** One RF snapshot JSON line: BLE + Wi-Fi + cell + NFC + diagnostics. Live stream = repeated lines. */
     fun rfSnapshotJson(seq: Int = 0, type: String = "rf_snapshot"): String {
@@ -360,8 +387,10 @@ class Scanner(private val ctx: Context) {
         val st = bleStatus()
         return "{\"ok\":true,\"type\":\"$type\",\"source\":\"secmon-rf\",\"seq\":$seq," +
             "\"ts\":${System.currentTimeMillis()},\"ble_status\":\"${BleExportLogic.esc(st.state + ": " + st.detail)}\"," +
-            "\"counts\":{\"ble\":${ble.size},\"wifi\":$wifiN,\"cell\":$cellN}," +
+            "\"counts\":{\"ble\":${ble.size},\"wifi\":$wifiN,\"cell\":$cellN,\"tags\":${tagDevices().size}}," +
             "\"ble\":${BleExportLogic.devicesJson(ble)},\"wifi\":$wifi,\"cell\":$cell," +
+            "\"tags\":${BleExportLogic.devicesJson(tagDevices())}," +
+            "\"beacon\":${TagLogic.beaconJson(beacon.on, beacon.status)}," +
             "\"nfc\":${nfcJson()},\"diagnostics\":${rfDiagnosticsJson()}}"
     }
     private fun bleStatus(): SourceStatus {

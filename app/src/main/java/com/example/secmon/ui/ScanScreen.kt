@@ -74,6 +74,25 @@ fun DigestView(state: AppState) {
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
+        SectionTitle("TAG SNIFF + BROADCAST")
+        Card(Modifier.fillMaxWidth()) {
+            val tagCount = state.signals.count { "TAG " in it.detail }
+            Text("BLE tags seen: $tagCount · beacon: ${if (state.beaconOn) "ON CORE-SAMSUNG" else "off"}",
+                color = Mx.Text, fontSize = 13.sp)
+            Text(state.nfcTagText.ifBlank { "NFC: tap a tag to the phone with CORE open" },
+                color = Mx.Dim, fontSize = 12.sp)
+            if (state.tagFeedback.isNotBlank())
+                Text(state.tagFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Tag scan", { state.tagScan() }, Modifier.weight(1f))
+                BigButton(if (state.beaconOn) "Beacon OFF" else "Beacon ON", {
+                    if (android.os.Build.VERSION.SDK_INT >= 31)
+                        state.requestPerms(listOf(android.Manifest.permission.BLUETOOTH_ADVERTISE))
+                    state.toggleBeacon()
+                }, Modifier.weight(1f))
+            }
+        }
         if (state.signals.isEmpty()) {
             Spacer(Modifier.height(10.dp))
             Card(Modifier.fillMaxWidth()) {

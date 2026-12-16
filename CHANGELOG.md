@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.5.0 — tag sniff + broadcast: BLE tag classification (Eddystone/iBeacon/FindMy-like/SmartTag-like/tracker/FastPair, passive advert only), NFC foreground reader (UID masked + techs), own CORE-SAMSUNG BLE beacon toggle (off default), sensor export to HUB (rf tags/beacon, Bridge tag/beacon cmds, hub tags -> ~/.hub-fusion)
+
 ## 2.4.2 — Fix-button repair: remedy jobs watched live (queued/running/done+output), helper-not-polling PENDING + exact start command, feedback under buttons, robust adb-off + port-closed verify, auto meshCheck
 ## 2.4.1 — build fix: executivePostureAndReport expects 8 pipelines (self-ADB proxy pipeline added in 2.3.6); no feature change
 
