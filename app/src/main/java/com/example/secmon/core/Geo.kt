@@ -5,8 +5,10 @@ import kotlin.math.*
 object Geo {
     /** Simplified MGRS-style readout: UTM zone/band + easting/northing digits.
      *  Good for relative reference; labelled approximate in UI. */
-    fun mgrsApprox(lat: Double, lon: Double): String {
-        val zone = ((lon + 180) / 6).toInt() + 1
+    fun mgrsApprox(latIn: Double, lonIn: Double): String {
+        val lat = if (latIn.isFinite()) latIn.coerceIn(-90.0, 90.0) else 0.0
+        val lon = if (lonIn.isFinite()) lonIn.coerceIn(-180.0, 180.0) else 0.0
+        val zone = (((lon + 180) / 6).toInt() + 1).coerceIn(1, 60)
         val bands = "CDEFGHJKLMNPQRSTUVWX"
         val band = bands[((lat + 80) / 8).toInt().coerceIn(0, bands.length - 1)]
         val easting = (((lon - (zone * 6 - 183)) * 111320 * cos(Math.toRadians(lat))) + 500000).toLong()
@@ -15,7 +17,8 @@ object Geo {
     }
     fun bearingLabel(deg: Double): String {
         val pts = listOf("N","NE","E","SE","S","SW","W","NW")
-        return pts[(((deg % 360) + 360) % 360 / 45).roundToInt() % 8]
+        val safe = if (deg.isFinite()) deg else 0.0
+        return pts[(((safe % 360) + 360) % 360 / 45).roundToInt() % 8]
     }
     /** Deterministic spread angle for direction-unknown signals (stable per id). */
     fun spreadAngle(id: String): Double = (id.hashCode().mod(360)).toDouble()
@@ -43,11 +46,18 @@ object Geo {
  *  RSSI range estimate. The UI says so — never fake a bearing. */
 object MapLogic {
     val RANGES = listOf(30 to "100ft", 80 to "1 blk", 160 to "2 blk", 320 to "3+ blk")
+    fun safeRange(rangeM: Int): Int = RANGES.map { it.first }.minByOrNull { kotlin.math.abs(it - rangeM) } ?: 160
+    fun safeBase(base: String?): String = if (base in listOf("hybrid", "satellite", "streets")) base!! else "hybrid"
+    fun safeLoc(lat: Double, lon: Double): Pair<Double, Double>? =
+        if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) lat to lon else null
     fun zoomForRange(rangeM: Int): Int = when {
         rangeM <= 40 -> 19; rangeM <= 90 -> 18; rangeM <= 200 -> 17; rangeM <= 400 -> 16; else -> 15
     }
     /** Slippy-map tile x/y for lat/lon at zoom. */
-    fun tileXY(lat: Double, lon: Double, zoom: Int): Pair<Int, Int> {
+    fun tileXY(latIn: Double, lonIn: Double, zoomIn: Int): Pair<Int, Int> {
+        val zoom = zoomIn.coerceIn(0, 19)
+        val lat = if (latIn.isFinite()) latIn else 0.0
+        val lon = if (lonIn.isFinite()) lonIn.coerceIn(-180.0, 180.0) else 0.0
         val n = 2.0.pow(zoom)
         val x = ((lon + 180.0) / 360.0 * n).toInt().coerceIn(0, n.toInt() - 1)
         val latRad = Math.toRadians(lat.coerceIn(-85.05, 85.05))
@@ -56,12 +66,15 @@ object MapLogic {
         return x to y
     }
     /** Fraction of map radius for a signal: inside range, or pinned to edge. */
-    fun radiusFrac(estRangeM: Double, rangeM: Int): Double =
-        (estRangeM / rangeM.coerceAtLeast(1)).coerceIn(0.06, 1.0)
-    fun beyondRange(estRangeM: Double, rangeM: Int): Boolean = estRangeM > rangeM
+    fun radiusFrac(estRangeM: Double, rangeM: Int): Double {
+        val safe = if (estRangeM.isFinite()) estRangeM.coerceAtLeast(0.0) else 60.0
+        return (safe / rangeM.coerceAtLeast(1)).coerceIn(0.06, 1.0)
+    }
+    fun beyondRange(estRangeM: Double, rangeM: Int): Boolean =
+        estRangeM.isFinite() && estRangeM > rangeM.coerceAtLeast(1)
     /** Cache key: base+zoom+tile. Same tile never re-fetched in a session. */
     fun tileKey(base: String, zoom: Int, x: Int, y: Int): String = "$base/$zoom/$y/$x"
     /** Nearest-first, capped for the readout so it never hogs the map. */
     fun nearest(signals: List<Signal>, cap: Int): List<Signal> =
-        signals.sortedBy { it.estRangeM }.take(cap.coerceAtLeast(0))
+        signals.sortedBy { if (it.estRangeM.isFinite()) it.estRangeM else Double.MAX_VALUE }.take(cap.coerceIn(0, 100))
 }

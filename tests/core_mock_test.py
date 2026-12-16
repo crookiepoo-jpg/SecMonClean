@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.1.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.1.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.1.1", (ROOT/"version.txt").read_text().strip() == "2.1.1")
+check("version 2.1.2", (ROOT/"version.txt").read_text().strip() == "2.1.2")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -94,5 +94,10 @@ ship=(ROOT/"scripts/ship.sh").read_text()
 check("ship error extraction FAILED", "FAILED|FAILURE" in ship and "What went wrong" in ship)
 check("digest placeholders", "no BLE seen this scan" in (ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text())
 check("guard body pure json", 'JSONObject().put("command"' not in (ROOT/"app/src/main/java/com/example/secmon/core/VerdeClient.kt").read_text())
+mp=(ui/"MapScreen.kt").read_text()
+check("osint tile failures isolated", "catch (_: Throwable)" in mp and "runCatching {" in mp and "loc!!" not in mp)
+check("osint coarse+passive location", "ACCESS_COARSE_LOCATION" in mp and "PASSIVE_PROVIDER" in mp)
+check("osint bounded tile decode", "2_000_000" in mp and "inJustDecodeBounds" in mp)
+check("osint safe prefs/cap", "safeRange" in mp and "safeBase" in mp and "take(600)" in mp)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

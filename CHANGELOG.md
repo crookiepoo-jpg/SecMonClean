@@ -1,4 +1,8 @@
-# CORE changelog
+# Changelog
+
+## 2.1.2 — OSINT crash guards
+- Tile fetch failures are isolated per tile; map stays live offline/corrupt cache/OOM-safe bounded decode.
+- Null/invalid location, coarse permission, stale range/base/widget prefs, huge signal lists guarded.
 
 ## 2.1.1 — CI build fix (run 49672355504) + error capture
 - Root cause was 2 unit-test failures, not compile: (1) digest omitted

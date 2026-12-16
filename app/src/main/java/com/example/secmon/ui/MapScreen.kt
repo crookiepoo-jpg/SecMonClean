@@ -34,6 +34,7 @@ import com.example.secmon.core.Geo
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.MapLogic
 import com.example.secmon.core.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -67,14 +68,14 @@ private data class Plotted(val xFrac: Float, val yFrac: Float, val beyond: Boole
 @Composable
 fun MapScreen(state: AppState) {
     val ctx = LocalContext.current
-    var rangeM by remember { mutableStateOf(state.store.mapRangeM) }
-    var base by remember { mutableStateOf(state.store.mapBase) }
+    var rangeM by remember { mutableStateOf(MapLogic.safeRange(state.store.mapRangeM)) }
+    var base by remember { mutableStateOf(MapLogic.safeBase(state.store.mapBase)) }
     var showMine by remember { mutableStateOf(state.store.mapShowMine) }
     var layerSignals by remember { mutableStateOf(state.store.mapLayerSignals) }
     var layerRings by remember { mutableStateOf(state.store.mapLayerRings) }
     var widgetWide by remember { mutableStateOf(state.store.widgetWide) }
-    var widgetDx by remember { mutableStateOf(state.store.widgetDx) }
-    var widgetDy by remember { mutableStateOf(state.store.widgetDy) }
+    var widgetDx by remember { mutableStateOf(state.store.widgetDx.takeIf { it.isFinite() } ?: 0f) }
+    var widgetDy by remember { mutableStateOf(state.store.widgetDy.takeIf { it.isFinite() } ?: 0f) }
     val haptic = LocalHapticFeedback.current
     var loc by remember { mutableStateOf(lastLocation(ctx)) }
     val zoom = MapLogic.zoomForRange(rangeM)
@@ -87,7 +88,7 @@ fun MapScreen(state: AppState) {
     val hiddenMine = state.signals.size - mapSignals.size
     // Precompute plot positions once per change — Canvas draw stays trivial.
     val plotted = remember(mapSignals, rangeM) {
-        mapSignals.map { s ->
+        mapSignals.take(600).map { s ->
             val ang = Math.toRadians(Geo.spreadAngle(s.id))
             val r = MapLogic.radiusFrac(s.estRangeM, rangeM)
             Plotted((r * cos(ang)).toFloat(), (r * sin(ang)).toFloat(),
@@ -98,9 +99,10 @@ fun MapScreen(state: AppState) {
     LaunchedEffect(loc, zoom, base) {
         val l = loc ?: run { tileStatus = "tiles: no location fix"; return@LaunchedEffect }
         tileStatus = "tiles: loading… (cached tiles stay up)"
-        val (fetched, cached, failed) = withContext(Dispatchers.IO) {
-            fetchTiles(ctx, l.first, l.second, zoom, base)
-        }
+        val (fetched, cached, failed) = try {
+            withContext(Dispatchers.IO) { fetchTiles(ctx, l.first, l.second, zoom, base) }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Throwable) { Triple(emptyMap(), 0, 9) }
         // Merge, never blank: old tiles remain until replacements land.
         if (fetched.isNotEmpty()) tiles = tiles + fetched
         tileStatus = when {
@@ -114,14 +116,14 @@ fun MapScreen(state: AppState) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Mx.Panel)
             val c = Offset(size.width / 2, size.height / 2)
-            if (loc != null) {
-                val tilePx = 256f * (size.width / 768f).coerceAtLeast(1f)
+            if (loc != null && size.width > 0f && size.height > 0f) {
+                val tilePx = (256f * (size.width / 768f)).coerceIn(1f, 4096f)
                 for (dy in -1..1) for (dx in -1..1) {
                     tiles["$dx,$dy"]?.let { bmp ->
                         drawImage(bmp,
                             dstOffset = IntOffset((c.x + dx * tilePx - tilePx / 2).toInt(),
                                 (c.y + dy * tilePx - tilePx / 2).toInt()),
-                            dstSize = IntSize(tilePx.toInt(), tilePx.toInt()))
+                            dstSize = IntSize(tilePx.toInt().coerceAtLeast(1), tilePx.toInt().coerceAtLeast(1)))
                     }
                 }
             }
@@ -134,7 +136,9 @@ fun MapScreen(state: AppState) {
             if (layerSignals) {
                 val half = size.minDimension / 2
                 plotted.forEach { p ->
-                    val pt = Offset(c.x + p.xFrac * half, c.y + p.yFrac * half)
+                    val px = if (p.xFrac.isFinite()) p.xFrac.coerceIn(-1f, 1f) else 0f
+                    val py = if (p.yFrac.isFinite()) p.yFrac.coerceIn(-1f, 1f) else 0f
+                    val pt = Offset(c.x + px * half, c.y + py * half)
                     val col = if (p.approved) Mx.Phosphor else Mx.Amber
                     if (p.beyond) drawCircle(col, 8f, pt, style = Stroke(2f)) // edge ring = beyond range
                     else {
@@ -155,8 +159,8 @@ fun MapScreen(state: AppState) {
                 Chip("↻ Scan", false) { state.refresh() }
             }
             SelectableText(
-                if (loc == null) "no location fix — grant location; signals still plotted by range"
-                else "MGRS~ ${Geo.mgrsApprox(loc!!.first, loc!!.second)} · ${mapSignals.size} signals" +
+                loc?.let { "MGRS~ ${Geo.mgrsApprox(it.first, it.second)} · ${mapSignals.size} signals" }
+                    ?: "no location fix — grant location; signals still plotted by range" +
                     if (hiddenMine > 0) " · $hiddenMine approved/mine hidden" else "",
                 Mx.Dim, 11.sp)
             Text(tileStatus, color = if (tileStatus.contains("FAILED")) Mx.Bad else Mx.Dim, fontSize = 11.sp)
@@ -232,7 +236,7 @@ fun MapScreen(state: AppState) {
                     val near = MapLogic.nearest(mapSignals, if (widgetWide) 8 else 4)
                     if (near.isEmpty()) append("\nno signals — ↻ Scan (approved/mine hidden here)")
                     near.forEach { s ->
-                        append("\n${s.source} ${s.label} ~${s.estRangeM.toInt()}m" +
+                        append("\n${s.source} ${s.label} ~${(if (s.estRangeM.isFinite()) s.estRangeM else 60.0).toInt()}m" +
                             (s.rssi?.let { " ${it}dBm" } ?: "") +
                             if (s.approved) " ✓mine" else "")
                     }
@@ -250,13 +254,15 @@ fun MapScreen(state: AppState) {
 
 @SuppressLint("MissingPermission")
 private fun lastLocation(ctx: Context): Pair<Double, Double>? {
-    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
-        != PackageManager.PERMISSION_GRANTED) return null
-    val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
-    // Freshest of GPS/network, not just first non-null.
-    return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+    val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return null
+    val lm = runCatching { ctx.getSystemService(LocationManager::class.java) }.getOrNull() ?: return null
+    val providers = runCatching { lm.allProviders }.getOrDefault(emptyList())
+    return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        .filter { it in providers }
         .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-        .maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+        .maxByOrNull { it.time }?.let { MapLogic.safeLoc(it.latitude, it.longitude) }
 }
 
 private fun layerUrls(base: String): List<String> = when (base) {
@@ -271,27 +277,30 @@ private fun layerUrls(base: String): List<String> = when (base) {
 private suspend fun fetchTiles(
     ctx: Context, lat: Double, lon: Double, zoom: Int, base: String,
 ): Triple<Map<String, ImageBitmap>, Int, Int> = coroutineScope {
-    val (xt, yt) = MapLogic.tileXY(lat, lon, zoom)
-    val diskDir = File(ctx.cacheDir, "tiles").apply { mkdirs() }
+    val safe = MapLogic.safeLoc(lat, lon) ?: return Triple(emptyMap(), 0, 9)
+    val (xt, yt) = MapLogic.tileXY(safe.first, safe.second, zoom.coerceIn(0, 19))
+    val diskDir = File(ctx.cacheDir, "tiles").apply { runCatching { mkdirs() } }
     val jobs = (-1..1).flatMap { dy -> (-1..1).map { dx -> dx to dy } }.map { (dx, dy) ->
-        async(Dispatchers.IO) {
-            val key = MapLogic.tileKey(base, zoom, xt + dx, yt + dy)
-            TileCache.get(key)?.let { return@async Triple("$dx,$dy", it.asImageBitmap(), true) }
+        async(Dispatchers.IO) { runCatching {
+            val key = MapLogic.tileKey(MapLogic.safeBase(base), zoom, xt + dx, yt + dy)
+            TileCache.get(key)?.takeIf { !it.isRecycled && it.width in 1..1024 && it.height in 1..1024 }
+                ?.let { return@runCatching Triple("$dx,$dy", it.asImageBitmap(), true) }
             val disk = File(diskDir, key.replace('/', '_') + ".png")
             val fromDisk = runCatching {
                 if (disk.exists() && disk.length() > 0)
                     BitmapFactory.decodeFile(disk.absolutePath) else null
             }.getOrNull()
-            if (fromDisk != null) {
+            if (fromDisk != null && !fromDisk.isRecycled && fromDisk.width in 1..1024 && fromDisk.height in 1..1024) {
                 TileCache.put(key, fromDisk)
-                return@async Triple("$dx,$dy", fromDisk.asImageBitmap(), true)
+                return@runCatching Triple("$dx,$dy", fromDisk.asImageBitmap(), true)
             }
             var bmp: Bitmap? = null
             for (layer in layerUrls(base)) {
                 val b = downloadTile("$layer/$zoom/${yt + dy}/${xt + dx}") ?: continue
-                bmp = if (bmp == null) b else Bitmap.createBitmap(bmp!!).also { copy ->
-                    android.graphics.Canvas(copy).drawBitmap(b, 0f, 0f, null)
-                }
+                val cur = bmp
+                bmp = if (cur == null) b else runCatching {
+                    Bitmap.createBitmap(cur).also { copy -> android.graphics.Canvas(copy).drawBitmap(b, 0f, 0f, null) }
+                }.getOrDefault(cur)
             }
             bmp?.let {
                 TileCache.put(key, it)
@@ -300,19 +309,32 @@ private suspend fun fetchTiles(
                 }
                 Triple("$dx,$dy", it.asImageBitmap(), false)
             }
-        }
+        }.getOrNull() }
     }
     val results = jobs.awaitAll().filterNotNull()
     Triple(results.associate { it.first to it.second },
         results.count { it.third }, 9 - results.size)
 }
 
-private fun downloadTile(url: String): Bitmap? = runCatching {
-    val conn = URL(url).openConnection() as HttpURLConnection
-    conn.connectTimeout = 4000; conn.readTimeout = 4000
-    conn.setRequestProperty("User-Agent", "SecMon/1.3 (Android)")
-    conn.inputStream.use { input ->
-        val bytes = input.readBytes()
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-    }
-}.getOrNull()
+private fun downloadTile(url: String): Bitmap? {
+    var conn: HttpURLConnection? = null
+    return try {
+        conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 4000; conn.readTimeout = 4000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", "CORE/2.1.2 (Android)")
+        if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
+            val bytes = java.io.ByteArrayOutputStream().also { out ->
+                val buf = ByteArray(8192); var total = 0
+                while (true) { val n = input.read(buf); if (n < 0) break; total += n; if (total > 2_000_000) break; out.write(buf, 0, n) }
+            }.toByteArray()
+            if (bytes.size > 2_000_000) null else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth !in 1..1024 || bounds.outHeight !in 1..1024) null
+                else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?.takeIf { !it.isRecycled && it.width in 1..1024 && it.height in 1..1024 }
+            }
+        }
+    } catch (_: Throwable) { null } finally { runCatching { conn?.disconnect() } }
+}

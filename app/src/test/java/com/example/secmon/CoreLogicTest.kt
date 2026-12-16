@@ -85,4 +85,15 @@ class CoreLogicTest {
         assertTrue(rep.contains("Posture 100/100 (A)"))
         assertTrue(rep.contains("Authorized scope only"))
     }
+    @Test fun osintCrashGuards() {
+        assertNull(MapLogic.safeLoc(Double.NaN, 0.0))
+        assertNull(MapLogic.safeLoc(91.0, 0.0))
+        assertEquals(160, MapLogic.safeRange(9999))
+        assertEquals("hybrid", MapLogic.safeBase("bogus"))
+        assertTrue(MapLogic.tileXY(Double.NaN, Double.POSITIVE_INFINITY, 99).first in 0..(1 shl 19))
+        assertEquals(0.06, MapLogic.radiusFrac(Double.NaN, 0), 0.2)
+        assertFalse(MapLogic.beyondRange(Double.NaN, 160))
+        assertTrue(Geo.mgrsApprox(Double.NaN, Double.NaN).isNotBlank())
+        assertEquals("N", Geo.bearingLabel(Double.NaN))
+    }
 }
