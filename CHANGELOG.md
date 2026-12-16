@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.4 — osintCrashGuards unit-test fix
+- CI testReleaseUnitTest failed at CoreLogicTest:91: safeRange(9999)
+  snapped to widest range 320 instead of default. Corrupt/out-of-band
+  stored ranges now fall back to 160; plausible legacy values still snap.
+- radiusFrac(NaN, 0) pinned unknown signals to map edge (1.0); unknown
+  estimate now plots near centre (0.06), invalid range defaults to 160.
+- Reproduced locally (kotlinc/JUnit): 29 tests, 1 failure before, all
+  29 pass after. Extra safeRange boundary asserts added.
+
 ## 2.1.3 — MapScreen compile fix
 - fetchTiles: bare `return` inside coroutineScope lambda (prohibited, CI
   MapScreen.kt:280) -> `return@coroutineScope`. Audited all bare returns:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.1.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.1.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.1.3", (ROOT/"version.txt").read_text().strip() == "2.1.3")
+check("version 2.1.4", (ROOT/"version.txt").read_text().strip() == "2.1.4")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -100,6 +100,9 @@ check("osint coarse+passive location", "ACCESS_COARSE_LOCATION" in mp and "PASSI
 check("osint bounded tile decode", "2_000_000" in mp and "inJustDecodeBounds" in mp)
 check("osint safe prefs/cap", "safeRange" in mp and "safeBase" in mp and "take(600)" in mp)
 check("fetchTiles labelled return", "return@coroutineScope Triple(emptyMap(), 0, 9)" in mp)
+geo=(ROOT/"app/src/main/java/com/example/secmon/core/Geo.kt").read_text()
+check("safeRange corrupt->160", "rangeM in 15..640" in geo)
+check("radiusFrac unknown->centre", "if (!estRangeM.isFinite()) return 0.06" in geo)
 # Return audit: bare return is legal only in named funs / inline lambdas.
 # Non-inline lambda hosts must use labelled returns.
 allkt={kt.name:kt.read_text() for kt in ROOT.glob("app/src/main/java/**/*.kt")}

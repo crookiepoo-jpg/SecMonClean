@@ -1,4 +1,4 @@
-# CORE 2.1.3 — SecMon + Verde Portal + HUB, one product
+# CORE 2.1.4 — SecMon + Verde Portal + HUB, one product
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
 prefs/token/layout/approvals survive. Verde Portal and HUB are no longer

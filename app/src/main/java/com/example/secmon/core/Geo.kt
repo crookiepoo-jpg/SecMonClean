@@ -46,7 +46,12 @@ object Geo {
  *  RSSI range estimate. The UI says so — never fake a bearing. */
 object MapLogic {
     val RANGES = listOf(30 to "100ft", 80 to "1 blk", 160 to "2 blk", 320 to "3+ blk")
-    fun safeRange(rangeM: Int): Int = RANGES.map { it.first }.minByOrNull { kotlin.math.abs(it - rangeM) } ?: 160
+    /** Stored range -> valid chip. Plausible legacy values snap to nearest;
+     *  corrupt/out-of-band values (0, negative, 9999) fall back to default
+     *  160 instead of silently clamping to the widest range. */
+    fun safeRange(rangeM: Int): Int =
+        if (rangeM in 15..640) RANGES.map { it.first }.minByOrNull { kotlin.math.abs(it - rangeM) } ?: 160
+        else 160
     fun safeBase(base: String?): String = if (base in listOf("hybrid", "satellite", "streets")) base!! else "hybrid"
     fun safeLoc(lat: Double, lon: Double): Pair<Double, Double>? =
         if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) lat to lon else null
@@ -67,8 +72,10 @@ object MapLogic {
     }
     /** Fraction of map radius for a signal: inside range, or pinned to edge. */
     fun radiusFrac(estRangeM: Double, rangeM: Int): Double {
-        val safe = if (estRangeM.isFinite()) estRangeM.coerceAtLeast(0.0) else 60.0
-        return (safe / rangeM.coerceAtLeast(1)).coerceIn(0.06, 1.0)
+        // Unknown estimate plots near centre (min frac), never pinned to edge.
+        if (!estRangeM.isFinite()) return 0.06
+        val safeRange = if (rangeM > 0) rangeM else 160
+        return (estRangeM.coerceAtLeast(0.0) / safeRange).coerceIn(0.06, 1.0)
     }
     fun beyondRange(estRangeM: Double, rangeM: Int): Boolean =
         estRangeM.isFinite() && estRangeM > rangeM.coerceAtLeast(1)
