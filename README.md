@@ -1,4 +1,4 @@
-# CORE 2.5.2 — tag sniff (BLE tracker/beacon classify + NFC foreground tap) + own CORE-SAMSUNG beacon broadcast, sensor fusion to HUB (hub tags, rf tags/beacon) — was 2.4.2 — carbon dark mode (1080 HD carbon-fibre weave, near-black panels, pure-white high-contrast text, bright cyan/green accents) — SecMon + Verde Portal + HUB, one product
+# CORE 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
 prefs/token/layout/approvals survive. Verde Portal and HUB are no longer

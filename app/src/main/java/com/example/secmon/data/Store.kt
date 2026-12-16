@@ -49,6 +49,9 @@ class Store(ctx: Context) {
         LayoutLogic.reconcile(LayoutLogic.decode(prefs.getString("order_$key", null)), defaults)
     fun setOrder(key: String, ids: List<String>) =
         prefs.edit().putString("order_$key", LayoutLogic.encode(ids)).apply()
+    // v2.8 sandboxed BLE dashboard labels (local prefs only)
+    var bleLabelsRaw: String get() = prefs.getString("ble_labels", "") ?: ""
+        set(v) = prefs.edit().putString("ble_labels", v).apply()
     var layoutUndo: String get() = prefs.getString("layout_undo", "") ?: ""
         set(v) = prefs.edit().putString("layout_undo", v).apply()
 

@@ -26,13 +26,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -94,8 +98,35 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     drawLine(Mx.StripeHi.copy(alpha = 0.85f), Offset(w - band * 4.35f, -band), Offset(w + band, band * 2.65f), band * 0.28f)
 }
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Column(modifier.clip(shape).carbonWeave(Mx.Matte, 20f).redStripe(18f).border(1.dp, Mx.Pink.copy(alpha = 0.45f), shape).padding(14.dp), content = content)
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.clip(shape).carbonWeave(Mx.Matte, 20f).redStripe(12f)
+        .border(1.dp, Mx.Line.copy(alpha = 0.55f), shape).padding(16.dp), content = content)
+}
+
+/** Small status dot: green up, amber unknown/warn, red exposed/down. */
+@Composable fun StatusDot(color: Color) =
+    Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(color))
+
+/** Confidence bar for identity rows: fraction 0..1, tier colour. */
+@Composable fun ConfidenceBar(fraction: Float, color: Color = Mx.Phosphor) {
+    val f = fraction.coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Mx.Surface2)) {
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(color))
+    }
+}
+
+/** Metric box: label on top, big value, one-line detail. Scan/Home headers. */
+@Composable fun MetricBox(label: String, value: String, detail: String,
+                        color: Color = Mx.Phosphor, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.clip(shape).background(Mx.Matte)
+        .border(1.dp, Mx.Line.copy(alpha = 0.55f), shape).padding(12.dp)) {
+        Text(label.uppercase(), color = Mx.Dim, fontSize = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+        Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(detail, color = Mx.Dim, fontSize = 11.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis)
+    }
 }
 @Composable fun SectionTitle(text: String) =
     Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -108,22 +139,28 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
         modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Panel.copy(alpha = 0.92f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp))
 @Composable fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mx.Phosphor, filled: Boolean = false) {
-    Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(50))
-        .background(if (filled) Mx.Stripe else Mx.Matte)
-        .border(1.dp, if (filled) Mx.Pink else color.copy(alpha = 0.6f), RoundedCornerShape(50))
+    val shape = RoundedCornerShape(16.dp)
+    Box(modifier.heightIn(min = 58.dp).clip(shape)
+        .background(if (filled) Brush.horizontalGradient(listOf(Mx.StripeLo, Mx.Stripe)) else SolidColor(Mx.Matte))
+        .border(1.dp, if (filled) Mx.Pink else color.copy(alpha = 0.65f), shape)
         .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
-        .semantics { contentDescription = text },
+        .semantics { contentDescription = text; role = Role.Button },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (filled) Mx.Text else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (filled) Mx.Text else color, fontSize = 15.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(50))
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.heightIn(min = 42.dp).clip(shape)
         .background(if (selected) Mx.Stripe else Mx.Matte)
-        .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, RoundedCornerShape(50))
+        .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, shape)
         .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp)
-        .semantics { contentDescription = text }) {
-        Text(text, color = if (selected) Mx.Text else Mx.Dim, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        .semantics { contentDescription = text; role = Role.Button },
+        contentAlignment = Alignment.Center) {
+        Text(text, color = if (selected) Mx.Text else Mx.Dim, fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 /** Every text field in the app goes through here: explicit white text, visible cursor. */
@@ -138,8 +175,8 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
                 onSearch = { onSubmit?.invoke() }, onGo = { onSubmit?.invoke() }),
             textStyle = TextStyle(color = Mx.Text, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
             cursorBrush = SolidColor(Mx.StripeHi),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(10.dp))
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(14.dp))
                 .padding(12.dp).semantics { contentDescription = label })
     }
 }

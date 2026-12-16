@@ -9,8 +9,16 @@ data class IdentityRecord(
     val sightings: Int = 0,
 ) {
     val nextEvidence: String get() = IdentityLogic.nextEvidence(this)
-    fun line(): String = "$label · ID $confidence% · $device · OS $os" +
+    val tier: String get() = IntuitiveLogic.identityTier(confidence, manualLocked)
+    fun line(): String = "$label · ID $confidence% $tier · $device · OS $os" +
         if (manualLocked) " · manual🔒" else " · next: $nextEvidence"
+    fun plain(): String = when (tier) {
+        "Locked" -> "Known yours — identity final."
+        "Confirmed" -> "Almost certain. Next: $nextEvidence."
+        "Likely" -> "Probably this device. Next: $nextEvidence."
+        "Learning" -> "Still learning. Next: $nextEvidence."
+        else -> "Not identified yet. Next: $nextEvidence."
+    }
 }
 
 object IdentityLogic {
@@ -18,10 +26,19 @@ object IdentityLogic {
     fun keyOf(s: Signal): String = FusionLogic.keyOf(s)
 
     /** Cody's manual identifications, seeded locked forever. */
-    fun seeds(now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> = listOf(
-        "192.168.4.24", "192.168.4.30").associateWith { ip ->
-        IdentityRecord(ip, "Xbox $ip", "Microsoft Xbox console", "Xbox OS",
-            100, setOf("manual:Cody confirmed Xbox"), true, now, now, 1) }
+    fun seeds(now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
+        fun seed(ip: String, label: String, device: String, os: String) =
+            ip to IdentityRecord(ip, label, device, os, 100,
+                setOf("manual:Cody confirmed household device"), true, now, now, 1)
+        return mapOf(
+            seed("192.168.4.24", "Xbox 192.168.4.24", "Microsoft Xbox console", "Xbox OS"),
+            seed("192.168.4.30", "Xbox 192.168.4.30", "Microsoft Xbox console", "Xbox OS"),
+            seed("192.168.4.28", "Samsung 192.168.4.28", "Samsung Galaxy A42 5G (parent)", "Android 13"),
+            seed("192.168.4.26", "Verde 192.168.4.26", "Verde server phone (Hotpepper)", "Android 14"),
+            seed("192.168.4.23", "TV 192.168.4.23", "TCL BeyondTV5 (peer, untrusted LAN)", "Android TV 9"),
+            seed("192.168.4.1", "Router 192.168.4.1", "eero gateway", "eeroOS (Linux)"),
+        )
+    }
 
     private data class Rule(val needles: List<String>, val device: String,
         val os: String, val conf: Int, val ev: String)
@@ -40,7 +57,7 @@ object IdentityLogic {
         Rule(listOf("synology", "qnap", "_smb", "smb", "445"), "NAS/file server", "Linux NAS OS", 76, "port/service:SMB"),
         Rule(listOf("ssh", "8022", "22"), "SSH host", "Linux/Unix likely", 62, "port:SSH"),
         Rule(listOf("adb", "5555"), "Android debug host", "Android", 86, "port:ADB"),
-        Rule(listOf("verde", "8788"), "Verde node phone", "Android", 94, "node:Verde"),
+        Rule(listOf("verde", "hotpepper", "8788"), "Verde node phone", "Android", 94, "node:Verde"),
         Rule(listOf("tailscale", "100."), "Tailnet peer", "Tailscale client OS unknown", 58, "net:Tailscale"),
         Rule(listOf("microsoft"), "Microsoft device", "Windows/Xbox OS", 70, "OUI/company:Microsoft"),
         Rule(listOf("lg"), "LG TV/device", "webOS/Android", 68, "OUI/name:LG"),
@@ -98,7 +115,16 @@ object IdentityLogic {
 
     fun updateAll(db: Map<String, IdentityRecord>, signals: List<Signal>,
                   now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
-        val out = (seeds(now) + db).toMutableMap() // stored manual wins over seed copy
+        val out = db.toMutableMap()
+        // Household seeds are manual truth: they replace stored inference,
+        // keeping accumulated evidence/sightings. Stored manual labels win.
+        seeds(now).forEach { (k, seed) ->
+            val old = out[k]
+            if (old?.manualLocked != true) out[k] = seed.copy(
+                evidence = seed.evidence + (old?.evidence ?: emptySet()),
+                firstSeen = old?.firstSeen?.takeIf { it > 0 } ?: now,
+                sightings = maxOf(1, old?.sightings ?: 1))
+        }
         FusionLogic.fuse(signals).forEach { s -> out[keyOf(s)] = merge(out[keyOf(s)], s, now) }
         return out
     }

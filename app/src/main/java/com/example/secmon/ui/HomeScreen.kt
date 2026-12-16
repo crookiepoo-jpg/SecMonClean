@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.HubDigest
+import com.example.secmon.core.IntuitiveLogic
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.SelfAdbLogic
 import com.example.secmon.core.Source
@@ -29,6 +30,52 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("CORE", color = Mx.Phosphor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("SecMon + Verde Portal + HUB · one product · drag tiles to make it yours", color = Mx.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        // v2.7 intuitive: the single most useful tap, plain language.
+        val next = IntuitiveLogic.nextAction(state.scanning, state.bridge.running,
+            state.verdeState.phase == "LIVE", state.meshVerdeAdb, state.meshTvAdb,
+            state.proxyDirty, state.signals.size,
+            state.signals.count { !it.approved && (it.rssi ?: -999) > -60 })
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(if (next.urgent) Mx.Bad else Mx.Phosphor)
+                Text("  DO THIS NEXT", color = Mx.Dim, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(next.title, color = Mx.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(next.detail, color = Mx.Dim, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            BigButton(next.button, {
+                when (next.id) {
+                    "fix-tv-adb" -> state.queuePipe("adb-off-tv")
+                    "fix-verde-adb" -> state.queuePipe("adb-off-verde")
+                    "fix-proxy" -> state.selfAdbProxyFix()
+                    "start-scan" -> state.updateScanning(true)
+                    "refresh" -> state.refresh()
+                    "bridge-on" -> { state.bridge.start(); state.store.bridgeOn = true }
+                    "verde-connect" -> state.verdeConnect()
+                    else -> go("scan")
+                }
+            }, Modifier.fillMaxWidth(), filled = next.urgent,
+                color = if (next.urgent) Mx.Bad else Mx.Phosphor)
+            if (state.remedyFeedback.isNotBlank())
+                Text(state.remedyFeedback, color = Mx.Phosphor, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        val mesh = IntuitiveLogic.meshHealth(state.meshVerdeNode, state.meshVerdeSsh,
+            state.meshTvSsh, state.meshTvAgent, state.meshProxy,
+            state.meshVerdeAdb, state.meshTvAdb)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricBox("Signals", "${state.signals.size}",
+                if (state.scanning) "scanning live" else "scan off",
+                if (state.scanning) Mx.Phosphor else Mx.Amber, Modifier.weight(1f))
+            MetricBox("Mesh", "${mesh.score}", mesh.label,
+                if (mesh.score >= 60) Mx.Phosphor else Mx.Amber, Modifier.weight(1f))
+            MetricBox("Verde", state.verdeState.phase, "node/camera peer",
+                if (state.verdeState.phase == "LIVE") Mx.Phosphor else Mx.Amber, Modifier.weight(1f))
+        }
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
             val rows = remember(state.signals, state.verdeState.phase, state.meshVerdeAdb,

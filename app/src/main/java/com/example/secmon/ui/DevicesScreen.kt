@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.FusionLogic
 import com.example.secmon.core.IdentityLogic
+import com.example.secmon.core.IntuitiveLogic
 import com.example.secmon.core.Source
 
 /** CORE Devices + Mesh: group table, Samsung parent, verde/TV peers,
@@ -42,6 +43,22 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
         if (seg == "mesh") {
+            val mesh = IntuitiveLogic.meshHealth(state.meshVerdeNode, state.meshVerdeSsh,
+                state.meshTvSsh, state.meshTvAgent, state.meshProxy,
+                state.meshVerdeAdb, state.meshTvAdb)
+            SectionTitle("Mesh health")
+            Card(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    StatusDot(if (mesh.score >= 60) Mx.Phosphor else Mx.Amber)
+                    Text("  ${mesh.score}/100 · ${mesh.label}", color = Mx.Text,
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(6.dp))
+                ConfidenceBar(mesh.score / 100f,
+                    if (mesh.score >= 60) Mx.Phosphor else Mx.Amber)
+                Text(mesh.detail, color = Mx.Dim, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp))
+            }
             SectionTitle("Mesh (shield/gate removed)")
             Card(Modifier.fillMaxWidth()) {
                 MeshKv("Verde node :8788", state.meshVerdeNode)
@@ -105,6 +122,9 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
                                 color = Mx.Dim, fontSize = 11.sp)
                             state.identities[IdentityLogic.keyOf(s)]?.let { id ->
                                 Text(id.line(), color = Mx.Phosphor, fontSize = 11.sp)
+                                ConfidenceBar(id.confidence / 100f,
+                                    if (id.confidence >= 70) Mx.Phosphor else Mx.Amber)
+                                Text(id.plain(), color = Mx.Text, fontSize = 11.sp)
                                 Text("evidence: ${id.evidence.sorted().joinToString(" · ").take(140)}",
                                     color = Mx.Dim, fontSize = 10.sp) }
                         }

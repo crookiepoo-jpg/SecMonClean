@@ -1,3 +1,9 @@
+## 2.8.0 — sandboxed BLE dashboard: Scan BLE SANDBOX card (read-only adverts, no connect/write/clone/spoof/replay), Platco PR1 labelled Xbox controller + Pair via Android Settings UI only, live meter rows, own CORE-SAMSUNG beacon broadcast test HIGH tx 30s auto-off (non-connectable, own UUID only), labels in local prefs, exec ble dash / beacon test
+
+## 2.7.0 — all-out safe intuitive: IntuitiveLogic next-action (exposed ADB/proxy first, then scan/bridge/verde/review) + mesh health score + identity tiers; Home DO-THIS-NEXT + metric boxes; buttons/boxes polish (16dp radius, gradient filled, 42dp chips, StatusDot/ConfidenceBar/MetricBox); identity household seeds locked + plain-language line; Exec tool boxes; Scan metric header; hub-tags tool (18 deduped); own-device only
+
+## 2.6.0 — safe overhaul/streamline: OverhaulLogic dedupe (source+id strongest-wins) shared by Scanner/AppState, material-change publish (RSSI>=2dB), mesh probes parallel (8 own targets, was 7 sequential), WAN IP cached 5min, symbiotic heal tool replaces duplicate mesh-fix-verde (still 17 tools), CONSOLIDATION audit updated; own-device only, no new attack surface
+
 ## 2.5.2 — BLE live meter: animated RSSI bar + dBm/~m/zone (CLOSE/ROOM/FAR/FAINT) + closer/farther trend on every BLE row (digest + raw), 1.5s live tick while scanning (no scan restart), range only no bearing
 
 ## 2.5.1 — BLE 0 fix: every Refresh force-restarts low-latency scan (stale callback cleared), onScanFailed/startScan errors surfaced + auto-retryable, bonded devices in digest, BLUETOOTH_CONNECT requested, BLE diagnostics line in Scan (state/perm/Location/last advert), scan waits 3s for adverts

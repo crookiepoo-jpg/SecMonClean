@@ -204,4 +204,75 @@ class CoreLogicTest {
         assertTrue(HubDigest.meterLabel(-59).contains("-59 dBm"))
         assertTrue(HubDigest.meterLabel(null) == "no advert yet")
     }
+
+    @Test fun overhaulDedupeEfficiency() {
+        val weak = Signal("ble:1", Source.BLE, "Tag", "d", rssi = -90, lastSeen = 1)
+        val strong = weak.copy(rssi = -50, lastSeen = 2)
+        val otherSrc = Signal("ble:1", Source.WIFI, "AP", "d", rssi = -60)
+        val dd = OverhaulLogic.dedupe(listOf(weak, strong, otherSrc))
+        assertEquals(2, dd.size) // cross-source kept, same-source deduped
+        assertEquals(-50, dd.first { it.source == Source.BLE }.rssi)
+        assertTrue(!OverhaulLogic.materiallyChanged(dd, dd.map { it.copy(lastSeen = 99) }))
+        assertTrue(!OverhaulLogic.materiallyChanged(dd,
+            dd.map { if (it.source == Source.BLE) it.copy(rssi = -51) else it }))
+        assertTrue(OverhaulLogic.materiallyChanged(dd,
+            dd.map { if (it.source == Source.BLE) it.copy(rssi = -40) else it }))
+        assertTrue(OverhaulLogic.MESH_TARGETS.all {
+            it.first.startsWith("192.168.4.") || it.first.startsWith("100.") })
+        assertTrue(OverhaulLogic.wanCacheFresh(1000, 2000))
+        assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
+        assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
+        assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
+        assertEquals(18, ConsolidatedLogic.TOOLS.size)
+    }
+
+    @Test fun intuitiveNextActionMeshIdentity() {
+        assertEquals("fix-tv-adb", IntuitiveLogic.nextAction(true, true, true,
+            false, true, false, 10, 0).id)
+        assertEquals("fix-proxy", IntuitiveLogic.nextAction(true, true, true,
+            false, false, true, 10, 0).id)
+        assertEquals("start-scan", IntuitiveLogic.nextAction(false, true, true,
+            false, false, false, 0, 0).id)
+        assertEquals("all-good", IntuitiveLogic.nextAction(true, true, true,
+            false, false, false, 10, 0).id)
+        val strong = IntuitiveLogic.meshHealth(true, true, true, true, true, false, false)
+        assertEquals(100, strong.score); assertEquals("Mesh strong", strong.label)
+        val exposed = IntuitiveLogic.meshHealth(true, true, true, true, true, false, true)
+        assertTrue(exposed.score <= 40); assertTrue(exposed.label.contains("Exposed"))
+        assertEquals("Not checked", IntuitiveLogic.meshHealth(null, null, null, null, null, null, null).label)
+        assertEquals("Locked", IntuitiveLogic.identityTier(100, true))
+        assertEquals("Likely", IntuitiveLogic.identityTier(75, false))
+        val db = IdentityLogic.updateAll(mapOf("192.168.4.23" to
+            IdentityRecord("192.168.4.23", "unknown", "?", "?", 30)), emptyList(), 1000)
+        assertTrue(db["192.168.4.23"]!!.manualLocked)
+        assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
+        assertEquals("Locked", db["192.168.4.28"]!!.tier)
+        assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
+        assertEquals(18, ConsolidatedLogic.TOOLS.size)
+        assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
+    }
+
+    @Test fun bleSandboxDashboardBeaconTest() {
+        val platco = Signal("ble:B8:C0:65:94:F1:35", Source.BLE, "Platco PR1",
+            "B8:C0:65:94:F1:35 · HID keyboard/mouse · 4 services · tx 127", rssi = -56)
+        val tag = Signal("ble:CA:9A:4B:75:9D:EB", Source.BLE, "CA:9A:4B:75:9D:EB",
+            "CA:9A:4B:75:9D:EB · TAG FindMy/AirTag-like tag · 0 services · tx 127", rssi = -80)
+        val rows = BleDashboardLogic.rows(listOf(tag, platco), emptyMap())
+        assertEquals(2, rows.size)
+        assertTrue(rows[0].platco); assertEquals(-56, rows[0].rssi)
+        assertEquals("ROOM", rows[0].zone)
+        assertEquals(BleDashboardLogic.PLATCO_LABEL, rows[0].suggested)
+        assertTrue(rows[0].action.contains("Pair"))
+        val labelled = BleDashboardLogic.rows(listOf(platco.copy(approved = true)),
+            mapOf("b8:c0:65:94:f1:35" to BleDashboardLogic.PLATCO_LABEL))
+        assertEquals(BleDashboardLogic.PLATCO_LABEL, labelled[0].label)
+        assertTrue(BleDashboardLogic.summary(rows, false).contains("Platco"))
+        assertTrue(BleDashboardLogic.SANDBOX_RULES.any { "no connect/write/clone/spoof/replay" in it })
+        assertTrue(BleDashboardLogic.beaconTestPlan().any { "auto-off" in it })
+        assertTrue(BleDashboardLogic.beaconTestPlan().any { "never spoof/clone" in it })
+        assertEquals(30, BleDashboardLogic.BEACON_TEST_SECONDS)
+        val rt = BleDashboardLogic.decodeLabels(BleDashboardLogic.encodeLabels(
+            mapOf("AA:BB" to "Xbox controller (Platco PR1)")))
+        assertEquals("Xbox controller (Platco PR1)", rt["aa:bb"])
+    }
 }

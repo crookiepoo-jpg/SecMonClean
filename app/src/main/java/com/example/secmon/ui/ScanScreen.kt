@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.HubDigest
 import com.example.secmon.core.Source
+import com.example.secmon.core.BleDashboardLogic
 
 fun sectionColor(section: String): Color = when (section) {
     "BLE" -> Mx.Magenta; "WiFi" -> Mx.Blue; "Cell" -> Mx.Orange
@@ -118,6 +119,15 @@ fun DigestView(state: AppState) {
         Text(HubDigest.summaryLine(state.signals, rows), color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricBox("BLE", "${state.signals.count { it.source == Source.BLE }}",
+                "tags + peripherals", Mx.Magenta, Modifier.weight(1f))
+            MetricBox("Wi-Fi", "${state.signals.count { it.source == Source.WIFI }}",
+                "access points", Mx.Blue, Modifier.weight(1f))
+            MetricBox("LAN", "${state.signals.count { it.source == Source.LAN }}",
+                "hosts, not places", Mx.Phosphor, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(if (state.scanning) "Stop scan" else "Start scan",
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
@@ -142,6 +152,54 @@ fun DigestView(state: AppState) {
                     state.toggleBeacon()
                 }, Modifier.weight(1f))
             }
+        }
+        SectionTitle("BLE SANDBOX DASHBOARD")
+        Card(Modifier.fillMaxWidth()) {
+            val dashRows = BleDashboardLogic.rows(state.signals, state.bleLabels)
+            Text(BleDashboardLogic.summary(dashRows, state.beaconOn),
+                color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("sandbox: " + BleDashboardLogic.SANDBOX_RULES.joinToString(" · "),
+                color = Mx.Dim, fontSize = 11.sp)
+            if (state.bleFeedback.isNotBlank())
+                Text(state.bleFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            if (state.beaconTestLeft > 0)
+                Text(BleDashboardLogic.beaconTestLine("HIGH tx broadcasting", state.beaconTestLeft),
+                    color = Mx.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Label Platco Xbox", { state.labelPlatcoXbox() }, Modifier.weight(1f))
+                BigButton("Pair in Settings", { state.pairInSettings() }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Beacon test 30s HIGH", {
+                    if (android.os.Build.VERSION.SDK_INT >= 31)
+                        state.requestPerms(listOf(android.Manifest.permission.BLUETOOTH_ADVERTISE))
+                    state.beaconTest()
+                }, Modifier.weight(1f))
+                BigButton("Beacon OFF", { state.beaconTestStop() }, Modifier.weight(1f))
+            }
+            dashRows.take(8).forEach { r ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text((if (r.platco) "🎮 " else "") + r.label +
+                            if (r.approved) " · mine" else "",
+                            color = if (r.platco) Mx.Phosphor else Mx.Magenta,
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        Text("${r.rssi?.let { "$it dBm" } ?: "—"} ${r.zone}",
+                            color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    Text("${r.address} · ${r.kind} · ${r.action}" +
+                        if (r.suggested.isNotBlank() && r.label != r.suggested)
+                            " · suggested: ${r.suggested}" else "",
+                        color = Mx.Dim, fontSize = 11.sp)
+                    RssiMeter(r.id, r.rssi, state.scanning)
+                }
+            }
+            if (dashRows.isEmpty())
+                Text("No BLE yet — Start scan, controller on/nearby, Refresh.",
+                    color = Mx.Amber, fontSize = 12.sp)
         }
         if (state.signals.isEmpty()) {
             Spacer(Modifier.height(10.dp))

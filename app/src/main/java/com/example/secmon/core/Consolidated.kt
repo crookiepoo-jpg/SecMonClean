@@ -21,6 +21,7 @@ object ConsolidatedLogic {
         CoreTool("mesh-status", "Mesh/HUB", "Mesh status", "Verde/TV/proxy truth; same data as Exec connection manager", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
         CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.1.0.zip"),
         CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.1.0.zip"),
+        CoreTool("hub-tags", "Mesh/HUB", "HUB tags", "CORE tag/beacon/NFC sensor fusion lines for the digest", "hub", "tags", "xpipe-hub-v3.1.0.zip"),
         // TV (peer)
         CoreTool("tv-scanner", "TV", "TV scanner node", "TV Wi-Fi/BT/LAN viewpoint into HUB/CORE digest", "tv-scanner", "scan", "tv-scanner-v1.0.0.zip"),
         CoreTool("tv-relay", "TV", "TV relay to verde", "Samsung>TV>verde fallback probe/wake/jump when verde acts up", "tv-relay", "fix", "tv-relay-v1.0.0.zip"),
@@ -31,7 +32,7 @@ object ConsolidatedLogic {
         // Verde (server peer)
         CoreTool("verde-srv", "Verde", "Verde server status", "Web/files/media/pipe server on verde tailnet", "ssh", "verde srv status", "verde-server-v1.0.0.zip"),
         CoreTool("verde-persistence", "Verde", "Verde persistence", "Diagnose node/web/SSH drops; --apply firms watchdog/boot", "verde-persistence", "diagnose", "verde-persistence-v1.0.0.zip"),
-        CoreTool("mesh-fix-verde", "Verde", "Fix verde mesh", "Wake/repair verde ssh+node via mesh; TV relay is fallback", "mesh", "fix-verde", "mesh-upgrade-v1.0.5.zip"),
+        CoreTool("symbiotic", "Verde", "Symbiotic heal", "Samsung parent + TV/verde peers: status/relay/heal in one (replaces duplicate verde-fix)", "symbiotic", "heal", "symbiotic-mesh-v1.0.0.zip"),
     )
     val GROUPS = listOf("Samsung", "Security", "Mesh/HUB", "TV", "Verde")
     fun tool(id: String): CoreTool? = TOOLS.firstOrNull { it.id == id }

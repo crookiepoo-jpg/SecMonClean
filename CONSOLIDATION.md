@@ -1,4 +1,4 @@
-# CORE consolidation audit (v2.4.0)
+# CORE consolidation audit (v2.4.0, streamlined v2.6.0, intuitive v2.7.0)
 One app, one button per capability (Exec > All projects). Registry:
 core/Consolidated.kt — unique ids/labels enforced by mock test.
 
@@ -30,3 +30,13 @@ core/Consolidated.kt — unique ids/labels enforced by mock test.
 ## Missing-tool honesty
 Button queues via Bridge; tool absent -> PENDING + exact zip name.
 Nothing is faked as done; helper must be polling.
+
+## v2.6.0 streamline
+- mesh-fix-verde removed: symbiotic heal covers status/relay/heal (one button).
+- Signal dedupe x3 (Scanner distinctBy, refresh compare, live tick compare)
+  merged into OverhaulLogic.dedupe + materiallyChanged.
+- Mesh probes: one MESH_TARGETS list, parallel; WAN cached 5 min.
+
+## v2.7.0 intuitive
+- hub-tags added (18 tools): sensor fusion complement to hub-digest, not a duplicate.
+- One next-action + one mesh-health score shared by Home/Devices/Exec (no per-screen copies).

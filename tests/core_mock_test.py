@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.5.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.8.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.5.2", (ROOT/"version.txt").read_text().strip() == "2.5.2")
+check("version 2.8.0", (ROOT/"version.txt").read_text().strip() == "2.8.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -126,7 +126,8 @@ check("identity continuous update+persist", "IdentityLogic.updateAll" in app and
 dev=(ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
 check("identity UI ID% OS next", "id.line()" in dev and "evidence:" in dev)
 check("mesh probes node/ssh/agent/proxy", all(x in app for x in
-      ["meshVerdeNode","meshVerdeSsh","meshTvSsh","meshTvAgent","meshProxy","15557"]))
+      ["meshVerdeNode","meshVerdeSsh","meshTvSsh","meshTvAgent","meshProxy"]) and
+      "15557" in (ROOT/"app/src/main/java/com/example/secmon/core/Overhaul.kt").read_text())
 check("devices mesh no shield", "Mesh (shield/gate removed)" in dev
       and "adb-shield status" not in dev and "gate open" not in dev)
 check("posture no shield wording", "ADB shielded" not in exec_kt
@@ -152,11 +153,11 @@ def ratio(a,b):
 check("white on carbon contrast >15", ratio("FFFFFF","050708") > 15)
 check("dim on carbon contrast >10", ratio("D3DEE6","050708") > 10)
 check("cyan on carbon contrast >7", ratio("35D6FF","050708") > 7)
-check("red stripe glossy theme", all(x in theme for x in ["0xFFE0112B","0xFFFF6B6B","0xFF7A0014","fun Modifier.redStripe","redStripe(18f)","background(Mx.Stripe)"]))
+check("red stripe glossy theme", all(x in theme for x in ["0xFFE0112B","0xFFFF6B6B","0xFF7A0014","fun Modifier.redStripe","redStripe(12f)","background(Mx.Stripe)"]))
 check("stripe nav+map accents", "redStripe(14f)" in main_src and "Mx.Stripe.copy(alpha = 0.85f)" in mp and "drawCircle(Mx.Stripe, 9f, c)" in mp)
 check("stripe-hi on carbon contrast >5", ratio("FF6B6B","050708") > 5)
-check("honeycomb glow combined carbon stripe", all(x in theme for x in ["0xFFFF2038","0xFFFF4D6D","honeycomb","radialGradient","carbonWeave(Mx.Matte","redStripe(18f)"]))
-check("matte cards thin pink line red circular buttons", all(x in theme for x in ["Mx.Matte","Mx.Pink.copy(alpha = 0.45f)","RoundedCornerShape(50)","background(if (filled) Mx.Stripe"]))
+check("honeycomb glow combined carbon stripe", all(x in theme for x in ["0xFFFF2038","0xFFFF4D6D","honeycomb","radialGradient","carbonWeave(Mx.Matte","redStripe(12f)"]))
+check("matte cards polished boxes buttons", all(x in theme for x in ["Mx.Matte","RoundedCornerShape(16.dp)","Role.Button","fun MetricBox","fun ConfidenceBar","fun StatusDot","horizontalGradient"]))
 # v2.3.6 one-button self-ADB + proxy fix
 sa = (ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
 check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
@@ -180,7 +181,7 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("17 consolidated tools", len(ids)==17)
+check("18 consolidated tools", len(ids)==18)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
@@ -227,5 +228,47 @@ check("meter trend", "closer" in ss2 and "farther" in ss2)
 app2=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("live tick no restart", "fun liveBleTick" in app2 and "bleSignals()" in app2)
 check("scanner ble snapshot", "fun bleSignals" in sc)
-print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
+# v2.6.0 safe overhaul
+ov=(ROOT/"app/src/main/java/com/example/secmon/core/Overhaul.kt").read_text()
+check("overhaul dedupe core", all(x in ov for x in ["fun dedupe","materiallyChanged","MESH_TARGETS","wanCacheFresh"]))
+check("mesh targets own only", "8.8.8.8" not in ov and ov.count("192.168.4.")>=4)
+check("parallel mesh probes", "awaitAll" in app2 and "MESH_TARGETS" in app2)
+check("wan cache wired", "wanCacheFresh" in app2 and "wanFetchedAt" in app2)
+check("dedupe wired scanner+app", "OverhaulLogic.dedupe" in sc and app2.count("OverhaulLogic.dedupe")>=2)
+check("symbiotic replaces verde-fix", "symbiotic" in cons and "mesh-fix-verde" not in cons)
+check("overhaul unit test", "overhaulDedupeEfficiency" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def dedupe(sigs):
+    best={}
+    for src,i,r in sigs:
+        k=(src,i)
+        if k not in best or r>best[k][2]: best[k]=(src,i,r)
+    return list(best.values())
+check("dedupe mirror", len(dedupe([("BLE","1",-90),("BLE","1",-50),("WIFI","1",-60)]))==2)
+# v2.7.0 intuitive all-out safe
+it=(ROOT/"app/src/main/java/com/example/secmon/core/Intuitive.kt").read_text()
+check("intuitive logic", all(x in it for x in ["fun nextAction","fun meshHealth","fun identityTier","fix-tv-adb","Mesh strong"]))
+home2=(ui/"HomeScreen.kt").read_text()
+check("home do-this-next+metrics", "DO THIS NEXT" in home2 and home2.count("MetricBox(")>=3 and "nextAction" in home2)
+check("devices mesh health+confidence", "Mesh health" in dev and "ConfidenceBar" in dev and "id.plain()" in dev)
+check("exec mesh health+tool boxes", "meshHealth" in es and "Surface2.copy" in es)
+check("scan metric header", ss2.count("MetricBox(")>=3)
+check("identity household seeds", all(x in idn for x in ["192.168.4.28","192.168.4.26","192.168.4.23","192.168.4.1","fun plain","val tier"]))
+check("hub-tags tool", "hub-tags" in cons)
+check("intuitive unit test", "intuitiveNextActionMeshIdentity" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def mesh(up,exposed):
+    s=up*100//5
+    return min(s,40) if exposed else s
+check("mesh mirror", mesh(5,False)==100 and mesh(5,True)==40 and mesh(3,False)==60)
+# v2.8.0 sandboxed BLE dashboard + own-beacon broadcast test
+bd=(ROOT/"app/src/main/java/com/example/secmon/core/BleDashboard.kt").read_text()
+check("ble dashboard logic", all(x in bd for x in ["SANDBOX_RULES","PLATCO_LABEL","fun rows","fun beaconTestPlan","BEACON_TEST_SECONDS = 30","no connect/write/clone/spoof/replay"]))
+check("scan ble sandbox card", all(x in ss2 for x in ["BLE SANDBOX DASHBOARD","Label Platco Xbox","Pair in Settings","Beacon test 30s HIGH","BleDashboardLogic.rows"]))
+check("appstate label/pair/test", all(x in app2 for x in ["fun labelPlatcoXbox","fun pairInSettings","ACTION_BLUETOOTH_SETTINGS","fun beaconTest","beaconTestLeft","start(highPower = true)"]))
+tb=(ROOT/"app/src/main/java/com/example/secmon/core/TagBeacon.kt").read_text()
+check("beacon high power own only", "ADVERTISE_TX_POWER_HIGH" in tb and "setConnectable(false)" in tb and "BEACON_LABEL" in tb)
+check("no gatt write/clone in dashboard", all(x not in bd for x in ["connectGatt","writeCharacteristic","createBond"]))
+check("ble dash unit test", "bleSandboxDashboardBeaconTest" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def zone(r): return "CLOSE" if r>=-50 else "ROOM" if r>=-65 else "FAR" if r>=-80 else "FAINT"
+check("platco zone mirror", zone(-56)=="ROOM" and zone(-45)=="CLOSE")
+print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

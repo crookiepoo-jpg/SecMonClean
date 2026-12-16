@@ -100,7 +100,7 @@ class OwnBeacon(private val ctx: Context) {
             PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
-    fun start(): String {
+    fun start(highPower: Boolean = false): String {
         if (on) return "beacon already ON ($status)"
         if (!granted()) { status = "PENDING Nearby-devices advertise permission needed"; return status }
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
@@ -110,8 +110,8 @@ class OwnBeacon(private val ctx: Context) {
             ?: run { status = "PENDING BLE advertising unsupported on this phone"; return status }
         val uuid = ParcelUuid(UUID.fromString(TagLogic.BEACON_UUID))
         val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
-            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+            .setAdvertiseMode(if (highPower) AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY else AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+            .setTxPowerLevel(if (highPower) AdvertiseSettings.ADVERTISE_TX_POWER_HIGH else AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
             .setConnectable(false).setTimeout(0).build()
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false).setIncludeTxPowerLevel(true)
@@ -119,7 +119,7 @@ class OwnBeacon(private val ctx: Context) {
             .addServiceData(uuid, TagLogic.beaconPayload()).build()
         val cb = object : AdvertiseCallback() {
             override fun onStartSuccess(s: AdvertiseSettings?) {
-                on = true; status = "broadcasting ${TagLogic.BEACON_LABEL}"
+                on = true; status = "broadcasting ${TagLogic.BEACON_LABEL}" + if (highPower) " HIGH tx" else ""
             }
             override fun onStartFailure(errorCode: Int) {
                 on = false; status = "PENDING advertise failed code=$errorCode"

@@ -86,7 +86,7 @@ class Scanner(private val ctx: Context) {
                     synchronized(mdnsSeen) { mdnsSeen.values.toList() }
                 gpsStatus(st)
                 st += bleStatus()
-                signals = out.distinctBy { it.id }.sortedByDescending { it.rssi ?: -999 }
+                signals = OverhaulLogic.dedupe(out) // v2.6 source+id, strongest wins
                 statuses = st.toList()
                 withContext(Dispatchers.Main) { onDone() }
             } finally { inFlight.set(false) }

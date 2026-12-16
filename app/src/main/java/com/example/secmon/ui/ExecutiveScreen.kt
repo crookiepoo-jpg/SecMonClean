@@ -1,6 +1,8 @@
 package com.example.secmon.ui
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.example.secmon.core.ConsolidatedLogic
 import com.example.secmon.core.ExecutiveLogic
 import com.example.secmon.core.HubDigest
+import com.example.secmon.core.IntuitiveLogic
 import com.example.secmon.core.Severity
 import com.example.secmon.core.VerdeLogic
 
@@ -125,6 +128,17 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
                 BigButton("Mesh upgrade TV+verde", { state.queuePipe("mesh-upgrade") },
                     Modifier.weight(1f))
             }
+            val mesh = IntuitiveLogic.meshHealth(state.meshVerdeNode, state.meshVerdeSsh,
+                state.meshTvSsh, state.meshTvAgent, state.meshProxy,
+                state.meshVerdeAdb, state.meshTvAdb)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(if (mesh.score >= 60) Mx.Phosphor else Mx.Amber)
+                Text("  Mesh ${mesh.score}/100 · ${mesh.label} · ${mesh.detail}",
+                    color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            ConfidenceBar(mesh.score / 100f,
+                if (mesh.score >= 60) Mx.Phosphor else Mx.Amber)
             Text("Mesh (shield/gate removed): verde node " +
                 (if (state.meshVerdeNode == true) "UP" else "?") + " · verde ssh " +
                 (if (state.meshVerdeSsh == true) "UP" else "?") + " · TV ssh " +
@@ -177,12 +191,16 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
                 Text(g, color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                 ConsolidatedLogic.TOOLS.filter { it.group == g }.forEach { t ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .background(Mx.Surface2.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(t.label, color = Mx.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(t.label, color = Mx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(t.desc, color = Mx.Dim, fontSize = 11.sp)
                         }
+                        Spacer(Modifier.width(8.dp))
                         Chip("Run", false) { state.queueTool(t.id) }
                     }
                 }

@@ -60,7 +60,13 @@ class AppState(ctx: Context) {
     var beaconOn by mutableStateOf(false)
     var tagFeedback by mutableStateOf("")
     var nfcTagText by mutableStateOf("")
+    // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
+    var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
+    var bleFeedback by mutableStateOf("")
+    var beaconTestLeft by mutableStateOf(0)
+    private var beaconTestJob: kotlinx.coroutines.Job? = null
     private var meshCheckedAt = 0L
+    private var wanFetchedAt = 0L // v2.6 WAN cache
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     fun verdeConnect(token: String? = null) {
@@ -95,18 +101,21 @@ class AppState(ctx: Context) {
                 fun open(host: String, port: Int) = runCatching {
                     java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 900); true }
                 }.getOrDefault(false)
-                val wan = runCatching {
+                // v2.6: WAN cached 5 min; all own-device probes in
+                // parallel (was 7 sequential 900ms connects).
+                val wan = if (OverhaulLogic.wanCacheFresh(wanFetchedAt,
+                        System.currentTimeMillis())) "" else runCatching {
                     val c = java.net.URL("https://api.ipify.org").openConnection()
                         as java.net.HttpURLConnection
                     c.connectTimeout = 4000; c.readTimeout = 4000
                     c.inputStream.bufferedReader().readText().trim().also { c.disconnect() }
                 }.getOrDefault("")
-                // verde node/ssh tailnet-first, TV ssh/agent LAN, Samsung
-                // mesh proxy status :15557, LAN ADB exposure (no shield).
-                listOf(open("192.168.4.26", 5555), open("192.168.4.23", 5555),
-                    open("100.86.112.88", 8788) || open("192.168.4.26", 8788),
-                    open("100.86.112.88", 8022), open("192.168.4.23", 2222),
-                    open("192.168.4.23", 8787), open("100.68.211.98", 15557)) to wan
+                if (wan.isNotBlank()) wanFetchedAt = System.currentTimeMillis()
+                val raw = coroutineScope {
+                    OverhaulLogic.MESH_TARGETS.map { (h, port) ->
+                        async(Dispatchers.IO) { open(h, port) } }.awaitAll() }
+                listOf(raw[0], raw[1], raw[2] || raw[3], raw[4], raw[5],
+                    raw[6], raw[7]) to wan
             }
             val (probes, wan) = mesh
             meshVerdeAdb = probes[0]; meshTvAdb = probes[1]
@@ -229,9 +238,10 @@ class AppState(ctx: Context) {
     fun refresh() {
         scanner.scanOnce {
             approved = store.approved
-            val next = scanner.signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
-            // Only publish on real change: identical lists recomposed every screen.
-            if (next.map { it.copy(lastSeen = 0) } != signals.map { it.copy(lastSeen = 0) }) signals = next
+            val next = OverhaulLogic.dedupe(scanner.signals.map {
+                it.copy(approved = ApprovedLogic.isApproved(it, approved)) })
+            // v2.6: publish only on material change (dedupe core).
+            if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
             // Constant identification: every refresh fuses evidence into the
             // persistent DB; manual labels locked, confidence only climbs.
             val merged = IdentityLogic.updateAll(identities, next)
@@ -245,9 +255,8 @@ class AppState(ctx: Context) {
         if (!scanning) return
         val ble = scanner.bleSignals().map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
         if (ble.isEmpty()) return
-        val next = (signals.filter { it.source != Source.BLE } + ble)
-            .sortedByDescending { it.rssi ?: -999 }
-        if (next.map { it.copy(lastSeen = 0) } != signals.map { it.copy(lastSeen = 0) }) signals = next
+        val next = OverhaulLogic.dedupe(signals.filter { it.source != Source.BLE } + ble)
+        if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
     }
     fun updateScanning(on: Boolean) {
         scanning = on; store.scanOn = on
@@ -462,6 +471,60 @@ class AppState(ctx: Context) {
         val out = enqueueRemedy(com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
         execFeedback = out; meshFeedback = out; store.log("exec", "tool $id: $out"); return out
     }
+    /** Label a BLE signal mine (local prefs + approval). Platco = Xbox. */
+    fun labelBle(sig: Signal, label: String) {
+        val addr = BleDashboardLogic.addressOf(sig).lowercase()
+        bleLabels = bleLabels + (addr to label)
+        store.bleLabelsRaw = BleDashboardLogic.encodeLabels(bleLabels)
+        approve(sig.id)
+        bleFeedback = "✓ Labelled $label ($addr) — mine, hidden OSINT/Home only"
+        store.log("ble-dash", bleFeedback)
+    }
+    fun labelPlatcoXbox() {
+        val sig = signals.firstOrNull { it.source == Source.BLE &&
+            BleDashboardLogic.isPlatco(it.label, it.detail) }
+        if (sig == null) { bleFeedback = "PENDING Platco PR1 not seen — Start scan near controller, Refresh"; return }
+        labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
+    }
+    /** Pair own controller via Android's own Bluetooth Settings UI only.
+     *  Sandbox: CORE never bonds/connects/writes itself. */
+    fun pairInSettings() {
+        labelPlatcoXbox()
+        bleFeedback += " · opening Bluetooth Settings — tap Platco PR1 > Pair"
+        runCatching { appCtx.startActivity(Intent(
+            android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { bleFeedback = "PENDING open Settings > Connected devices > Bluetooth > Platco PR1 > Pair" }
+        store.log("ble-dash", "pair via Settings UI")
+    }
+    /** Powerful own-beacon broadcast test: HIGH tx, low-latency advert,
+     *  30s hard auto-off. Own CORE-SAMSUNG UUID only, non-connectable,
+     *  never spoof/clone/replay another device. */
+    fun beaconTest(): String {
+        beaconTestJob?.cancel()
+        if (scanner.beacon.on) scanner.beacon.stop()
+        val started = scanner.beacon.start(highPower = true)
+        beaconOn = scanner.beacon.on
+        if (!beaconOn) { bleFeedback = started; tagFeedback = started; return started }
+        beaconTestLeft = BleDashboardLogic.BEACON_TEST_SECONDS
+        bleFeedback = BleDashboardLogic.beaconTestLine("HIGH tx broadcasting", beaconTestLeft) +
+            " · verify on TV/verde scan or hub tags"
+        tagFeedback = bleFeedback; store.log("beacon-test", bleFeedback)
+        beaconTestJob = coreScope.launch {
+            while (beaconTestLeft > 0) { delay(1000); beaconTestLeft--
+                if (beaconTestLeft > 0) bleFeedback =
+                    BleDashboardLogic.beaconTestLine("HIGH tx broadcasting", beaconTestLeft) }
+            scanner.beacon.stop(); beaconOn = false
+            bleFeedback = "beacon test DONE — auto-off ✓ own CORE-SAMSUNG only; check TV/verde/hub tags saw it"
+            tagFeedback = bleFeedback; store.log("beacon-test", bleFeedback)
+        }
+        return bleFeedback
+    }
+    fun beaconTestStop() {
+        beaconTestJob?.cancel(); beaconTestLeft = 0
+        scanner.beacon.stop(); beaconOn = false
+        bleFeedback = "beacon test stopped — beacon OFF"; tagFeedback = bleFeedback
+    }
     fun toggleBeacon() {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
         beaconOn = scanner.beacon.on; store.log("beacon", tagFeedback)
@@ -515,6 +578,10 @@ class AppState(ctx: Context) {
             cmd == "beacon on" -> { if (!scanner.beacon.on) toggleBeacon(); tagFeedback }
             cmd == "beacon off" -> { if (scanner.beacon.on) toggleBeacon(); tagFeedback }
             cmd == "beacon status" -> TagLogic.beaconJson(scanner.beacon.on, scanner.beacon.status)
+            cmd == "beacon test" -> beaconTest()
+            cmd == "ble dash" || cmd == "ble dashboard" ->
+                BleDashboardLogic.summary(BleDashboardLogic.rows(signals, bleLabels), beaconOn) +
+                "\n" + BleDashboardLogic.SANDBOX_RULES.joinToString("\n") { "sandbox: $it" }
             cmd == "nfc tag" -> nfcTagText.ifBlank { "no NFC tag tapped yet — CORE foreground, tap tag to phone" }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
             cmd == "exec report" || cmd == "report" -> generateExecutiveReport().take(1800)
