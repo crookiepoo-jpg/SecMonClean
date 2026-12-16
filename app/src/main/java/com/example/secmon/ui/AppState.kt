@@ -42,7 +42,7 @@ class AppState(ctx: Context) {
     var verdeBusy by mutableStateOf(false)
     var meshVerdeAdb by mutableStateOf<Boolean?>(null)
     var meshTvAdb by mutableStateOf<Boolean?>(null)
-    // Mesh upgrade v2.3.1: shield/gate removed — direct tailnet paths.
+    // Mesh upgrade v2.3.2: shield/gate removed — direct tailnet paths.
     var meshVerdeNode by mutableStateOf<Boolean?>(null)
     var meshVerdeSsh by mutableStateOf<Boolean?>(null)
     var meshTvSsh by mutableStateOf<Boolean?>(null)

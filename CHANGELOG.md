@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.1 — Mesh upgrade incorporated (shield/gate removed)
+## 2.3.2 — tactical satellite theme (bright daylight tactical, navy text, cyan borders, translucent panels, legend chips, amber/red alerts) — Mesh upgrade incorporated (shield/gate removed)
 - Devices Mesh + Exec connection manager now show direct mesh status:
   verde node :8788, verde ssh :8022 tailnet, TV ssh :2222, TV receiver
   :8787, Samsung mesh proxy :15557, LAN ADB exposure. No shield/gate.

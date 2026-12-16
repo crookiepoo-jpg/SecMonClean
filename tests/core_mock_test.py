@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.1", (ROOT/"version.txt").read_text().strip() == "2.3.1")
+check("version 2.3.2", (ROOT/"version.txt").read_text().strip() == "2.3.2")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -136,5 +136,8 @@ check("remedy fix buttons devices", dev.count("FixChip(") >= 7
 check("remedy pipes execute+feedback", all(x in app for x in
       ['"adb-off-verde"','"adb-off-tv"',"adb_wifi_enabled 0","meshFeedback"]))
 check("exec threat fix buttons", "Fix: verde debugging OFF" in es and "Verify mesh" in es)
+theme=(ui/"Theme.kt").read_text()
+check("bright tactical theme", all(s in theme for s in ["0xFFEAF4F8","0xFF082A42","0xFF008FB8","0xE6F7FCFF","0xFFB96A00","0xFFD92D3A"]))
+check("map terrain wash grid glow legend", all(s in mp for s in ["Terrain.copy","alpha = 0.16f","// glow",'Pill("● WiFi"','Pill("● BLE"','Pill("● Cell"']))
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

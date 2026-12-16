@@ -34,7 +34,7 @@ fun NetworkScreen(state: AppState) {
         Card(Modifier.fillMaxWidth().height(220.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val c = Offset(size.width / 2, size.height / 2)
-                drawCircle(Mx.Phosphor, 10f, c)
+                drawCircle(Mx.Cyan.copy(alpha = 0.25f), 18f, c); drawCircle(Mx.Cyan, 10f, c)
                 listOf(0.33f, 0.66f, 1f).forEach { f ->
                     drawCircle(Mx.Line, size.minDimension / 2 * f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
                 }

@@ -31,34 +31,35 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Single source of theme tokens. Pro-dark mint-on-black, restrained. */
+/** Bright tactical satellite theme: pale terrain, navy text, cyan borders, translucent panels; daylight readable. */
 object Mx {
-    val Bg = Color(0xFF050807); val Panel = Color(0xFF0C1210); val Surface2 = Color(0xFF14201B)
-    val Line = Color(0xFF234036); val Phosphor = Color(0xFF3DFFA8); val Text = Color(0xFFE8F5EE)
-    val Dim = Color(0xFF9FB8AD); val Amber = Color(0xFFFFC24D); val Bad = Color(0xFFFF5A5A)
-    val Blue = Color(0xFF4DC3FF); val Magenta = Color(0xFFFF4DD8); val Orange = Color(0xFFFF9F43)
-    val Violet = Color(0xFFB388FF); val Cyan = Color(0xFF4DE8FF)
+    val Bg = Color(0xFFEAF4F8); val Panel = Color(0xE6F7FCFF); val Surface2 = Color(0xFFDCEEF6)
+    val Line = Color(0xFF1687B8); val Phosphor = Color(0xFF007FA8); val Text = Color(0xFF082A42)
+    val Dim = Color(0xFF416A80); val Amber = Color(0xFFB96A00); val Bad = Color(0xFFD92D3A)
+    val Blue = Color(0xFF0077C8); val Magenta = Color(0xFF0097B8); val Orange = Color(0xFFC46A00)
+    val Violet = Color(0xFF2478B8); val Cyan = Color(0xFF008FB8)
+    val Glow = Color(0xFF55D8F5); val Terrain = Color(0xFFBFE6F2)
 }
 
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(modifier.clip(shape).background(Mx.Panel).border(1.dp, Mx.Line, shape).padding(14.dp), content = content)
+    val shape = RoundedCornerShape(10.dp)
+    Column(modifier.clip(shape).background(Mx.Panel).border(1.dp, Mx.Line.copy(alpha = 0.85f), shape).padding(14.dp), content = content)
 }
 @Composable fun SectionTitle(text: String) =
-    Text(text.uppercase(), color = Mx.Dim, fontSize = 11.sp, letterSpacing = 1.2.sp,
+    Text(text.uppercase(), color = Mx.Cyan, fontSize = 11.sp, letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
 @Composable fun Pill(text: String, color: Color) =
     Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Bg.copy(alpha = 0.72f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp))
 @Composable fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mx.Phosphor, filled: Boolean = false) {
-    Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
+    Box(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp))
         .background(if (filled) color else color.copy(alpha = 0.16f))
-        .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+        .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
         .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
         .semantics { contentDescription = text },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (filled) Mx.Bg else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (filled) Color.White else color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -80,8 +81,8 @@ object Mx {
             keyboardActions = KeyboardActions(
                 onSend = { onSubmit?.invoke() }, onDone = { onSubmit?.invoke() },
                 onSearch = { onSubmit?.invoke() }, onGo = { onSubmit?.invoke() }),
-            textStyle = TextStyle(color = Color.White, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
-            cursorBrush = SolidColor(Mx.Phosphor),
+            textStyle = TextStyle(color = Mx.Text, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
+            cursorBrush = SolidColor(Mx.Cyan),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(10.dp))
                 .padding(12.dp).semantics { contentDescription = label })

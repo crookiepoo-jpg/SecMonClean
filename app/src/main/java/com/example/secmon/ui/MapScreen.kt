@@ -66,7 +66,7 @@ private object TileCache {
 }
 
 private fun sourceColor(source: Source): Color = when (source) {
-    Source.BLE -> Mx.Magenta; Source.WIFI -> Mx.Blue; Source.CELL -> Mx.Orange
+    Source.BLE -> Mx.Cyan; Source.WIFI -> Mx.Blue; Source.CELL -> Mx.Amber
     else -> Mx.Amber
 }
 
@@ -128,18 +128,23 @@ fun MapScreen(state: AppState) {
                     }
                 }
             }
+            // Satellite cyan-blue terrain wash + tactical grid (photo ref).
+            drawRect(Mx.Terrain.copy(alpha = 0.22f))
+            var gx = 0f; while (gx < size.width) { drawLine(Mx.Cyan.copy(alpha = 0.16f), Offset(gx, 0f), Offset(gx, size.height), 1f); gx += 72f }
+            var gy = 0f; while (gy < size.height) { drawLine(Mx.Cyan.copy(alpha = 0.16f), Offset(0f, gy), Offset(size.width, gy), 1f); gy += 72f }
             // Faint reference rings at band edges.
             listOf(0.16f, 0.42f, 0.72f, 0.97f).forEach { f ->
-                drawCircle(Color.White.copy(alpha = 0.14f), half * f, c, style = Stroke(1f))
+                drawCircle(Mx.Cyan.copy(alpha = 0.28f), half * f, c, style = Stroke(1f))
             }
             // Signal rings: thickness grows with count; badge = source + count.
             clusters.forEach { cl ->
                 val col = sourceColor(cl.source)
                 val r = (half * cl.radiusFrac.toFloat()).coerceAtLeast(10f)
-                drawCircle(col.copy(alpha = if (cl.beyond) 0.45f else 0.85f), r, c,
+                drawCircle(col.copy(alpha = 0.18f), r, c, style = Stroke(9f)) // glow
+                drawCircle(col.copy(alpha = if (cl.beyond) 0.55f else 0.95f), r, c,
                     style = Stroke((2f + cl.count.coerceAtMost(12) * 0.7f)))
                 val badge = Offset(c.x, c.y - r)
-                drawCircle(Mx.Bg, 13f, badge)
+                drawCircle(Color.White.copy(alpha = 0.92f), 13f, badge)
                 drawCircle(col, 13f, badge, style = Stroke(2f))
                 drawContext.canvas.nativeCanvas.drawText(
                     "${cl.source.name.take(1)}${cl.count}", badge.x, badge.y + 4f,
@@ -148,15 +153,15 @@ fun MapScreen(state: AppState) {
                         textAlign = Paint.Align.CENTER
                     })
             }
-            drawCircle(Mx.Bg, 11f, c)
-            drawCircle(Mx.Blue, 9f, c) // you
+            drawCircle(Color.White, 11f, c)
+            drawCircle(Mx.Cyan, 9f, c) // you
             drawCircle(Color.White, 3f, c)
         }
 
         // Top-left: one compact status pill. Top-right: loc/scan/⚙.
         Box(Modifier.align(Alignment.TopStart).padding(8.dp)
             .clip(RoundedCornerShape(10.dp)).background(Mx.Bg.copy(alpha = 0.72f))
-            .border(1.dp, Mx.Line, RoundedCornerShape(10.dp))
+            .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(buildString {
                 append(loc?.let { "MGRS~ ${Geo.mgrsApprox(it.first, it.second)}" } ?: "no location fix")
@@ -165,6 +170,11 @@ fun MapScreen(state: AppState) {
                 if (hiddenMine > 0) append(" · $hiddenMine mine hidden")
                 if (tileFailed) append(" · tiles FAILED")
             }, color = Mx.Text, fontSize = 11.sp)
+        }
+        Row(Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 44.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Pill("● WiFi", Mx.Blue); Pill("● BLE", Mx.Cyan); Pill("● Cell", Mx.Amber)
+            if (lanCount > 0) Pill("LAN $lanCount", Mx.Dim)
         }
         Row(Modifier.align(Alignment.TopEnd).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -175,8 +185,8 @@ fun MapScreen(state: AppState) {
 
         if (controlsOpen) {
             Column(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 8.dp)
-                .clip(RoundedCornerShape(12.dp)).background(Mx.Bg.copy(alpha = 0.88f))
-                .border(1.dp, Mx.Line, RoundedCornerShape(12.dp)).padding(10.dp),
+                .clip(RoundedCornerShape(8.dp)).background(Mx.Bg.copy(alpha = 0.88f))
+                .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MapLogic.RANGES.forEach { (m, label) ->
@@ -199,8 +209,8 @@ fun MapScreen(state: AppState) {
 
         // Bottom readout: one line, tap to expand. Never hogs the map.
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Mx.Bg.copy(alpha = 0.82f))
-            .border(1.dp, Mx.Line, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp)).background(Mx.Bg.copy(alpha = 0.82f))
+            .border(1.dp, Mx.Cyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
             .clickable { readoutOpen = !readoutOpen }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             val head = nearest.firstOrNull()
@@ -302,7 +312,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/2.3.1 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/2.3.2 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0
