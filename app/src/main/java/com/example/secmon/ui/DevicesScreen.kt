@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.FusionLogic
+import com.example.secmon.core.IdentityLogic
 import com.example.secmon.core.Source
 
 /** CORE Devices + Mesh: group table, Samsung parent, verde/TV peers,
@@ -36,6 +37,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
                 if (state.verdeState.phase == "LIVE") "UP" else state.verdeState.phase)
             KV("TV .23 TCL (peer)", "192.168.4.23 · Cast/receiver · 2 Xbox / 4 TV household")
             KV("Router .1", "192.168.4.1 · eero gateway · UPnP/remote-admin OFF")
+            KV("Xbox .24 + .30", "approved/mine · manual🔒 ID 100% · Xbox OS")
             KV("Roku .161", "192.168.4.161 · streaming (SSDP Roku, not eero)")
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
@@ -78,6 +80,10 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
                             Text("${s.source} · ${s.detail.take(90)}" +
                                 if (s.approved) " · mine" else "",
                                 color = Mx.Dim, fontSize = 11.sp)
+                            state.identities[IdentityLogic.keyOf(s)]?.let { id ->
+                                Text(id.line(), color = Mx.Phosphor, fontSize = 11.sp)
+                                Text("evidence: ${id.evidence.sorted().joinToString(" · ").take(140)}",
+                                    color = Mx.Dim, fontSize = 10.sp) }
                         }
                         if (!s.approved) Chip("Approve", false) { state.approve(s.id) }
                     }

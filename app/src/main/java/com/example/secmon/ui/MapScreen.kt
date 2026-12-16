@@ -6,24 +6,28 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.location.LocationManager
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -31,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.secmon.core.Geo
-import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.MapLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.CancellationException
@@ -43,19 +46,18 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * OSINT street map v1.3 — performance overhaul.
- * Was: 18 sequential tile downloads (9 tiles x 2 layers), no cache, no
- * timeouts, tiles blanked on every range/base change (flicker), location
- * read once, every signal re-hashed/recomputed per draw.
- * Now: memory+disk tile cache, parallel fetch of cache misses only, 4s
- * timeouts, previous tiles stay up while loading (no flicker), plotted
- * points precomputed once per signal change, honest status/error line.
- * Signals plot immediately while stationary on RSSI range rings; direction
- * is unknown and labelled as such. Approved/mine hidden here only.
+ * OSINT map v2.2 — honest rings, full-screen.
+ * v2.1 plotted every signal as a dot at a hash-spread angle: fake bearings,
+ * LAN hosts scattered over the countryside, controls + readout hogging
+ * half the screen. Cody: "Map fucked." Correct.
+ * Now: map is the screen. RF signals (WiFi/BLE/Cell) draw as range RINGS
+ * around you, clustered by source+distance band with a count badge — the
+ * ring is the whole location claim, no invented direction. LAN/mDNS/SSDP/
+ * Tailscale/Verde/TV are network hosts, not places: counted in the readout,
+ * never plotted. Controls hide behind one ⚙; readout is one collapsible
+ * line. Approved/mine hidden here only (Show mine in ⚙).
  */
 private object TileCache {
     private val mem = LruCache<String, Bitmap>(64)
@@ -63,7 +65,20 @@ private object TileCache {
     fun put(key: String, bmp: Bitmap) { mem.put(key, bmp) }
 }
 
-private data class Plotted(val xFrac: Float, val yFrac: Float, val beyond: Boolean, val approved: Boolean)
+private fun sourceColor(source: Source): Color = when (source) {
+    Source.BLE -> Mx.Magenta; Source.WIFI -> Mx.Blue; Source.CELL -> Mx.Orange
+    else -> Mx.Amber
+}
+
+@Composable
+private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(50))
+        .background(if (selected) Mx.Phosphor.copy(alpha = 0.25f) else Mx.Bg.copy(alpha = 0.72f))
+        .border(1.dp, if (selected) Mx.Phosphor else Mx.Line, RoundedCornerShape(50))
+        .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Text(text, color = if (selected) Mx.Phosphor else Mx.Text, fontSize = 12.sp)
+    }
+}
 
 @Composable
 fun MapScreen(state: AppState) {
@@ -71,51 +86,37 @@ fun MapScreen(state: AppState) {
     var rangeM by remember { mutableStateOf(MapLogic.safeRange(state.store.mapRangeM)) }
     var base by remember { mutableStateOf(MapLogic.safeBase(state.store.mapBase)) }
     var showMine by remember { mutableStateOf(state.store.mapShowMine) }
-    var layerSignals by remember { mutableStateOf(state.store.mapLayerSignals) }
-    var layerRings by remember { mutableStateOf(state.store.mapLayerRings) }
-    var widgetWide by remember { mutableStateOf(state.store.widgetWide) }
-    var widgetDx by remember { mutableStateOf(state.store.widgetDx.takeIf { it.isFinite() } ?: 0f) }
-    var widgetDy by remember { mutableStateOf(state.store.widgetDy.takeIf { it.isFinite() } ?: 0f) }
-    val haptic = LocalHapticFeedback.current
+    var controlsOpen by remember { mutableStateOf(false) }
+    var readoutOpen by remember { mutableStateOf(false) }
     var loc by remember { mutableStateOf(lastLocation(ctx)) }
     val zoom = MapLogic.zoomForRange(rangeM)
     var tiles by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
-    var tileStatus by remember { mutableStateOf("tiles: —") }
+    var tileFailed by remember { mutableStateOf(false) }
 
     val mapSignals by remember(state.signals, showMine) {
         derivedStateOf { if (showMine) state.signals else state.signals.filter { !it.approved } }
     }
     val hiddenMine = state.signals.size - mapSignals.size
-    // Precompute plot positions once per change — Canvas draw stays trivial.
-    val plotted = remember(mapSignals, rangeM) {
-        mapSignals.take(600).map { s ->
-            val ang = Math.toRadians(Geo.spreadAngle(s.id))
-            val r = MapLogic.radiusFrac(s.estRangeM, rangeM)
-            Plotted((r * cos(ang)).toFloat(), (r * sin(ang)).toFloat(),
-                MapLogic.beyondRange(s.estRangeM, rangeM), s.approved)
-        }
-    }
+    val clusters = remember(mapSignals, rangeM) { MapLogic.ringClusters(mapSignals, rangeM) }
+    val rfCount = remember(mapSignals) { MapLogic.rfSignals(mapSignals).size }
+    val lanCount = remember(mapSignals) { MapLogic.nonRfCount(mapSignals) }
+    val nearest = remember(mapSignals) { MapLogic.nearest(MapLogic.rfSignals(mapSignals), 5) }
 
     LaunchedEffect(loc, zoom, base) {
-        val l = loc ?: run { tileStatus = "tiles: no location fix"; return@LaunchedEffect }
-        tileStatus = "tiles: loading… (cached tiles stay up)"
-        val (fetched, cached, failed) = try {
+        val l = loc ?: return@LaunchedEffect
+        val (fetched, _, failed) = try {
             withContext(Dispatchers.IO) { fetchTiles(ctx, l.first, l.second, zoom, base) }
         } catch (e: CancellationException) { throw e }
         catch (_: Throwable) { Triple(emptyMap(), 0, 9) }
-        // Merge, never blank: old tiles remain until replacements land.
         if (fetched.isNotEmpty()) tiles = tiles + fetched
-        tileStatus = when {
-            failed == 9 -> "tiles: FAILED (offline?) — signals + rings still live. Tap ↻ Loc / switch base to retry."
-            failed > 0 -> "tiles: ${9 - failed}/9 up · $cached cached · $failed failed (retry on range/base change)"
-            else -> "tiles: 9/9 up · $cached from cache"
-        }
+        tileFailed = failed == 9
     }
 
     Box(Modifier.fillMaxSize().background(Mx.Bg)) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Mx.Panel)
             val c = Offset(size.width / 2, size.height / 2)
+            val half = size.minDimension / 2
             if (loc != null && size.width > 0f && size.height > 0f) {
                 val tilePx = (256f * (size.width / 768f)).coerceIn(1f, 4096f)
                 for (dy in -1..1) for (dx in -1..1) {
@@ -127,126 +128,105 @@ fun MapScreen(state: AppState) {
                     }
                 }
             }
-            if (layerRings) {
-                listOf(0.33f, 0.66f, 1f).forEach { f ->
-                    drawCircle(Mx.Phosphor.copy(alpha = 0.35f), size.minDimension / 2 * f, c,
-                        style = Stroke(1.5f))
-                }
+            // Faint reference rings at band edges.
+            listOf(0.16f, 0.42f, 0.72f, 0.97f).forEach { f ->
+                drawCircle(Color.White.copy(alpha = 0.14f), half * f, c, style = Stroke(1f))
             }
-            if (layerSignals) {
-                val half = size.minDimension / 2
-                plotted.forEach { p ->
-                    val px = if (p.xFrac.isFinite()) p.xFrac.coerceIn(-1f, 1f) else 0f
-                    val py = if (p.yFrac.isFinite()) p.yFrac.coerceIn(-1f, 1f) else 0f
-                    val pt = Offset(c.x + px * half, c.y + py * half)
-                    val col = if (p.approved) Mx.Phosphor else Mx.Amber
-                    if (p.beyond) drawCircle(col, 8f, pt, style = Stroke(2f)) // edge ring = beyond range
-                    else {
-                        drawCircle(Mx.Bg, 8f, pt)
-                        drawCircle(col, 6.5f, pt)
-                    }
-                }
+            // Signal rings: thickness grows with count; badge = source + count.
+            clusters.forEach { cl ->
+                val col = sourceColor(cl.source)
+                val r = (half * cl.radiusFrac.toFloat()).coerceAtLeast(10f)
+                drawCircle(col.copy(alpha = if (cl.beyond) 0.45f else 0.85f), r, c,
+                    style = Stroke((2f + cl.count.coerceAtMost(12) * 0.7f)))
+                val badge = Offset(c.x, c.y - r)
+                drawCircle(Mx.Bg, 13f, badge)
+                drawCircle(col, 13f, badge, style = Stroke(2f))
+                drawContext.canvas.nativeCanvas.drawText(
+                    "${cl.source.name.take(1)}${cl.count}", badge.x, badge.y + 4f,
+                    Paint().apply {
+                        color = col.toArgb(); textSize = 20f; isFakeBoldText = true
+                        textAlign = Paint.Align.CENTER
+                    })
             }
             drawCircle(Mx.Bg, 11f, c)
             drawCircle(Mx.Blue, 9f, c) // you
+            drawCircle(Color.White, 3f, c)
         }
 
-        Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("OSINT Map", color = Mx.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Chip("↻ Loc", false) { loc = lastLocation(ctx) }
-                Chip("↻ Scan", false) { state.refresh() }
-            }
-            SelectableText(
-                loc?.let { "MGRS~ ${Geo.mgrsApprox(it.first, it.second)} · ${mapSignals.size} signals" }
-                    ?: "no location fix — grant location; signals still plotted by range" +
-                    if (hiddenMine > 0) " · $hiddenMine approved/mine hidden" else "",
-                Mx.Dim, 11.sp)
-            Text(tileStatus, color = if (tileStatus.contains("FAILED")) Mx.Bad else Mx.Dim, fontSize = 11.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MapLogic.RANGES.forEach { (m, label) ->
-                    Chip(label, rangeM == m) { rangeM = m; state.store.mapRangeM = m }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("hybrid" to "Hybrid", "satellite" to "Satellite", "streets" to "Streets")
-                    .forEach { (b, label) ->
-                        Chip(label, base == b) { base = b; state.store.mapBase = b }
-                    }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("Signals", layerSignals) {
-                    layerSignals = !layerSignals; state.store.mapLayerSignals = layerSignals
-                }
-                Chip("Rings", layerRings) {
-                    layerRings = !layerRings; state.store.mapLayerRings = layerRings
-                }
-                Chip(if (showMine) "Hide mine" else "Show mine", showMine) {
-                    showMine = !showMine; state.store.mapShowMine = showMine
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text("● you  ● signal in range  ○ beyond range (edge)  ● approved/mine",
-                color = Mx.Dim, fontSize = 10.sp)
+        // Top-left: one compact status pill. Top-right: loc/scan/⚙.
+        Box(Modifier.align(Alignment.TopStart).padding(8.dp)
+            .clip(RoundedCornerShape(10.dp)).background(Mx.Bg.copy(alpha = 0.72f))
+            .border(1.dp, Mx.Line, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(buildString {
+                append(loc?.let { "MGRS~ ${Geo.mgrsApprox(it.first, it.second)}" } ?: "no location fix")
+                append(" · $rfCount RF ringed")
+                if (lanCount > 0) append(" · $lanCount LAN (not plotted)")
+                if (hiddenMine > 0) append(" · $hiddenMine mine hidden")
+                if (tileFailed) append(" · tiles FAILED")
+            }, color = Mx.Text, fontSize = 11.sp)
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniChip("⌖", false) { loc = lastLocation(ctx) }
+            MiniChip("↻", false) { state.refresh() }
+            MiniChip("⚙", controlsOpen) { controlsOpen = !controlsOpen }
         }
 
-        // Floating readout: compact, draggable by ⠿ header, never displaces map.
-        Box(Modifier.align(Alignment.BottomStart).offset(x = widgetDx.dp, y = widgetDy.dp)
-            .padding(12.dp).width(if (widgetWide) 320.dp else 220.dp)) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                        onDragEnd = {
-                            val (cx, cy) = LayoutLogic.clampWidget(widgetDx, widgetDy)
-                            widgetDx = LayoutLogic.snap(cx, listOf(0f, 90f, 180f))
-                            widgetDy = LayoutLogic.snap(cy, listOf(0f, -140f, -280f, -400f))
-                            state.store.widgetDx = widgetDx; state.store.widgetDy = widgetDy
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    ) { _, drag ->
-                        val (cx, cy) = LayoutLogic.clampWidget(widgetDx + drag.x / 3, widgetDy + drag.y / 3)
-                        widgetDx = cx; widgetDy = cy
-                    }
-                }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("⠿ Nearest", color = Mx.Phosphor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Chip(if (widgetWide) "Narrow" else "Wide", false) {
-                            widgetWide = !widgetWide; state.store.widgetWide = widgetWide
-                        }
-                        Chip("Snap home", false) {
-                            widgetDx = 0f; widgetDy = 0f
-                            state.store.widgetDx = 0f; state.store.widgetDy = 0f
-                        }
+        if (controlsOpen) {
+            Column(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 8.dp)
+                .clip(RoundedCornerShape(12.dp)).background(Mx.Bg.copy(alpha = 0.88f))
+                .border(1.dp, Mx.Line, RoundedCornerShape(12.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MapLogic.RANGES.forEach { (m, label) ->
+                        MiniChip(label, rangeM == m) { rangeM = m; state.store.mapRangeM = m }
                     }
                 }
-                val bySource = remember(mapSignals) {
-                    Source.values().mapNotNull { src ->
-                        val n = mapSignals.count { it.source == src }
-                        if (n > 0) "${src.name} $n" else null
-                    }.joinToString(" · ")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("hybrid" to "Hybrid", "satellite" to "Sat", "streets" to "Streets")
+                        .forEach { (b, label) ->
+                            MiniChip(label, base == b) { base = b; state.store.mapBase = b }
+                        }
+                    MiniChip(if (showMine) "Hide mine" else "Show mine", showMine) {
+                        showMine = !showMine; state.store.mapShowMine = showMine
+                    }
                 }
+                Text("Rings = range only, direction unknown.\nB=BLE · W=WiFi · C=Cell · edge ring = beyond ${rangeM}m",
+                    color = Mx.Dim, fontSize = 10.sp)
+            }
+        }
+
+        // Bottom readout: one line, tap to expand. Never hogs the map.
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Mx.Bg.copy(alpha = 0.82f))
+            .border(1.dp, Mx.Line, RoundedCornerShape(12.dp))
+            .clickable { readoutOpen = !readoutOpen }
+            .padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val head = nearest.firstOrNull()
+            Text(if (head == null) "No RF signals — tap ↻ (approved/mine hidden here)  ${if (readoutOpen) "▾" else "▸"}"
+                else "Nearest ${head.source} ${head.label} ~${head.estRangeM.toInt()}m" +
+                    (head.rssi?.let { " $it dBm" } ?: "") +
+                    " · ${clusters.sumOf { it.count }} ringed · $lanCount LAN  ${if (readoutOpen) "▾" else "▸"}",
+                color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (readoutOpen) {
+                val bySource = Source.values().mapNotNull { src ->
+                    val n = mapSignals.count { it.source == src }
+                    if (n > 0) "${src.name} $n" else null
+                }.joinToString(" · ")
                 val readoutText = buildString {
                     append("${rangeM}m · $base · z$zoom")
                     if (bySource.isNotBlank()) append("\n$bySource")
-                    val near = MapLogic.nearest(mapSignals, if (widgetWide) 8 else 4)
-                    if (near.isEmpty()) append("\nno signals — ↻ Scan (approved/mine hidden here)")
-                    near.forEach { s ->
-                        append("\n${s.source} ${s.label} ~${(if (s.estRangeM.isFinite()) s.estRangeM else 60.0).toInt()}m" +
-                            (s.rssi?.let { " ${it}dBm" } ?: "") +
-                            if (s.approved) " ✓mine" else "")
+                    nearest.forEach { s ->
+                        append("\n${s.source} ${s.label} ~${s.estRangeM.toInt()}m" +
+                            (s.rssi?.let { " ${it}dBm" } ?: "") + if (s.approved) " ✓mine" else "")
                     }
+                    append("\nLAN/hosts counted, not plotted — see Digest/Network.")
                 }
-                SelectableText(readoutText, Mx.Text, 11.sp)
+                SelectableText(readoutText, Mx.Dim, 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CopyChip("Copy readout", readoutText)
                 }
-                Text("Ring = RSSI range estimate; direction unknown (stable spread, not a bearing).",
-                    color = Mx.Dim, fontSize = 10.sp)
             }
         }
     }
@@ -322,7 +302,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/2.1.4 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/2.3.0 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0

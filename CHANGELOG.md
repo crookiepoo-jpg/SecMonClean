@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0 — Constant signal identification
+- Persistent identity DB (identity-db.tsv): every refresh fuses OUI/mDNS/SSDP/DHCP/ports/BLE/WiFi evidence; device+OS confidence only climbs; manual Xbox .24/.30 locked 100% never overwritten; Devices shows ID%/OS/next evidence.
+
+## 2.2.0 — OSINT map overhaul (rings, not fake dots)
+- Signals no longer plot as dots at hash-spread angles (fake bearings);
+  WiFi/BLE/Cell draw as clustered range RINGS around you with count
+  badges (B/W/C). Ring = "somewhere this far out", direction unknown.
+- LAN/mDNS/SSDP/Tailscale/Verde/TV hosts never plotted geographically;
+  counted in the readout, detail stays in Digest/Network.
+- Map is full-screen: one status pill, ⌖/↻/⚙ chips, controls behind ⚙,
+  readout collapsed to one tappable line. Approved/mine still hidden
+  here only. Tile cache/crash guards from 2.1.2-2.1.4 preserved.
+
 ## 2.1.4 — osintCrashGuards unit-test fix
 - CI testReleaseUnitTest failed at CoreLogicTest:91: safeRange(9999)
   snapped to widest range 320 instead of default. Corrupt/out-of-band

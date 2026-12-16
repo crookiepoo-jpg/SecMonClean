@@ -100,4 +100,67 @@ class CoreLogicTest {
         assertTrue(Geo.mgrsApprox(Double.NaN, Double.NaN).isNotBlank())
         assertEquals("N", Geo.bearingLabel(Double.NaN))
     }
+    @Test fun osintRingsHonestNoFakeBearings() {
+        val sigs = listOf(
+            Signal("wifi:a", Source.WIFI, "(hidden)", "", -51),          // ~15m near
+            Signal("ble:1", Source.BLE, "Platco PR1", "", -71),          // ~35m mid
+            Signal("ble:2", Source.BLE, "tag", "", -73),                 // ~35m mid
+            Signal("ble:3", Source.BLE, "far tag", "", -95),             // 140m
+            Signal("cell:1", Source.CELL, "T-Mobile", "", -94),          // 140m
+            Signal("lan:.27", Source.LAN, "192.168.4.27", ""),           // host, not a place
+            Signal("lan:.30", Source.LAN, "192.168.4.30", ""),
+            Signal("mdns:x", Source.MDNS, "xbox", ""),
+            Signal("verde", Source.VERDE, "verde", ""),
+        )
+        // LAN/hosts never ringed/plotted geographically.
+        assertEquals(4, MapLogic.nonRfCount(sigs))
+        assertTrue(MapLogic.rfSignals(sigs).none { it.source == Source.LAN })
+        val clusters = MapLogic.ringClusters(sigs, 320)
+        assertTrue(clusters.none { it.source == Source.LAN || it.source == Source.MDNS })
+        // BLE mid band clusters into ONE ring of 2, not two fake dots.
+        val bleMid = clusters.single { it.source == Source.BLE && it.band == 1 }
+        assertEquals(2, bleMid.count)
+        // Every RF signal accounted for exactly once.
+        assertEquals(5, clusters.sumOf { it.count })
+        // Bands + beyond-range edge ring.
+        assertEquals(0, MapLogic.bandOf(15.0, 320))
+        assertEquals(3, MapLogic.bandOf(900.0, 320))
+        assertTrue(MapLogic.ringClusters(sigs, 80).any { it.beyond && it.radiusFrac > 0.9 })
+        // Ring radii ordered near<mid<far, all on-map.
+        val radii = clusters.sortedBy { it.band }.map { it.radiusFrac }
+        assertTrue(radii.all { it in 0.08..1.0 })
+        assertTrue(clusters.first { it.band == 0 }.radiusFrac <
+                   clusters.first { it.band == 2 }.radiusFrac)
+    }
+
+    @Test fun identityConstantRefinementManualLocked() {
+        // Xbox manual seeds locked, inference can never overwrite.
+        var db = IdentityLogic.updateAll(emptyMap(), listOf(
+            Signal("lan:24", Source.LAN, "192.168.4.24", "roku ssdp printer")), 1000)
+        val xb = db["192.168.4.24"]!!
+        assertTrue(xb.manualLocked); assertEquals(100, xb.confidence)
+        assertTrue(xb.device.contains("Xbox")); assertEquals("Xbox OS", xb.os)
+        assertTrue(db["192.168.4.30"]!!.manualLocked)
+        // Unknown climbs as evidence accumulates, never drops.
+        val s1 = Signal("lan:161", Source.LAN, "192.168.4.161", "host")
+        db = IdentityLogic.updateAll(db, listOf(s1), 2000)
+        val c1 = db["192.168.4.161"]!!.confidence
+        val s2 = Signal("ssdp:161", Source.SSDP, "192.168.4.161", "Roku SSDP dhcp hostname roku")
+        db = IdentityLogic.updateAll(db, listOf(s2), 3000)
+        val r = db["192.168.4.161"]!!
+        assertTrue(r.confidence > c1); assertTrue(r.device.contains("Roku"))
+        assertEquals("Roku OS", r.os); assertTrue(r.evidence.size >= 3)
+        assertTrue(r.nextEvidence.isNotBlank())
+        db = IdentityLogic.updateAll(db, listOf(s1), 4000)
+        assertTrue(db["192.168.4.161"]!!.confidence >= r.confidence)
+        // BLE HID + OUI inference.
+        val ble = IdentityLogic.merge(null,
+            Signal("ble:1", Source.BLE, "Platco PR1", "hid 1812 microsoft"), 5000)
+        assertTrue(ble.device.contains("HID")); assertTrue(ble.confidence >= 80)
+        // Persistence round-trip preserves lock + evidence.
+        val back = IdentityLogic.decode(IdentityLogic.encode(db))
+        assertEquals(db.size, back.size)
+        assertTrue(back["192.168.4.24"]!!.manualLocked)
+        assertEquals(r.evidence, back["192.168.4.161"]!!.evidence)
+    }
 }

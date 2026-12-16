@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.1.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.1.4", (ROOT/"version.txt").read_text().strip() == "2.1.4")
+check("version 2.3.0", (ROOT/"version.txt").read_text().strip() == "2.3.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -98,7 +98,11 @@ mp=(ui/"MapScreen.kt").read_text()
 check("osint tile failures isolated", "catch (_: Throwable)" in mp and "runCatching {" in mp and "loc!!" not in mp)
 check("osint coarse+passive location", "ACCESS_COARSE_LOCATION" in mp and "PASSIVE_PROVIDER" in mp)
 check("osint bounded tile decode", "2_000_000" in mp and "inJustDecodeBounds" in mp)
-check("osint safe prefs/cap", "safeRange" in mp and "safeBase" in mp and "take(600)" in mp)
+check("osint safe prefs", "safeRange" in mp and "safeBase" in mp)
+check("osint rings not fake dots", "ringClusters" in mp and "spreadAngle" not in mp and "Plotted" not in mp)
+check("osint LAN not plotted", "nonRfCount" in mp and "not plotted" in mp)
+check("osint compact controls+readout", "controlsOpen" in mp and "readoutOpen" in mp and "Nearest" in mp)
+check("osint approved hidden default", "filter { !it.approved }" in mp and "showMine" in mp)
 check("fetchTiles labelled return", "return@coroutineScope Triple(emptyMap(), 0, 9)" in mp)
 geo=(ROOT/"app/src/main/java/com/example/secmon/core/Geo.kt").read_text()
 check("safeRange corrupt->160", "rangeM in 15..640" in geo)
@@ -113,5 +117,13 @@ for lab in ["return@coroutineScope","return@withContext","return@LaunchedEffect"
     check(f"labelled {lab}", lab in joined)
 check("no bare return in coroutineScope fetchTiles",
       "?: return Triple" not in mp and "return@coroutineScope Triple" in mp)
+
+idn=(ROOT/"app/src/main/java/com/example/secmon/core/Identity.kt").read_text()
+check("identity manual Xbox locked", "192.168.4.24" in idn and "192.168.4.30" in idn and "manualLocked" in idn)
+check("identity evidence fusion", all(x in idn for x in ["OUI","mDNS","SSDP","DHCP","BLE","nextEvidence"]))
+app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+check("identity continuous update+persist", "IdentityLogic.updateAll" in app and "saveIdentities" in app)
+dev=(ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
+check("identity UI ID% OS next", "id.line()" in dev and "evidence:" in dev)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

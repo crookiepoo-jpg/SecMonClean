@@ -3,6 +3,8 @@ package com.example.secmon.data
 import android.content.Context
 import com.example.secmon.core.ApprovedSet
 import com.example.secmon.core.LayoutLogic
+import com.example.secmon.core.IdentityLogic
+import com.example.secmon.core.IdentityRecord
 import com.example.secmon.core.TimelineEvent
 import java.security.SecureRandom
 
@@ -78,6 +80,12 @@ class Store(ctx: Context) {
     fun pentestReport(): String = runCatching {
         if (pentestFile.exists()) pentestFile.readText() else ""
     }.getOrDefault("")
+    private val identityFile = ctx.filesDir.resolve("identity-db.tsv")
+    fun identities(): Map<String, IdentityRecord> = runCatching {
+        if (identityFile.exists()) IdentityLogic.decode(identityFile.readText()) else emptyMap()
+    }.getOrDefault(emptyMap())
+    fun saveIdentities(db: Map<String, IdentityRecord>) {
+        runCatching { identityFile.writeText(IdentityLogic.encode(db)) } }
     fun log(kind: String, text: String) {
         runCatching { timelineFile.appendText("${System.currentTimeMillis()}\t$kind\t${text.replace('\t',' ').replace('\n',' ')}\n") }
     }

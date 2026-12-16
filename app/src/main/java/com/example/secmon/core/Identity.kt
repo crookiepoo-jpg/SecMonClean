@@ -1,0 +1,133 @@
+package com.example.secmon.core
+
+/** Persistent signal identity: evidence only accumulates, confidence only climbs.
+ *  Manual labels are locked and never overwritten by inference. Pure/testable. */
+data class IdentityRecord(
+    val key: String, val label: String, val device: String, val os: String,
+    val confidence: Int, val evidence: Set<String> = emptySet(),
+    val manualLocked: Boolean = false, val firstSeen: Long = 0, val lastSeen: Long = 0,
+    val sightings: Int = 0,
+) {
+    val nextEvidence: String get() = IdentityLogic.nextEvidence(this)
+    fun line(): String = "$label · ID $confidence% · $device · OS $os" +
+        if (manualLocked) " · manual🔒" else " · next: $nextEvidence"
+}
+
+object IdentityLogic {
+    private val IP = Regex("""\b(\d{1,3}\.){3}\d{1,3}\b""")
+    fun keyOf(s: Signal): String = FusionLogic.keyOf(s)
+
+    /** Cody's manual identifications, seeded locked forever. */
+    fun seeds(now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> = listOf(
+        "192.168.4.24", "192.168.4.30").associateWith { ip ->
+        IdentityRecord(ip, "Xbox $ip", "Microsoft Xbox console", "Xbox OS",
+            100, setOf("manual:Cody confirmed Xbox"), true, now, now, 1) }
+
+    private data class Rule(val needles: List<String>, val device: String,
+        val os: String, val conf: Int, val ev: String)
+    private val RULES = listOf(
+        Rule(listOf("xbox"), "Microsoft Xbox console", "Xbox OS", 92, "name/service:Xbox"),
+        Rule(listOf("roku"), "Roku TV/box", "Roku OS", 90, "SSDP/mDNS:Roku"),
+        Rule(listOf("eero"), "eero gateway/extender", "eeroOS (Linux)", 90, "SSDP:eero"),
+        Rule(listOf("tcl", "beyondtv", "android tv", "googlecast", "_googlecast"),
+            "Android TV", "Android TV", 88, "mDNS/SSDP:Cast/AndroidTV"),
+        Rule(listOf("airplay", "_airplay", "appletv", "apple tv"), "Apple TV", "tvOS", 88, "mDNS:AirPlay"),
+        Rule(listOf("iphone", "ipad", "004c", "apple"), "Apple device", "iOS/macOS", 72, "BLE/OUI:Apple"),
+        Rule(listOf("samsung", "galaxy"), "Samsung phone/TV", "Android/Tizen", 74, "OUI/name:Samsung"),
+        Rule(listOf("platco", "hid", "1812"), "HID keyboard/mouse", "BLE HID peripheral", 82, "BLE:HID service"),
+        Rule(listOf("fe9f", "fd6f", "tracker", "tile", "airtag"), "BLE tracker/beacon", "BLE tracker firmware", 78, "BLE:tracker service"),
+        Rule(listOf("printer", "_ipp", "ipp"), "Printer", "Printer firmware (Linux-based)", 84, "mDNS:IPP printer"),
+        Rule(listOf("synology", "qnap", "_smb", "smb", "445"), "NAS/file server", "Linux NAS OS", 76, "port/service:SMB"),
+        Rule(listOf("ssh", "8022", "22"), "SSH host", "Linux/Unix likely", 62, "port:SSH"),
+        Rule(listOf("adb", "5555"), "Android debug host", "Android", 86, "port:ADB"),
+        Rule(listOf("verde", "8788"), "Verde node phone", "Android", 94, "node:Verde"),
+        Rule(listOf("tailscale", "100."), "Tailnet peer", "Tailscale client OS unknown", 58, "net:Tailscale"),
+        Rule(listOf("microsoft"), "Microsoft device", "Windows/Xbox OS", 70, "OUI/company:Microsoft"),
+        Rule(listOf("lg"), "LG TV/device", "webOS/Android", 68, "OUI/name:LG"),
+        Rule(listOf("sony"), "Sony TV/device", "Android TV", 70, "OUI/name:Sony"),
+        Rule(listOf("amazon", "echo", "fire"), "Amazon Echo/Fire", "Fire OS", 76, "name/OUI:Amazon"),
+        Rule(listOf("google", "chromecast", "nest"), "Google/Nest/Chromecast", "Android/Cast OS", 74, "mDNS/OUI:Google"),
+    )
+    private val OUI = mapOf(
+        "00:50:f2" to "Microsoft", "7c:ed:8d" to "Microsoft", "98:5f:d3" to "Microsoft",
+        "b8:27:eb" to "Raspberry Pi", "dc:a6:32" to "Raspberry Pi", "e4:5f:01" to "Raspberry Pi",
+        "00:17:88" to "Philips Hue", "ec:fa:bc" to "Espressif ESP", "24:0a:c4" to "Espressif ESP",
+        "d8:a0:1d" to "Roku", "b0:a7:37" to "Roku", "cc:6d:a0" to "Roku")
+
+    fun evidenceOf(s: Signal): Set<String> {
+        val t = "${s.label} ${s.detail} ${s.sensors}".lowercase()
+        val ev = mutableSetOf("source:${s.source}")
+        RULES.forEach { r -> if (r.needles.any { it in t }) ev += r.ev }
+        OUI.forEach { (oui, vendor) -> if (oui in t) ev += "OUI:$vendor" }
+        IP.find(t)?.value?.let { ev += "ip:$it" }
+        if ("hostname" in t || "dhcp" in t) ev += "DHCP:hostname"
+        if (s.source == Source.MDNS) ev += "mDNS:service"
+        if (s.source == Source.SSDP) ev += "SSDP:device"
+        if (s.source == Source.BLE) ev += "BLE:advert"
+        if (s.source == Source.WIFI) ev += "WiFi:BSSID/SSID"
+        return ev
+    }
+
+    fun infer(s: Signal, evidence: Set<String>): Triple<String, String, Int> {
+        val t = ("${s.label} ${s.detail} ${s.sensors} " + evidence.joinToString(" ")).lowercase()
+        val hit = RULES.filter { r -> r.needles.any { it in t } }.maxByOrNull { it.conf }
+        val ouiVendor = OUI.entries.firstOrNull { it.key in t }?.value
+        val base = hit?.conf ?: if (ouiVendor != null) 55 else 25
+        val bonus = (evidence.size - 1).coerceAtLeast(0) * 4 +
+            if (s.sensors.contains("+")) 8 else 0
+        return Triple(hit?.device ?: ouiVendor?.let { "$it device" } ?: "Unknown ${s.source} signal",
+            hit?.os ?: "unknown", (base + bonus).coerceAtMost(98))
+    }
+
+    /** Merge one sighting. Manual locked: label/device/OS/confidence frozen,
+     *  evidence/sightings still accumulate. Confidence never decreases. */
+    fun merge(old: IdentityRecord?, s: Signal, now: Long = System.currentTimeMillis()): IdentityRecord {
+        val ev = (old?.evidence ?: emptySet()) + evidenceOf(s)
+        if (old?.manualLocked == true) return old.copy(evidence = ev,
+            lastSeen = now, sightings = old.sightings + 1)
+        val (device, os, conf) = infer(s, ev)
+        val better = conf >= (old?.confidence ?: 0)
+        return IdentityRecord(keyOf(s),
+            label = if (better && s.label.isNotBlank()) s.label else old?.label ?: s.label,
+            device = if (better) device else old!!.device,
+            os = if (better) os else old!!.os,
+            confidence = maxOf(conf, old?.confidence ?: 0), evidence = ev,
+            firstSeen = old?.firstSeen?.takeIf { it > 0 } ?: now, lastSeen = now,
+            sightings = (old?.sightings ?: 0) + 1)
+    }
+
+    fun updateAll(db: Map<String, IdentityRecord>, signals: List<Signal>,
+                  now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
+        val out = (seeds(now) + db).toMutableMap() // stored manual wins over seed copy
+        FusionLogic.fuse(signals).forEach { s -> out[keyOf(s)] = merge(out[keyOf(s)], s, now) }
+        return out
+    }
+
+    fun nextEvidence(r: IdentityRecord): String = when {
+        r.manualLocked -> "locked — manual ID final"
+        r.confidence >= 95 -> "confirm model/firmware banner"
+        r.evidence.none { it.startsWith("OUI") } -> "MAC OUI vendor"
+        r.evidence.none { it.startsWith("mDNS") || it.startsWith("SSDP") } -> "mDNS/SSDP service"
+        r.evidence.none { it.startsWith("DHCP") } -> "DHCP hostname"
+        r.evidence.none { it.startsWith("port") } -> "open-port fingerprint"
+        else -> "repeat sightings + banner"
+    }
+
+    // TSV persistence, no JSON/Android deps. Fields escaped.
+    private fun esc(s: String) = s.replace("%", "%25").replace("\t", "%09")
+        .replace("\n", "%0A").replace(",", "%2C")
+    private fun unesc(s: String) = s.replace("%2C", ",").replace("%0A", "\n")
+        .replace("%09", "\t").replace("%25", "%")
+    fun encode(db: Map<String, IdentityRecord>): String = db.values
+        .sortedBy { it.key }.joinToString("\n") { r -> listOf(r.key, r.label, r.device, r.os,
+            r.confidence.toString(), r.evidence.joinToString(",") { esc(it) },
+            if (r.manualLocked) "1" else "0", r.firstSeen.toString(),
+            r.lastSeen.toString(), r.sightings.toString()).joinToString("\t") { esc(it) } }
+    fun decode(text: String): Map<String, IdentityRecord> = text.lines()
+        .mapNotNull { line -> val p = line.split("\t").map { unesc(it) }
+            if (p.size < 10) null else IdentityRecord(p[0], p[1], p[2], p[3],
+                p[4].toIntOrNull() ?: 0,
+                if (p[5].isBlank()) emptySet() else p[5].split(",").map { unesc(it) }.toSet(),
+                p[6] == "1", p[7].toLongOrNull() ?: 0, p[8].toLongOrNull() ?: 0,
+                p[9].toIntOrNull() ?: 0) }.associateBy { it.key }
+}

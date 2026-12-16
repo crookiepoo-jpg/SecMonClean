@@ -81,6 +81,38 @@ object MapLogic {
         estRangeM.isFinite() && estRangeM > rangeM.coerceAtLeast(1)
     /** Cache key: base+zoom+tile. Same tile never re-fetched in a session. */
     fun tileKey(base: String, zoom: Int, x: Int, y: Int): String = "$base/$zoom/$y/$x"
+    /** Only RF sources have a range estimate worth ringing around the user.
+     *  LAN/mDNS/SSDP/Tailscale/Verde/TV are network hosts, not places:
+     *  never plotted geographically (v2.2 — fake LAN dots killed). */
+    fun isRf(source: Source): Boolean = source in listOf(Source.WIFI, Source.BLE, Source.CELL)
+    fun rfSignals(signals: List<Signal>): List<Signal> = signals.filter { isRf(it.source) }
+    fun nonRfCount(signals: List<Signal>): Int = signals.count { !isRf(it.source) }
+
+    /** One honest range ring: count of RF signals of one source in one
+     *  distance band. No bearing exists, so no dot position is invented —
+     *  the ring IS the location claim ("somewhere this far out"). */
+    data class RingCluster(val source: Source, val band: Int, val count: Int,
+                           val radiusFrac: Double, val beyond: Boolean, val nearestM: Double)
+    /** Bands: 0 near <=20m, 1 <=60m, 2 <=range, 3 beyond range (edge ring). */
+    fun bandOf(estRangeM: Double, rangeM: Int): Int = when {
+        !estRangeM.isFinite() -> 1
+        estRangeM <= 20.0 -> 0
+        estRangeM <= 60.0 -> 1
+        estRangeM <= rangeM.coerceAtLeast(1) -> 2
+        else -> 3
+    }
+    fun ringClusters(signals: List<Signal>, rangeM: Int): List<RingCluster> =
+        rfSignals(signals).groupBy { it.source to bandOf(it.estRangeM, rangeM) }
+            .map { (key, group) ->
+                val nearest = group.minOf { if (it.estRangeM.isFinite()) it.estRangeM else 60.0 }
+                // Ring sits at the band's representative radius, nudged per
+                // source so WiFi/BLE/Cell rings don't paint over each other.
+                val base = when (key.second) { 0 -> 0.16; 1 -> 0.42; 2 -> 0.72; else -> 0.97 }
+                val nudge = when (key.first) { Source.WIFI -> -0.035; Source.CELL -> 0.035; else -> 0.0 }
+                RingCluster(key.first, key.second, group.size,
+                    (base + nudge).coerceIn(0.08, 1.0), key.second == 3, nearest)
+            }.sortedWith(compareBy({ it.band }, { it.source.name }))
+
     /** Nearest-first, capped for the readout so it never hogs the map. */
     fun nearest(signals: List<Signal>, cap: Int): List<Signal> =
         signals.sortedBy { if (it.estRangeM.isFinite()) it.estRangeM else Double.MAX_VALUE }.take(cap.coerceIn(0, 100))

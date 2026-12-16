@@ -16,6 +16,7 @@ class AppState(ctx: Context) {
     val vault = Vault(ctx)
     val bridge = Bridge(store, File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "secmon-bridge"), scanner)
     var signals by mutableStateOf<List<Signal>>(emptyList())
+    var identities by mutableStateOf(store.identities())
     var statuses by mutableStateOf<List<SourceStatus>>(emptyList())
     var scanning by mutableStateOf(store.scanOn)
     var safeMode by mutableStateOf(store.safeMode)
@@ -146,6 +147,10 @@ class AppState(ctx: Context) {
             val next = scanner.signals.map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
             // Only publish on real change: identical lists recomposed every screen.
             if (next.map { it.copy(lastSeen = 0) } != signals.map { it.copy(lastSeen = 0) }) signals = next
+            // Constant identification: every refresh fuses evidence into the
+            // persistent DB; manual labels locked, confidence only climbs.
+            val merged = IdentityLogic.updateAll(identities, next)
+            if (merged != identities) { identities = merged; store.saveIdentities(merged) }
             if (scanner.statuses != statuses) statuses = scanner.statuses
         }
     }
