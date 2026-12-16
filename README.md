@@ -1,4 +1,4 @@
-# CORE 2.3.0 — SecMon + Verde Portal + HUB, one product
+# CORE 2.3.1 — SecMon + Verde Portal + HUB, one product
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,
 prefs/token/layout/approvals survive. Verde Portal and HUB are no longer
@@ -18,16 +18,17 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
   Token login LAN `192.168.4.26:8788` then tailnet `100.86.112.88:8788`,
   token Keystore-encrypted, deep-link `core://connect?token=…`
   (legacy `verdeportal://connect` still works).
-- **Devices** — group table (Samsung parent, verde/TV peers), Mesh/ADB
-  shield state + WAN, fused scan devices with Approve, Timeline.
+- **Devices** — group table (Samsung parent, verde/TV peers), Mesh state
+  (shield/gate removed: verde node/ssh, TV ssh/receiver, proxy, LAN ADB
+  exposure) + WAN, fused scan devices with Approve, Timeline.
 - **Exec** (v2.1, replaces Console UI) — whitehat executive offense/defense:
   posture score/grade, pentest/deep-scan/import, Guard LOCK/CHECK/UNLOCK,
   Safe Mode, connection manager (Samsung parent, verde/TV peers, router,
-  WAN), ADB gate open-15m (two-tap) / close via Bridge, 7 pipelines
+  WAN), Mesh proxy start / Mesh upgrade TV+verde via Bridge, 7 pipelines
   (RF assess · pentest deep · investigate · mesh verify · server push ·
   stream · report), executive report generate/copy/share. Bridge remains
   internal backend; internal commands `exec report`, `conn status`,
-  `pipe <id>`, `gate open|close`, `scope <host>` (own LAN/tailnet only,
+  `pipe <id>`, `mesh check|proxy start|upgrade`, `scope <host>` (own LAN/tailnet only,
   public targets refused info-only).
 
 ## Preserved, not duplicated

@@ -17,12 +17,11 @@ import com.example.secmon.core.Severity
 import com.example.secmon.core.VerdeLogic
 
 /** Executive tab (v2.1, replaces Console UI): whitehat offense/defense,
- *  connection manager/manipulator, pipelines, server/streaming, ADB gate.
+ *  connection manager/manipulator, pipelines, server/streaming, mesh (no shield/gate).
  *  Bridge stays internal backend; every tap shows feedback. */
 @Composable
 fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
     val ctx = LocalContext.current
-    var confirmGate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { state.meshCheck() }
     val crit = state.pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
     val high = state.pentestResult?.findings?.count { it.severity == Severity.HIGH } ?: 0
@@ -120,15 +119,32 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(if (confirmGate) "TAP AGAIN: OPEN GATE 15m" else "ADB gate open 15m", {
-                    if (confirmGate) { confirmGate = false; state.queuePipe("gate-open") }
-                    else { confirmGate = true
-                        state.execFeedback = "Gate open exposes ADB inside mesh 15m — tap again to confirm" }
-                }, Modifier.weight(1f), color = Mx.Amber)
-                BigButton("Gate close", { confirmGate = false; state.queuePipe("gate-close") },
+                BigButton("Mesh proxy start", { state.queuePipe("mesh-proxy-start") },
+                    Modifier.weight(1f), color = Mx.Amber)
+                BigButton("Mesh upgrade TV+verde", { state.queuePipe("mesh-upgrade") },
                     Modifier.weight(1f))
             }
-            Text("ADB binds LAN-wide while debugging is on — shielded = gate shut / debugging off, not invisible.",
+            Text("Mesh (shield/gate removed): verde node " +
+                (if (state.meshVerdeNode == true) "UP" else "?") + " · verde ssh " +
+                (if (state.meshVerdeSsh == true) "UP" else "?") + " · TV ssh " +
+                (if (state.meshTvSsh == true) "UP" else "?") + " · proxy " +
+                (if (state.meshProxy == true) "UP" else "?") +
+                ". LAN ADB open = exposed, no auto-off — debugging OFF steady-state.",
+                color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (state.meshVerdeAdb == true || state.meshTvAdb == true) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.meshVerdeAdb == true)
+                        BigButton("Fix: verde debugging OFF",
+                            { state.queuePipe("adb-off-verde") }, Modifier.weight(1f), color = Mx.Bad)
+                    if (state.meshTvAdb == true)
+                        BigButton("Fix: TV debugging OFF",
+                            { state.queuePipe("adb-off-tv") }, Modifier.weight(1f), color = Mx.Bad)
+                }
+                BigButton("Verify mesh", { state.meshCheck(force = true)
+                    state.execFeedback = "Verifying mesh paths…" }, Modifier.fillMaxWidth())
+            }
+            Text("Remedy buttons queue via Bridge with feedback; Verify re-probes.",
                 color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.3.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.3.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.3.0", (ROOT/"version.txt").read_text().strip() == "2.3.0")
+check("version 2.3.1", (ROOT/"version.txt").read_text().strip() == "2.3.1")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -79,11 +79,11 @@ check("posture+report", "fun posture" in exec_kt and "fun report" in exec_kt)
 es = (ui/"ExecutiveScreen.kt").read_text()
 check("exec screen sections", all(s in es for s in
       ["Posture","Offense","Defense","Connection manager","Pipelines","Executive report"]))
-check("gate two-tap", "TAP AGAIN: OPEN GATE" in es)
+check("exec mesh no gate", "Mesh proxy start" in es and "OPEN GATE" not in es and "confirmGate" not in es)
 app = (ui/"AppState.kt").read_text()
 check("queuePipe+report", "fun queuePipe" in app and "fun generateExecutiveReport" in app)
 check("internal exec cmds", all(s in app for s in
-      ['"exec report"','"conn status"','"gate open"','"scope "']))
+      ['"exec report"','"conn status"','"mesh proxy start"','"scope "']))
 def authorized(host):
     p=[int(x) for x in host.split(".")]
     return p[0]==127 or p[0]==10 or (p[0]==192 and p[1]==168) or \
@@ -125,5 +125,16 @@ app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("identity continuous update+persist", "IdentityLogic.updateAll" in app and "saveIdentities" in app)
 dev=(ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
 check("identity UI ID% OS next", "id.line()" in dev and "evidence:" in dev)
+check("mesh probes node/ssh/agent/proxy", all(x in app for x in
+      ["meshVerdeNode","meshVerdeSsh","meshTvSsh","meshTvAgent","meshProxy","15557"]))
+check("devices mesh no shield", "Mesh (shield/gate removed)" in dev
+      and "adb-shield status" not in dev and "gate open" not in dev)
+check("posture no shield wording", "ADB shielded" not in exec_kt
+      and "no shield auto-off" in exec_kt)
+check("remedy fix buttons devices", dev.count("FixChip(") >= 7
+      and "adb-off-verde" in dev and "adb-off-tv" in dev and "Verify: mesh check" in dev)
+check("remedy pipes execute+feedback", all(x in app for x in
+      ['"adb-off-verde"','"adb-off-tv"',"adb_wifi_enabled 0","meshFeedback"]))
+check("exec threat fix buttons", "Fix: verde debugging OFF" in es and "Verify mesh" in es)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: ' + str(fails)}")
 sys.exit(1 if fails else 0)

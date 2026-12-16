@@ -35,7 +35,7 @@ object ExecutiveLogic {
         Pipe("rf-assess", "RF assess", "Refresh RF scan + mesh check, digest verdict"),
         Pipe("pentest-deep", "Pentest deep (nmap)", "Bridge nmap service scan, own /24 only"),
         Pipe("investigate", "Investigate", "HUB flagship investigation via Bridge"),
-        Pipe("mesh-verify", "Mesh verify", "ADB verde/TV + WAN gate check"),
+        Pipe("mesh-verify", "Mesh verify", "Verde node/ssh · TV ssh/agent · proxy · LAN ADB"),
         Pipe("server-push", "Server push", "Push node/Guard bundle to verde, ADB off"),
         Pipe("stream", "Stream", "Connect verde camera stream"),
         Pipe("report", "Executive report", "Generate posture + findings report"),
@@ -47,7 +47,7 @@ object ExecutiveLogic {
         "Report" to "Executive report: findings ranked, fixes attached, scope stated",
     )
     val DEFENSE_PLAYBOOK = listOf(
-        "Shield" to "ADB gate shut by default; open 15m inside mesh only, then close",
+        "Mesh" to "Shield/gate removed: tailnet direct + Samsung proxy; debugging OFF steady-state",
         "Guard" to "Verde LOCK/CHECK from Samsung only; intrusion alerts immediate",
         "Approve mine" to "Own gear hidden from OSINT/Home, still audited in Pentest/Network",
         "Safe Mode" to "One tap: scanning posture hardened, attention list front",
@@ -57,9 +57,9 @@ object ExecutiveLogic {
                 bridgeOn: Boolean, scanning: Boolean,
                 critical: Int, high: Int, unapprovedStrong: Int): Posture {
         var score = 100; val reasons = mutableListOf<String>()
-        if (verdeAdbOpen == true) { score -= 25; reasons += "ADB OPEN on verde LAN (-25) — close gate / debugging off" }
-        if (tvAdbOpen == true) { score -= 25; reasons += "ADB OPEN on TV LAN (-25) — close gate / debugging off" }
-        if (verdeAdbOpen == false && tvAdbOpen == false) reasons += "ADB shielded: verde+TV 5555 closed ✓"
+        if (verdeAdbOpen == true) { score -= 25; reasons += "ADB OPEN on verde LAN (-25) — exposed, no shield auto-off; debugging off" }
+        if (tvAdbOpen == true) { score -= 25; reasons += "ADB OPEN on TV LAN (-25) — exposed, no shield auto-off; debugging off" }
+        if (verdeAdbOpen == false && tvAdbOpen == false) reasons += "ADB closed on verde+TV LAN ✓ (mesh via ssh/node/proxy)"
         if (!verdeLive) { score -= 10; reasons += "Verde node not LIVE (-10) — Connect in Verde/Exec" }
         else reasons += "Verde node LIVE ✓"
         if (!scanning) { score -= 10; reasons += "Scanning off — signals stale (-10)" }
@@ -76,14 +76,14 @@ object ExecutiveLogic {
 
     fun nodes(verdePhase: String, verdeBase: String, verdeAdbOpen: Boolean?,
               tvAdbOpen: Boolean?, bridgeOn: Boolean, wanIp: String): List<ConnNode> = listOf(
-        ConnNode("samsung", "Samsung", "parent / gatekeeper", "this phone",
+        ConnNode("samsung", "Samsung", "parent", "this phone",
             if (bridgeOn) "BRIDGE ON" else "BRIDGE OFF", "CORE + RF sensor + Bridge pipelines"),
         ConnNode("verde", "Verde", "peer server", verdeBase.ifBlank { "192.168.4.26:8788" },
             verdePhase, "camera · Guard · node 8788 · ADB " +
                 when (verdeAdbOpen) { true -> "OPEN!"; false -> "closed ✓"; null -> "?" }),
         ConnNode("tv", "TV BeyondTV5", "peer (untrusted)", "192.168.4.23",
-            when (tvAdbOpen) { true -> "ADB OPEN!"; false -> "SHIELDED"; null -> "?" },
-            "TV Agent · Cast · ADB inside gate only"),
+            when (tvAdbOpen) { true -> "ADB OPEN!"; false -> "MESH"; null -> "?" },
+            "TV Agent · ssh 2222 · ADB via Samsung proxy :15556"),
         ConnNode("router", "Router / eero", "gateway", "192.168.4.1", "LAN",
             "UPnP/WPS/remote-admin off is the goal"),
         ConnNode("wan", "WAN", "outside", wanIp.ifBlank { "unknown" },

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.1 — Mesh upgrade incorporated (shield/gate removed)
+- Devices Mesh + Exec connection manager now show direct mesh status:
+  verde node :8788, verde ssh :8022 tailnet, TV ssh :2222, TV receiver
+  :8787, Samsung mesh proxy :15557, LAN ADB exposure. No shield/gate.
+- Gate open/close buttons + commands retired (honest "removed" reply);
+  Exec buttons: Mesh proxy start, Mesh upgrade TV+verde (Bridge-queued).
+- Posture/digest wording: LAN ADB open = exposed, no shield auto-off;
+  debugging OFF steady-state. Pair with mesh-upgrade-v1.0.0.zip.
+
 ## 2.3.0 — Constant signal identification
 - Persistent identity DB (identity-db.tsv): every refresh fuses OUI/mDNS/SSDP/DHCP/ports/BLE/WiFi evidence; device+OS confidence only climbs; manual Xbox .24/.30 locked 100% never overwritten; Devices shows ID%/OS/next evidence.
 

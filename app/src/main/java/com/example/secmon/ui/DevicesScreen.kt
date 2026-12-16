@@ -14,14 +14,14 @@ import com.example.secmon.core.IdentityLogic
 import com.example.secmon.core.Source
 
 /** CORE Devices + Mesh: group table, Samsung parent, verde/TV peers,
- *  ADB shield state, way-in for every row. */
+ *  mesh state (shield/gate removed), way-in for every row. */
 @Composable
 fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
     var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     LaunchedEffect(Unit) { state.meshCheck() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("DEVICES", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Samsung parent · verde + TV equal peers · gate shut = no ADB outside",
+        Text("Samsung parent · verde + TV equal peers · tailnet mesh, no shield/gate",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -32,7 +32,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
         if (seg == "timeline") { TimelineScreen(state); return@Column }
         SectionTitle("Core group")
         Card(Modifier.fillMaxWidth()) {
-            KV("☀ Samsung (parent)", "192.168.4.28 · 100.68.211.98 · gatekeeper")
+            KV("☀ Samsung (parent)", "192.168.4.28 · 100.68.211.98 · mesh proxy :15555/:15556/:15557")
             KV("Verde .26 (peer)", "192.168.4.26 · 100.86.112.88 · node/camera/guard · " +
                 if (state.verdeState.phase == "LIVE") "UP" else state.verdeState.phase)
             KV("TV .23 TCL (peer)", "192.168.4.23 · Cast/receiver · 2 Xbox / 4 TV household")
@@ -42,25 +42,48 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
         if (seg == "mesh") {
-            SectionTitle("Mesh / ADB shield")
+            SectionTitle("Mesh (shield/gate removed)")
             Card(Modifier.fillMaxWidth()) {
-                AdbKv("ADB verde :5555", state.meshVerdeAdb)
-                AdbKv("ADB TV :5555", state.meshTvAdb)
+                MeshKv("Verde node :8788", state.meshVerdeNode)
+                if (state.meshVerdeNode != true) FixChip("Fix: connect + server-push status") {
+                    state.verdeConnect(); state.queuePipe("server-push") }
+                MeshKv("Verde ssh :8022 (tailnet)", state.meshVerdeSsh)
+                if (state.meshVerdeSsh != true) FixChip("Fix: mesh upgrade verde") {
+                    state.queuePipe("mesh-upgrade") }
+                MeshKv("TV ssh :2222", state.meshTvSsh)
+                if (state.meshTvSsh != true) FixChip("Fix: mesh upgrade TV") {
+                    state.queuePipe("mesh-upgrade") }
+                MeshKv("TV receiver :8787", state.meshTvAgent)
+                if (state.meshTvAgent != true) FixChip("Fix: mesh upgrade TV (agent relaunch)") {
+                    state.queuePipe("mesh-upgrade") }
+                MeshKv("Mesh proxy :15557", state.meshProxy)
+                if (state.meshProxy != true) FixChip("Fix: start mesh proxy") {
+                    state.queuePipe("mesh-proxy-start") }
+                AdbKv("ADB verde LAN :5555", state.meshVerdeAdb)
+                if (state.meshVerdeAdb == true) FixChip("Fix now: verde debugging OFF") {
+                    state.queuePipe("adb-off-verde") }
+                AdbKv("ADB TV LAN :5555", state.meshTvAdb)
+                if (state.meshTvAdb == true) FixChip("Fix now: TV debugging OFF") {
+                    state.queuePipe("adb-off-tv") }
+                if (state.meshFeedback.isNotBlank())
+                    Text(state.meshFeedback, color = Mx.Phosphor, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp))
                 KV("WAN public IP", state.wanIp.ifBlank { "not checked" })
                 KV("Bridge", if (state.bridge.running) "ON :47821 localhost token" else "OFF")
                 KV("Verde route", state.verdeState.base.ifBlank { "not connected" })
-                Text("ADB has no source-IP allowlist: shielded = debugging OFF + " +
-                    "watchdog auto-off + Samsung gate window, not invisible while ON.",
+                Text("No shield/gate: proxy is tailnet-bind + tailnet-source only. " +
+                    "While debugging is ON, LAN :5555 is exposed and nothing auto-offs it — OFF steady-state.",
                     color = Mx.Amber, fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
-            BigButton("Mesh check", { state.meshCheck(force = true) }, Modifier.fillMaxWidth())
+            BigButton("Verify: mesh check", { state.meshCheck(force = true)
+                state.meshFeedback = "Verifying mesh paths…" }, Modifier.fillMaxWidth())
             SectionTitle("Termux mesh commands")
             Card(Modifier.fillMaxWidth()) {
-                SelectableText("vpn-mesh verify\nvpn-mesh gate open 15\nvpn-mesh gate close\n" +
-                    "trust-mesh dashboard\nadb-shield status\nssh verde\nmesh-shell status",
+                SelectableText("mesh status\nmesh upgrade-all\nmesh proxy start\n" +
+                    "ssh verde\nssh tv\ntrust-mesh dashboard\nmesh-shell status",
                     fontSize = 12.sp)
-                CopyChip("Copy commands", "vpn-mesh verify")
+                CopyChip("Copy commands", "mesh status")
             }
         } else {
             SectionTitle("Seen this scan (fused, way-in in Scan digest)")
@@ -102,8 +125,25 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
 @Composable
 private fun AdbKv(label: String, open: Boolean?) {
     KV(label, when (open) {
-        true -> "OPEN — CRITICAL, debugging OFF or gate window only"
-        false -> "closed ✓ shielded"
+        true -> "OPEN — CRITICAL, exposed on LAN (no shield auto-off), debugging OFF"
+        false -> "closed ✓ steady state"
         null -> "not checked — tap Mesh check"
     })
+}
+
+@Composable
+private fun MeshKv(label: String, open: Boolean?) {
+    KV(label, when (open) {
+        true -> "OPEN ✓ mesh path up"
+        false -> "closed — mesh upgrade / wake peer"
+        null -> "not checked — tap Mesh check"
+    })
+}
+
+/** Cody rule: every error/threat gets a functional button that starts the
+ *  remedy execution (feedback in meshFeedback, Verify re-probes). */
+@Composable
+private fun FixChip(label: String, onFix: () -> Unit) {
+    Chip(label, false) { onFix() }
+    Spacer(Modifier.height(4.dp))
 }

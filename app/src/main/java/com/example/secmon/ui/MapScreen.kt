@@ -302,7 +302,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/2.3.0 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/2.3.1 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0

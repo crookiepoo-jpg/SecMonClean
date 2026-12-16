@@ -42,6 +42,13 @@ class AppState(ctx: Context) {
     var verdeBusy by mutableStateOf(false)
     var meshVerdeAdb by mutableStateOf<Boolean?>(null)
     var meshTvAdb by mutableStateOf<Boolean?>(null)
+    // Mesh upgrade v2.3.1: shield/gate removed — direct tailnet paths.
+    var meshVerdeNode by mutableStateOf<Boolean?>(null)
+    var meshVerdeSsh by mutableStateOf<Boolean?>(null)
+    var meshTvSsh by mutableStateOf<Boolean?>(null)
+    var meshTvAgent by mutableStateOf<Boolean?>(null)
+    var meshProxy by mutableStateOf<Boolean?>(null)
+    var meshFeedback by mutableStateOf("")
     var wanIp by mutableStateOf("")
     private var meshCheckedAt = 0L
     private var meshBusy = false
@@ -74,7 +81,7 @@ class AppState(ctx: Context) {
             System.currentTimeMillis() - meshCheckedAt < 60_000) return
         meshBusy = true
         coreScope.launch {
-            val (v, t, wan) = withContext(Dispatchers.IO) {
+            val mesh = withContext(Dispatchers.IO) {
                 fun open(host: String, port: Int) = runCatching {
                     java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 900); true }
                 }.getOrDefault(false)
@@ -84,11 +91,22 @@ class AppState(ctx: Context) {
                     c.connectTimeout = 4000; c.readTimeout = 4000
                     c.inputStream.bufferedReader().readText().trim().also { c.disconnect() }
                 }.getOrDefault("")
-                Triple(open("192.168.4.26", 5555), open("192.168.4.23", 5555), wan)
+                // verde node/ssh tailnet-first, TV ssh/agent LAN, Samsung
+                // mesh proxy status :15557, LAN ADB exposure (no shield).
+                listOf(open("192.168.4.26", 5555), open("192.168.4.23", 5555),
+                    open("100.86.112.88", 8788) || open("192.168.4.26", 8788),
+                    open("100.86.112.88", 8022), open("192.168.4.23", 2222),
+                    open("192.168.4.23", 8787), open("100.68.211.98", 15557)) to wan
             }
-            meshVerdeAdb = v; meshTvAdb = t; if (wan.isNotBlank()) wanIp = wan
+            val (probes, wan) = mesh
+            meshVerdeAdb = probes[0]; meshTvAdb = probes[1]
+            meshVerdeNode = probes[2]; meshVerdeSsh = probes[3]
+            meshTvSsh = probes[4]; meshTvAgent = probes[5]; meshProxy = probes[6]
+            if (wan.isNotBlank()) wanIp = wan
             meshCheckedAt = System.currentTimeMillis(); meshBusy = false
-            store.log("mesh", "verdeAdb=$v tvAdb=$t wan=${wan.ifBlank { "?" }}")
+            store.log("mesh", "node=$meshVerdeNode verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
+                "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
+                "wan=${wan.ifBlank { "?" }} shield=removed")
         }
     }
     var requestPerms: (List<String>) -> Unit = {}
@@ -308,21 +326,27 @@ class AppState(ctx: Context) {
                 "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'")
                 .let { "investigate queued ${it.id} (helper must be polling)" }
             "mesh-verify" -> { meshCheck(force = true)
-                "mesh verify running: ADB verde/TV 5555 + WAN (gate shut = both closed)" }
+                "mesh verify running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
             "server-push" -> bridge.enqueue(
                 "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'")
                 .let { "server-push status queued ${it.id} (helper must be polling)" }
             "stream" -> { verdeConnect(); "verde stream connecting — camera in Verde tab" }
             "report" -> { generateExecutiveReport(); "executive report generated below" }
-            "gate-open" -> bridge.enqueue(
-                "mesh-gate open 15m 2>/dev/null || vpn-adb-mesh open 15m 2>/dev/null || echo 'gate tool not installed — install VPN ADB Mesh, then retry'")
-                .let { "ADB gate OPEN 15m queued ${it.id} — close it when done" }
-            "gate-close" -> bridge.enqueue(
-                "mesh-gate close 2>/dev/null || vpn-adb-mesh close 2>/dev/null || echo 'gate tool not installed — debugging off on verde/TV keeps ADB shielded'")
-                .let { "ADB gate CLOSE queued ${it.id}" }
+            "mesh-proxy-start" -> bridge.enqueue(
+                "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'")
+                .let { "mesh proxy start queued ${it.id} (helper must be polling)" }
+            "adb-off-verde" -> bridge.enqueue(
+                "adb connect 100.86.112.88:5555 >/dev/null 2>&1; adb -s 100.86.112.88:5555 shell settings put global adb_wifi_enabled 0; adb disconnect 100.86.112.88:5555; echo verde wireless-debugging OFF sent — verify in CORE Devices > Mesh check")
+                .let { "Fix queued ${it.id}: verde debugging OFF via ADB — then Mesh check to verify :5555 closed" }
+            "adb-off-tv" -> bridge.enqueue(
+                "adb connect 192.168.4.23:5555 >/dev/null 2>&1; adb -s 192.168.4.23:5555 shell settings put global adb_wifi_enabled 0; adb disconnect 192.168.4.23:5555; echo TV wireless-debugging OFF sent — verify in CORE Devices > Mesh check")
+                .let { "Fix queued ${it.id}: TV debugging OFF via ADB — then Mesh check to verify :5555 closed" }
+            "mesh-upgrade" -> bridge.enqueue(
+                "mesh upgrade-all 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh upgrade-all || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'")
+                .let { "mesh upgrade-all queued ${it.id} (helper must be polling)" }
             else -> "unknown pipeline: $id"
         }
-        execFeedback = out; store.log("exec", "$id: $out"); return out
+        execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
     }
     fun generateExecutiveReport(): String {
         val crit = pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
@@ -367,8 +391,10 @@ class AppState(ctx: Context) {
                 meshVerdeAdb, meshTvAdb, bridge.running, wanIp)
                 .joinToString("\n") { "${it.label} [${it.role}] ${it.endpoint} — ${it.state}" }
             cmd.startsWith("pipe ") -> queuePipe(cmd.removePrefix("pipe ").trim())
-            cmd == "gate open" -> queuePipe("gate-open")
-            cmd == "gate close" -> queuePipe("gate-close")
+            cmd == "gate open" || cmd == "gate close" ->
+                "gate/shield removed (mesh upgrade) — mesh is always on, tailnet-only proxy. Try: mesh check"
+            cmd == "mesh proxy start" -> queuePipe("mesh-proxy-start")
+            cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
             cmd.startsWith("scope ") -> ScopeGuard.verdict(cmd.removePrefix("scope ").trim())
             cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,
                 HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb, meshTvAdb,
@@ -381,8 +407,8 @@ class AppState(ctx: Context) {
             cmd == "verde check" -> { verdeCommand("CHECK NODE", "/guard/check",
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
-                "mesh check running: ADB verde/TV 5555 + WAN (gate shut = both closed)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · gate open|close · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+                "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

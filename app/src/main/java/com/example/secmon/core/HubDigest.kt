@@ -145,7 +145,7 @@ object HubDigest {
                     true -> "OPEN"; false -> "closed"; null -> "not checked" },
                     "listed, never auto-used", null,
                     if (open == true) "CRITICAL" else if (open == null) "WARNING" else "OK",
-                    "ADB shell — Samsung gate window only, debugging OFF steady-state",
+                    "ADB shell — mesh proxy/tailnet; LAN open = exposed (no shield), debugging OFF steady-state",
                     "TCP 5555 check")
             }
         out += DigestRow("Verde", if (verdeUp) "server UP · 192.168.4.26 / 100.86.112.88" else "server DOWN/unknown",
@@ -156,7 +156,7 @@ object HubDigest {
         val tv = signals.firstOrNull { it.source == Source.TV }
         out += DigestRow("TV", tv?.let { "BeyondTV5 ${it.detail}" } ?: "BeyondTV5 .23 not seen this scan",
             "TCL · Cast/receiver", null, if (tvAdbOpen == true) "CRITICAL" else "OK",
-            "Cast/ADB/receiver — ADB inside gate only", "port check 8008/8443/5555")
+            "Cast/receiver/ssh — ADB via Samsung proxy :15556", "port check 8008/8443/5555")
         out += DigestRow("SecMon", "Bridge " + if (bridgeOn) "ON :47821" else "OFF",
             "RF/BLE live pull for HUB + Termux shell", null,
             if (bridgeOn) "OK" else "WARNING",
