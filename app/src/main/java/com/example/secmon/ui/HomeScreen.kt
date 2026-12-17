@@ -7,18 +7,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.example.secmon.core.MeshGuardLogic
 import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 import kotlinx.coroutines.delay
 
-/** CORE v3.0.0 Home: ONE screen, no scroll. Live 3-device digest +
+/** CORE v3.1.0 Home: ONE screen, no scroll. Live 3-device digest +
  *  exactly five buttons. Every capability stays reachable once, in
  *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
  *  auto-disabled; it is left running. */
 @Composable
 fun HomeScreen(state: AppState, go: (String) -> Unit) {
+    val ctx = LocalContext.current
     LaunchedEffect(Unit) {
         state.meshCheck(); state.runLive()
         while (true) { delay(15000); state.runLive() }
@@ -26,7 +28,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("CORE", color = Mx.Phosphor, fontSize = 26.sp,
             fontWeight = FontWeight.Bold)
-        Text("v3.0.0 · Samsung · verde · TV · own LAN/tailnet only",
+        Text("v3.1.0 · Samsung · verde · TV · own LAN/tailnet only",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
@@ -62,6 +64,15 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 Text(feedback, color = Mx.Dim, fontSize = 11.sp, maxLines = 3,
                     modifier = Modifier.padding(top = 4.dp))
         }
+        Spacer(Modifier.height(8.dp))
+        BigButton("GUI OPS CENTER", {
+            // core-gui web dashboard (gui web in Termux); TUI: gui
+            try {
+                ctx.startActivity(android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("http://127.0.0.1:8790/")))
+            } catch (e: Exception) { state.copyLastIssues() }
+        }, Modifier.fillMaxWidth(), color = Mx.Cyan)
         Spacer(Modifier.weight(1f))
         BigButton("Scan", {
             state.updateScanning(true); state.runGuardScan(); state.runLive()

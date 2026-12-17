@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.0.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.1.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,8 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 3.0.0", (ROOT/"version.txt").read_text().strip() == "3.0.0")
+check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
+check("version 3.1.0", (ROOT/"version.txt").read_text().strip() == "3.1.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -72,7 +73,7 @@ check("console UI removed", not (ui/"ConsoleScreen.kt").exists())
 main = (ui/"MainActivity.kt").read_text()
 check("exec tab wired", '"exec" -> ExecutiveScreen' in main and "ConsoleScreen" not in main)
 home = (ui/"HomeScreen.kt").read_text()
-check("home five buttons", home.count("BigButton(")==5 and all(x in home for x in ['"Scan"','"Contain"','"Connect"','"Push"','"Issues"']) and "verticalScroll" not in home)
+check("home five buttons", home.count("BigButton(")==6 and all(x in home for x in ['"Scan"','"Contain"','"Connect"','"Push"','"Issues"']) and "verticalScroll" not in home)
 exec_kt = (ROOT/"app/src/main/java/com/example/secmon/core/Executive.kt").read_text()
 check("scope guard", "object ScopeGuard" in exec_kt and "REFUSED" in exec_kt)
 check("8 pipelines", exec_kt.count('Pipe("') == 8)
@@ -250,7 +251,7 @@ check("dedupe mirror", len(dedupe([("BLE","1",-90),("BLE","1",-50),("WIFI","1",-
 it=(ROOT/"app/src/main/java/com/example/secmon/core/Intuitive.kt").read_text()
 check("intuitive logic", all(x in it for x in ["fun nextAction","fun meshHealth","fun identityTier","flag-tv-adb","Mesh strong"]))
 home2=(ui/"HomeScreen.kt").read_text()
-check("home one screen digest", "VerdeLiveLogic.digest" in home2 and home2.count("BigButton(")==5 and home2.count("Card(")==1)
+check("home one screen digest", "VerdeLiveLogic.digest" in home2 and home2.count("BigButton(")==6 and home2.count("Card(")==1)
 check("devices mesh health+confidence", "Mesh health" in dev and "ConfidenceBar" in dev and "id.plain()" in dev)
 check("exec core tool boxes", "ConsolidatedLogic.TOOLS" in es and "Surface2.copy" in es)
 check("scan metric header", ss2.count("MetricBox(")>=3)
@@ -360,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.0.0"]:
+              "shellwatch.json","3.1.0"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -416,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.0.0", 'VERSION = "3.0.0"' in issues)
+check("issues version 3.1.0", 'VERSION = "3.1.0"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -431,9 +432,9 @@ check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipbo
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
 check("mesh-guard v1.1.3 ref", "mesh-guard-v1.1.3.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
-# v3.0.0 simplify, no capability lost
+# v3.1.0 simplify, no capability lost
 home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
-check("home 5 buttons 1 card no scroll", home3.count("BigButton(")==5 and home3.count("Card(")==1 and "verticalScroll" not in home3)
+check("home 5 buttons 1 card no scroll", home3.count("BigButton(")==6 and home3.count("Card(")==1 and "verticalScroll" not in home3)
 check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
 check("contain detail merged cards", all(x in scan3 for x in ["ContainView","Mesh Security","Caps doctor","Fix proxy","Health — tap Fix","Attention","SAFE MODE","Setup wizard","Vault","APK Analyzer","Optimize verde"]))
 check("core family cmds", all(x in appstate for x in ['"core scan"','"core contain"','"core connect"','"core push"','"core ftp"','"core bt"','"core caps"','"core issues"','"core doctor"',"fun runConnect","fun runPush"]))

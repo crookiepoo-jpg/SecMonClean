@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Verde Live (v3.0.0): live home connections + positioning summary.
+/** Verde Live (v3.1.0): live home connections + positioning summary.
  *  Same engine as Termux verde-live/live/verde-optimize; CORE card is
  *  the glanceable view, Termux loop is the 2s dashboard. Range
  *  rings/RSSI only, no fake bearings; LAN hosts counted, not plotted. */

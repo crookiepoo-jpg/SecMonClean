@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Mesh Security (v3.0.0): detection + containment for the 3-device
+/** Mesh Security (v3.1.0): detection + containment for the 3-device
  *  mesh — Samsung A42 parent, verde server node, BeyondTV5 TV. One
  *  owner (mesh-guard Termux tool + this card), extends connect/mesh,
  *  no competing watchdog, no shield/gate resurrection. Own devices
@@ -104,7 +104,7 @@ object MeshGuardLogic {
     }
 
 
-    /** v3.0.0 Contain/Connect service restart + verify (live ISSUES
+    /** v3.1.0 Contain/Connect service restart + verify (live ISSUES
      *  WARN=2: verde node :8788 + TV sshd :8022 unreachable). Routes,
      *  in order: mesh-guard contain (helper, Tailscale/SSH) ->
      *  verde-optimize -> ssh verde tailnet restart node -> TV via
@@ -145,7 +145,7 @@ object MeshGuardLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.0.0\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.1.0\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")
