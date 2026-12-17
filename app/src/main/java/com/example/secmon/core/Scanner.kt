@@ -566,7 +566,10 @@ class Scanner(private val ctx: Context) {
             "\"ble\":${BleExportLogic.devicesJson(ble)},\"classic\":${BtPkgLogic.classicJson(classicDevices())},\"wifi\":$wifi,\"cell\":$cell," +
             "\"tags\":${BleExportLogic.devicesJson(tagDevices())}," +
             "\"beacon\":${TagLogic.beaconJson(beacon.on, beacon.status)}," +
-            "\"nfc\":${nfcJson()},\"packetlab\":{\"source\":\"btsnoop_hci.log\","\"export\":\"Downloads/secmon-bridge/packetlab.json\","\"guide\":\"Packet Lab tab import; Termux btcap loop\"},"\"diagnostics\":${rfDiagnosticsJson()}}"
+            "\"nfc\":${nfcJson()},\"packetlab\":{\"source\":\"btsnoop_hci.log\"," +
+            "\"export\":\"Downloads/secmon-bridge/packetlab.json\"," +
+            "\"guide\":\"Packet Lab tab import; Termux btcap loop\"}," +
+            "\"diagnostics\":${rfDiagnosticsJson()}}"
     }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter

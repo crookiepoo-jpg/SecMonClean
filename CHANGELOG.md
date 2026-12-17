@@ -1,3 +1,6 @@
+## v2.10.1
+- Fix CI compileReleaseKotlin syntax error Scanner.kt:569 (missing + between JSON string segments in packetlab RF snapshot). Audit: no other adjacent-string pattern in Packet Lab code; explicit Uri type on share-import extra.
+
 ## 2.10.0 — Packet Lab (Wireshark loop, snoop-first)
 - Scan > Packet Lab: continuous loop view folding live BLE/classic scan
   events into timestamped packet rows (pause/resume/clear), Wireshark

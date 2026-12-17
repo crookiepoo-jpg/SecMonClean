@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         // Packet Lab: share/open btsnoop_hci.log into CORE.
         val stream: android.net.Uri? = when (intent?.action) {
             android.content.Intent.ACTION_SEND ->
-                @Suppress("DEPRECATION") intent.getParcelableExtra(
+                @Suppress("DEPRECATION") intent.getParcelableExtra<android.net.Uri>(
                     android.content.Intent.EXTRA_STREAM)
             android.content.Intent.ACTION_VIEW -> intent.data
             else -> null
