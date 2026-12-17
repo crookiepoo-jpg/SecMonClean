@@ -2,7 +2,7 @@
 One app, one button per capability (Exec > All projects). Registry:
 core/Consolidated.kt — unique ids/labels enforced by mock test.
 
-## v2.15.1 shell-listener flag
+## v2.15.2 shell-listener flag
 - shellwatch added (28 tools): sniffer flag engine (ss/proc/log/keys),
   complements mesh-guard (mesh containment owner) — one Scan runs both,
   no second watchdog/shield, contain delegated reversible.

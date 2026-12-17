@@ -71,14 +71,16 @@ class VerdeTokenStore(ctx: Context) {
             .putString("tok_ct", android.util.Base64.encodeToString(ct, android.util.Base64.NO_WRAP))
             .commit()
     }
-    fun token(): String? = try {
+    fun token(): String? {
+        return try {
         val iv = prefs.getString("tok_iv", null) ?: return null
         val ct = prefs.getString("tok_ct", null) ?: return null
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, key(),
             GCMParameterSpec(128, android.util.Base64.decode(iv, android.util.Base64.NO_WRAP)))
         String(c.doFinal(android.util.Base64.decode(ct, android.util.Base64.NO_WRAP)))
-    } catch (e: Throwable) { null }
+        } catch (e: Throwable) { null }
+    }
     fun clear() {
         prefs.edit().remove("tok_iv").remove("tok_ct").commit()
         try { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -22,7 +22,7 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v2.15.1 clipboard ISSUES: paste to Bodhi after runs.
+    // v2.15.2 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
@@ -408,7 +408,7 @@ class AppState(ctx: Context) {
     fun runGuardContain(): String {
         val plan = MeshGuardLogic.containPlan(guardRows)
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.2.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Mesh contain")
         guardFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +

@@ -392,7 +392,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("debugging-off") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.2"))
         assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
         assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
@@ -432,7 +432,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.1"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.2"))
         assertTrue(ConsolidatedLogic.tool("shellwatch") != null)
         assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
@@ -470,5 +470,25 @@ class CoreLogicTest {
             .contains("HELPER PENDING"))
         assertTrue(HelperLogic.DOCTOR_CMD.contains("~/bin/mesh-guard"))
         assertTrue(HelperLogic.INSTALL_CMD.contains("shellwatch-v1.0.1.zip"))
+    }
+
+    @Test fun issuesClipboardAndBridgeDoctor() {
+        val text = IssuesLogic.build("mesh-guard", "verify", listOf(
+            "MESH-GUARD EXPOSED 1 · WARN 2",
+            "EXPOSED ADB :5555 OPEN on LAN",
+            "fix: debugging OFF steady state",
+            "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
+        assertTrue(text.startsWith("ISSUES mesh-guard v2.15.2 cmd=verify rc=2"))
+        assertTrue(text.contains("EXPOSED="))
+        assertFalse(text.contains("203.0.113"))
+        assertFalse(text.contains("secretvalue"))
+        assertTrue(IssuesLogic.hasIssues(text))
+        val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
+            false, true, true, false)
+        assertTrue(lines[0].contains("SecMon Bridge v2.15.2 ON"))
+        assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
+        assertTrue(lines[2].contains("verde bridge CONNECTED"))
+        assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
+        assertTrue(HelperLogic.INSTALL_CMD.contains("mesh-guard-v1.1.2.zip"))
     }
 }

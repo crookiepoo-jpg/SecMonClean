@@ -24,7 +24,7 @@ object ConsolidatedLogic {
         CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.1.0.zip"),
         CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.1.0.zip"),
         CoreTool("btcap", "Mesh/HUB", "Packet Lab btcap", "Wireshark loop on btsnoop_hci.log: SMP/HCI/ATT decode, CVE pairing timeline", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
-        CoreTool("mesh-guard", "Mesh/HUB", "Mesh Security guard", "3-device detection + reversible containment: ADB exposure, proxy/PAC, unknown LAN, service health; same engine as Home Mesh Security card", "mesh-guard", "status", "mesh-guard-v1.1.1.zip"),
+        CoreTool("mesh-guard", "Mesh/HUB", "Mesh Security guard", "3-device detection + reversible containment: ADB exposure, proxy/PAC, unknown LAN, service health; same engine as Home Mesh Security card", "mesh-guard", "status", "mesh-guard-v1.1.2.zip"),
         CoreTool("hub-tags", "Mesh/HUB", "HUB tags", "CORE tag/beacon/NFC sensor fusion lines for the digest", "hub", "tags", "xpipe-hub-v3.1.0.zip"),
         // TV (peer)
         CoreTool("tv-scanner", "TV", "TV scanner node", "TV Wi-Fi/BT/LAN viewpoint into HUB/CORE digest", "tv-scanner", "scan", "tv-scanner-v1.0.0.zip"),

@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v2.15.1: current, active all devices.
+# CORE <-> Termux Bridge helper v2.15.2: current, active all devices.
 # Samsung first/default route; verde/TV relay fallback via ssh.
 # One-tap Auto-connect in CORE writes secmon-bridge/pairing.txt; this
 # helper auto-discovers queue dir + pairing file, imports token to
@@ -66,14 +66,14 @@ copy_issues() {
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v2.15.1 cmd=doctor rc=$rc"
+  { echo "ISSUES bridge v2.15.2 cmd=doctor rc=$rc"
     printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|EXPOSED|WARN|CONNECTED|fix' | sed 's/^/- /' | head -n 40
   } > "$ISSUES_FILE"
   copy_issues
   return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v2.15.1 doctor — Samsung first/default, verde/TV relay fallback"
+  echo "SecMon Bridge v2.15.2 doctor — Samsung first/default, verde/TV relay fallback"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun --doctor"
@@ -118,7 +118,7 @@ install_helper() {
 case "${1:-}" in
   --install) install_helper; exit 0 ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v2.15.1 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v2.15.2 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup)
     pkg install -y tmux termux-api 2>/dev/null || true

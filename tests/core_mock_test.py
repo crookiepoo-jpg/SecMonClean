@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.15.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.15.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.15.1", (ROOT/"version.txt").read_text().strip() == "2.15.1")
+check("version 2.15.2", (ROOT/"version.txt").read_text().strip() == "2.15.2")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -350,7 +350,7 @@ check("meshguard home card", all(x in home for x in
       ["Mesh Security","MESH SECURITY SCAN","CONTAIN","runGuardScan","runGuardContain","guardDetail"]))
 check("meshguard exec cmds", all(x in appstate for x in
       ["mesh-guard status","mesh-guard scan","mesh-guard contain","mesh-guard verify","fun runGuardScan","fun runGuardContain"]))
-check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.1.zip" in cons)
+check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.2.zip" in cons)
 check("meshguard unit test", "meshGuardDetectionContainment" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def gverdict(sevs): return "EXPOSED" if "EXPOSED" in sevs else "WARN" if "WARN" in sevs else "OK"
 check("guard verdict mirror", gverdict(["WARN","EXPOSED"])=="EXPOSED" and gverdict([])=="OK")
@@ -359,7 +359,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","2.15.1"]:
+              "shellwatch.json","2.15.2"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -415,7 +415,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 2.15.1", 'VERSION = "2.15.1"' in issues)
+check("issues version 2.15.2", 'VERSION = "2.15.2"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["HomeScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -427,5 +427,7 @@ check("bridge doctor wired", "fun bridgeDoctor" in appstate and "bridge doctor" 
 check("home bridge lines", "bridgeDeviceLines" in home and "Bridge doctor" in home)
 check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipboard-set" in helper_sh
       and "Samsung A42 bridge" in helper_sh and "relay fallback" in helper_sh)
+check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
+check("mesh-guard v1.1.2 ref", "mesh-guard-v1.1.2.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
