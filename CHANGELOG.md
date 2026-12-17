@@ -1,3 +1,6 @@
+## v2.10.2
+- Fix CI compileReleaseUnitTestKotlin CoreLogicTest.kt:298 Int/Byte mismatch: 0xFF in byteArrayOf advert fixture -> 0xFF.toByte() (255 exceeds Byte range; main compile had passed). Audit all main+test Kotlin byteArrayOf/Byte contexts: no other out-of-range byte literal.
+
 ## v2.10.1
 - Fix CI compileReleaseKotlin syntax error Scanner.kt:569 (missing + between JSON string segments in packetlab RF snapshot). Audit: no other adjacent-string pattern in Packet Lab code; explicit Uri type on share-import extra.
 
