@@ -25,6 +25,9 @@ data class BleDevice(
     val connectable: Boolean? = null, val bonded: Boolean = false,
     val lastSeen: Long = System.currentTimeMillis(),
     val tagKind: String = "", val serviceData: String = "",
+    // v2.9 nRF-style debugger fields
+    val rawAdv: String = "", val nameSource: String = "",
+    val phy: String = "", val legacy: Boolean? = null,
 )
 /** Pure JSON export for HUB dashboard import (unit-testable, no Android deps). */
 object BleExportLogic {
@@ -53,7 +56,8 @@ object BleExportLogic {
             "\"tx\":${d.txPower?.toString() ?: "null"}," +
             "\"connectable\":${d.connectable?.toString() ?: "null"}," +
             "\"tag\":\"${esc(d.tagKind)}\",\"service_data\":\"${esc(d.serviceData)}\"," +
-            "\"bonded\":${d.bonded},\"last_seen\":${d.lastSeen}}"
+            "\"bonded\":${d.bonded},\"last_seen\":${d.lastSeen}," +
+            "\"raw_adv\":\"${esc(d.rawAdv)}\",\"name_source\":\"${esc(d.nameSource)}\"}"
         }
         return "[$items]"
     }

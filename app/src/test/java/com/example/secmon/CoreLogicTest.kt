@@ -223,7 +223,7 @@ class CoreLogicTest {
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
         assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(18, ConsolidatedLogic.TOOLS.size)
+        assertEquals(19, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -248,7 +248,7 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(18, ConsolidatedLogic.TOOLS.size)
+        assertEquals(19, ConsolidatedLogic.TOOLS.size)
         assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
     }
 
@@ -274,5 +274,69 @@ class CoreLogicTest {
         val rt = BleDashboardLogic.decodeLabels(BleDashboardLogic.encodeLabels(
             mapOf("AA:BB" to "Xbox controller (Platco PR1)")))
         assertEquals("Xbox controller (Platco PR1)", rt["aa:bb"])
+    }
+
+    @Test fun bluetoothPackageClassicAndAdvertDebug() {
+        // Classic headphones: class decode + audio flag (invisible to BLE scan)
+        val hp = ClassicDevice("WH-1000XM", "AA:BB:CC:DD:EE:01", -48, 0x418, bonded = true, type = 1)
+        assertTrue(hp.isAudio); assertTrue(hp.classLabel.contains("HEADPHONES"))
+        assertEquals("classic", BtPkgLogic.typeLabel(1))
+        assertTrue(BtPkgLogic.summary(listOf(hp), 4, false).contains("1 audio"))
+        assertTrue(BtPkgLogic.classicJson(listOf(hp)).contains("\"audio\":true"))
+        assertTrue(BtPkgLogic.hubLines(listOf(hp))[0].startsWith("CORE-BT"))
+        // Name verdicts explain missing broadcast names
+        assertTrue(BtPkgLogic.nameVerdict(null, null, "WH-1000XM", "AA:BB")
+            .contains("classic discovery"))
+        assertTrue(BtPkgLogic.nameVerdict(null, null, null, "AA:BB")
+            .contains("no broadcast name"))
+        assertTrue(BtPkgLogic.nameVerdict("Platco PR1", null, null, "AA:BB")
+            .contains("advert"))
+        // nRF-style AD decode: flags + complete name + tx + Apple mfr + HID svc
+        val adv = byteArrayOf(0x02, 0x01, 0x06,
+            0x07, 0x09) + "CORE-X".toByteArray() + byteArrayOf(
+            0x02, 0x0A, 0xF8.toByte(),
+            0x05, 0xFF, 0x4C, 0x00, 0x10, 0x05,
+            0x03, 0x03, 0x12, 0x18)
+        val lines = BtPkgLogic.parseAdvert(adv)
+        assertTrue(lines.any { it.contains("LE general") })
+        assertTrue(lines.any { it == "complete name: CORE-X" })
+        assertTrue(lines.any { it.contains("tx power -8") })
+        assertTrue(lines.any { it.contains("manufacturer Apple") })
+        assertTrue(lines.any { it.contains("1812 HID") })
+        assertEquals("Nordic Semiconductor", BtPkgLogic.companyName(0x0059))
+        val dbg = BtPkgLogic.debugLine(BleDevice("x", "AA:BB", -56,
+            rawAdv = BtPkgLogic.hexOf(adv), nameSource = "advert/scan-response"))
+        assertTrue(dbg.contains("complete name: CORE-X"))
+    }
+
+    @Test fun packetLabBtsnoopSmp() {
+        fun rec(pkt: ByteArray): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            fun u32(v: Int) { for (i in 3 downTo 0) out.write((v shr (i * 8)) and 0xFF) }
+            u32(pkt.size); u32(pkt.size); u32(1); u32(0)
+            val ts = 62167219200000000L
+            for (i in 7 downTo 0) out.write(((ts shr (i * 8)) and 0xFF).toInt())
+            out.write(pkt); return out.toByteArray()
+        }
+        fun acl(cid: Int, payload: ByteArray): ByteArray {
+            val l2 = byteArrayOf((payload.size and 0xFF).toByte(),
+                ((payload.size shr 8) and 0xFF).toByte(),
+                (cid and 0xFF).toByte(), ((cid shr 8) and 0xFF).toByte()) + payload
+            return byteArrayOf(0x02, 0x40, 0x00,
+                (l2.size and 0xFF).toByte(), ((l2.size shr 8) and 0xFF).toByte()) + l2
+        }
+        val hdr = "btsnoop".toByteArray() + byteArrayOf(0, 0, 0, 0, 1, 0, 0, 3, -18)
+        val data = hdr + rec(acl(0x0006, byteArrayOf(0x01, 3, 0, 0x2D, 16, 7, 7))) +
+            rec(acl(0x0006, byteArrayOf(0x0C) + ByteArray(64))) +
+            rec(acl(0x0006, byteArrayOf(0x05, 0x04)))
+        assertTrue(PacketLabLogic.isBtsnoop(data))
+        val events = PacketLabLogic.parseBtsnoop(data)
+        assertEquals(3, events.size)
+        assertEquals("Pairing Request", events[0].type)
+        assertEquals("Public Key", events[1].type)
+        assertEquals(3, PacketLabLogic.filter(events, "btsmp", "").size)
+        assertTrue(PacketLabLogic.cveVerdict(events).startsWith("VALIDATION LIKELY PASS"))
+        assertTrue(PacketLabLogic.exportJson(events).contains("core-packetlab"))
+        assertTrue(PacketLabLogic.mergeLoop(events, events, paused = true) == events)
     }
 }

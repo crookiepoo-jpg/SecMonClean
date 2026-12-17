@@ -30,6 +30,12 @@
                 <data android:scheme="verdeportal" android:host="connect" />
                 <data android:scheme="verdeportal" android:host="pair" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
         <service android:name=".core.ScanService" android:exported="false" android:foregroundServiceType="location" />
     </application>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.8.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.10.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.8.0", (ROOT/"version.txt").read_text().strip() == "2.8.0")
+check("version 2.10.0", (ROOT/"version.txt").read_text().strip() == "2.10.0")
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
 gradle = (ROOT/"app/build.gradle.kts").read_text()
@@ -181,7 +181,7 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("18 consolidated tools", len(ids)==18)
+check("19 consolidated tools", len(ids)==19)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
@@ -270,5 +270,50 @@ check("no gatt write/clone in dashboard", all(x not in bd for x in ["connectGatt
 check("ble dash unit test", "bleSandboxDashboardBeaconTest" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def zone(r): return "CLOSE" if r>=-50 else "ROOM" if r>=-65 else "FAR" if r>=-80 else "FAINT"
 check("platco zone mirror", zone(-56)=="ROOM" and zone(-45)=="CLOSE")
-print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
+
+# v2.9.0 whole-Bluetooth package: classic discovery + nRF-style advert debugger
+bt=(ROOT/"app/src/main/java/com/example/secmon/core/BluetoothPkg.kt").read_text()
+check("bt pkg logic", all(x in bt for x in ["ClassicDevice","HEADPHONES","parseAdvert",
+      "nameVerdict","no broadcast name","Nordic Semiconductor","classicJson","hubLines"]))
+sc=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
+check("classic discovery", all(x in sc for x in ["startClassicDiscovery","ACTION_FOUND",
+      "EXTRA_RSSI","mergedBtSignals","classicExportJson","bleDebugText","rawAdv ="]))
+check("rf classic export", 'BtPkgLogic.classicJson(classicDevices())' in sc and 'classic' in sc)
+check("scan bt package card", all(x in ss2 for x in ["BLUETOOTH PACKAGE","Classic scan",
+      "Advert debugger","never BLE-advertise","BtPkgLogic.summary"]))
+check("appstate bt cmds", all(x in app2 for x in ["fun classicScan","fun btDebug",
+      "bt classic","bt debug","bt export"]))
+check("no gatt/bond in bt pkg", all(x not in bt for x in
+      ["connectGatt","writeCharacteristic","createBond"]))
+check("bt pkg unit test", "bluetoothPackageClassicAndAdvertDebug" in
+      (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def parse_adv(b):
+    out=[]; i=0
+    while i+1 < len(b):
+        ln=b[i]
+        if ln==0 or i+ln>=len(b)+1: break
+        out.append((b[i+1], b[i+2:i+1+ln])); i+=ln+1
+    return out
+adv=bytes([2,1,6,7,9])+b"CORE-X"+bytes([2,0x0A,0xF8,5,0xFF,0x4C,0,0x10,5,3,3,0x12,0x18])
+ads=parse_adv(adv)
+check("advert parse mirror", [t for t,_ in ads]==[1,9,0x0A,0xFF,3]
+      and ads[1][1]==b"CORE-X" and ads[3][1][:2]==bytes([0x4C,0]))
+check("headphone class mirror", (0x418 & 0x1F00)==0x400)
+# v2.10 Packet Lab (snoop-first Wireshark loop)
+pl = (ROOT/"app/src/main/java/com/example/secmon/core/PacketLab.kt").read_text()
+for token in ["btsnoop_hci.log","Pairing Request","Pairing Response","Public Key",
+              "DHKey Check","Pairing Confirm","Pairing Random","Encryption Change",
+              "btsmp","bthci_cmd","bthci_evt","btatt","CVE-2018-5383",
+              "mergeLoop","exportJson","exportCsv","SNOOP_GUIDE"]:
+    check(f"packetlab {token}", token in pl)
+check("packetlab read-only", "no injection" in pl and "no exploit payload" in pl)
+scan = (ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
+check("packet lab tab", '"packet" to "Packet Lab"' in scan and "PacketLabView" in scan)
+appstate = (ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+for token in ["packetlab status","packetlab loop","packetlab export","importPacketLabUri"]:
+    check(f"exec {token}", token in appstate)
+cons = (ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
+check("btcap tool once", cons.count('"btcap"') >= 1 and "hub-btcap-v1.0.0.zip" in cons)
+check("manifest share import", "android.intent.action.SEND" in manifest)
+print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

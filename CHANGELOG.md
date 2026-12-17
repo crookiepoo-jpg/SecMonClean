@@ -1,3 +1,24 @@
+## 2.10.0 — Packet Lab (Wireshark loop, snoop-first)
+- Scan > Packet Lab: continuous loop view folding live BLE/classic scan
+  events into timestamped packet rows (pause/resume/clear), Wireshark
+  filter chips btsmp/bthci_cmd/bthci_evt/btatt + text/address filter,
+  tap-row detail hex+decode. Extends v2.8/v2.9 BLE sandbox + advert
+  debugger; no duplicate scanner (dedupe audit).
+- Primary source Android Bluetooth HCI snoop log: import btsnoop_hci.log
+  via file picker or share/open into CORE; guidance in-app (Developer
+  Options HCI snoop ON, toggle Bluetooth, pair own device, import).
+  Parses btsnoop records, HCI command/event/ACL, L2CAP, SMP pairing
+  (Request/Response/Confirm/Random/Public Key/DHKey Check/Failed),
+  ATT, Encryption Change. Export packetlab.json/csv to
+  Downloads/secmon-bridge for HUB/btcap fusion.
+- CVE-2018-5383 research view: pairing timeline, Public Key validation
+  verdict unknown/pass/continued, patch note. Read-only own captures;
+  no injection/exploit/deauth/clone.
+- Exec: packetlab status|loop|pause|export|clear. Exec All-projects
+  adds btcap tool (hub-btcap-v1.0.0.zip). RF snapshot carries packetlab
+  export pointer for HUB fusion.
+
+## 2.9.0 — Bluetooth package: classic inquiry (ACTION_FOUND name/RSSI/class/bonded) finds headphones invisible to BLE scan, classic+BLE merged per address with name/class enrichment, name-source verdicts (advert vs bonded cache vs classic vs omitted), nRF-style advert inspector (raw AD structures: flags/name/tx/UUIDs/service-data/manufacturer company/appearance, PHY, legacy, connectable), Scan BLUETOOTH PACKAGE card, exec bt classic|debug|export, RF snapshot classic array for HUB; sandbox unchanged (read-only, pair via Settings)
 ## 2.8.0 — sandboxed BLE dashboard: Scan BLE SANDBOX card (read-only adverts, no connect/write/clone/spoof/replay), Platco PR1 labelled Xbox controller + Pair via Android Settings UI only, live meter rows, own CORE-SAMSUNG beacon broadcast test HIGH tx 30s auto-off (non-connectable, own UUID only), labels in local prefs, exec ble dash / beacon test
 
 ## 2.7.0 — all-out safe intuitive: IntuitiveLogic next-action (exposed ADB/proxy first, then scan/bridge/verde/review) + mesh health score + identity tiers; Home DO-THIS-NEXT + metric boxes; buttons/boxes polish (16dp radius, gradient filled, 42dp chips, StatusDot/ConfidenceBar/MetricBox); identity household seeds locked + plain-language line; Exec tool boxes; Scan metric header; hub-tags tool (18 deduped); own-device only

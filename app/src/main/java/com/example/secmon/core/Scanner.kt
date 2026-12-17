@@ -2,7 +2,11 @@ package com.example.secmon.core
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -48,6 +52,11 @@ class Scanner(private val ctx: Context) {
     @Volatile private var bleResults: Int = 0
     @Volatile private var bleLastResultAt: Long = 0L
     @Volatile private var bleStartedAt: Long = 0L
+    // v2.9 classic Bluetooth (headphones etc. never BLE-advertise)
+    private val classicSeen = mutableMapOf<String, ClassicDevice>()
+    @Volatile var classicDiag: String = "not started"; private set
+    @Volatile var classicDiscovering: Boolean = false; private set
+    private var classicReceiver: BroadcastReceiver? = null
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
@@ -74,6 +83,7 @@ class Scanner(private val ctx: Context) {
                 val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
                 startMdns()
                 startBle(forceRestart = true)
+                startClassicDiscovery()
                 val bleWait = async { delay(3000) }
                 val wifiD = async { wifi(st) }
                 val cellD = async { cell(st) }
@@ -82,10 +92,12 @@ class Scanner(private val ctx: Context) {
                 val tailD = async { tailnetVerdeTv(st) }
                 bleWait.await()
                 val out = wifiD.await() + cellD.await() + lanD.await() + ssdpD.await() + tailD.await() +
-                    synchronized(bleSeen) { bleSeen.values.toList() } +
+                    mergedBtSignals() +
                     synchronized(mdnsSeen) { mdnsSeen.values.toList() }
                 gpsStatus(st)
                 st += bleStatus()
+                st += SourceStatus("Classic BT", if (classicDiscovering) "discovering" else "ok",
+                    classicDiag)
                 signals = OverhaulLogic.dedupe(out) // v2.6 source+id, strongest wins
                 statuses = st.toList()
                 withContext(Dispatchers.Main) { onDone() }
@@ -170,6 +182,10 @@ class Scanner(private val ctx: Context) {
                 val nm = runCatching { d.name }.getOrNull() ?: d.address
                 synchronized(bleDevices) { if (bleDevices[d.address]?.rssi == null) bleDevices[d.address] =
                     BleDevice(name = nm, address = d.address, kind = kind, bonded = true) }
+                synchronized(classicSeen) { classicSeen.putIfAbsent(d.address, ClassicDevice(
+                    nm, d.address, null,
+                    runCatching { d.bluetoothClass?.deviceClass ?: 0 }.getOrDefault(0),
+                    bonded = true, type = runCatching { d.type }.getOrDefault(0))) }
                 synchronized(bleSeen) { bleSeen.putIfAbsent("ble:${d.address}", Signal(
                     "ble:${d.address}", Source.BLE, nm,
                     "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85)) }
@@ -217,8 +233,13 @@ class Scanner(private val ctx: Context) {
         bleResults++; bleLastResultAt = System.currentTimeMillis()
         val addr = result.device.address
         val rec = result.scanRecord
-        val name = runCatching { rec?.deviceName }.getOrNull()
-            ?: runCatching { result.device.name }.getOrNull() ?: addr
+        val advName = runCatching { rec?.deviceName }.getOrNull()
+        val devName = runCatching { result.device.name }.getOrNull()
+        val name = advName ?: devName ?: addr
+        val nameSource = when {
+            advName != null -> "advert/scan-response"
+            devName != null -> "bonded/cache (no broadcast name)"
+            else -> "none (advert omits name)" }
         val services = rec?.serviceUuids.orEmpty().map { it.uuid.toString() }
         val mfr = buildString {
             val data = rec?.manufacturerSpecificData
@@ -241,13 +262,116 @@ class Scanner(private val ctx: Context) {
             services, mfr,
             if (result.txPower == Int.MIN_VALUE) null else result.txPower,
             runCatching { result.isConnectable }.getOrNull(), bonded,
-            tagKind = if (verdict.isTag) verdict.kind else "", serviceData = svcData)
+            tagKind = if (verdict.isTag) verdict.kind else "", serviceData = svcData,
+            rawAdv = runCatching { rec?.bytes?.let { BtPkgLogic.hexOf(it) } ?: "" }
+                .getOrDefault(""),
+            nameSource = nameSource,
+            phy = runCatching { listOf(result.primaryPhy, result.secondaryPhy)
+                .joinToString("/") { when (it) { 1 -> "1M"; 2 -> "2M"; 3 -> "Coded"; else -> "$it" } } }
+                .getOrDefault(""),
+            legacy = runCatching { result.isLegacy }.getOrNull())
         synchronized(bleDevices) { bleDevices[addr] = dev }
         synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
             "ble:$addr", Source.BLE, name,
-            "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"}",
+            "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"} · name:$nameSource",
             result.rssi, confidence = 70) }
         bleDiag = "scanning low-latency (results $bleResults, devices ${synchronized(bleSeen) { bleSeen.size }})"
+    }
+
+    /** v2.9 classic inquiry: finds headphones/speakers/car audio that
+     *  never BLE-advertise. Read-only; pairing stays in Settings UI. */
+    @SuppressLint("MissingPermission", "DEPRECATION")
+    fun startClassicDiscovery() {
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) { classicDiag = "blocked: no Bluetooth adapter"; return }
+        if (!adapter.isEnabled) { classicDiag = "off: Bluetooth disabled"; return }
+        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) {
+            classicDiag = "blocked: BLUETOOTH_SCAN not granted"; return }
+        registerClassicReceiver()
+        runCatching {
+            if (adapter.isDiscovering) adapter.cancelDiscovery()
+            classicDiscovering = adapter.startDiscovery()
+            classicDiag = if (classicDiscovering)
+                "inquiry running ~12s (classic audio/headphones appear here)"
+            else "startDiscovery returned false (BT busy — retry)"
+        }.onFailure { classicDiag = "discovery failed: ${it.javaClass.simpleName} ${it.message ?: ""}" }
+    }
+    @SuppressLint("MissingPermission", "DEPRECATION")
+    private fun registerClassicReceiver() {
+        if (classicReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                when (intent.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        val d = intent.getParcelableExtra<BluetoothDevice>(
+                            BluetoothDevice.EXTRA_DEVICE) ?: return
+                        val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,
+                            Short.MIN_VALUE).toInt().takeIf { it != Short.MIN_VALUE.toInt() }
+                        val cls = intent.getParcelableExtra<android.bluetooth.BluetoothClass>(
+                            BluetoothDevice.EXTRA_CLASS)?.deviceClass
+                            ?: runCatching { d.bluetoothClass?.deviceClass ?: 0 }.getOrDefault(0)
+                        val nm = intent.getStringExtra(BluetoothDevice.EXTRA_NAME)
+                            ?: runCatching { d.name }.getOrNull() ?: d.address
+                        synchronized(classicSeen) { classicSeen[d.address] = ClassicDevice(
+                            nm, d.address, rssi, cls,
+                            bonded = runCatching { d.bondState == 12 }.getOrDefault(false),
+                            type = runCatching { d.type }.getOrDefault(0)) }
+                        classicDiag = "inquiry: ${synchronized(classicSeen) { classicSeen.size }} classic devices"
+                    }
+                    android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        classicDiscovering = false
+                        classicDiag = "inquiry done: ${synchronized(classicSeen) { classicSeen.size }} classic " +
+                            "(${classicDevices().count { it.isAudio }} audio) — Classic scan re-runs"
+                    }
+                }
+            }
+        }
+        val f = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33)
+                ctx.registerReceiver(r, f, Context.RECEIVER_EXPORTED)
+            else ctx.registerReceiver(r, f)
+            classicReceiver = r
+        }.onFailure { classicDiag = "receiver failed: ${it.message ?: ""}" }
+    }
+    fun classicDevices(): List<ClassicDevice> =
+        synchronized(classicSeen) { classicSeen.values.toList() }
+            .sortedByDescending { it.rssi ?: -999 }
+    /** BLE + classic merged one row per address; classic name/class
+     *  enriches a nameless BLE row, classic-only gear gets its own row. */
+    fun mergedBtSignals(): List<Signal> {
+        val ble = synchronized(bleSeen) { bleSeen.values.toList() }
+        val byAddr = ble.associateBy { it.id.removePrefix("ble:") }.toMutableMap()
+        classicDevices().forEach { c ->
+            val cur = byAddr[c.address]
+            byAddr[c.address] = if (cur == null) Signal(
+                "ble:${c.address}", Source.BLE, c.name,
+                "${c.address} · CLASSIC ${c.classLabel} · ${BtPkgLogic.typeLabel(c.type)}" +
+                    if (c.bonded) " · bonded" else " · discovered (pair in Settings)",
+                c.rssi, confidence = 85)
+            else cur.copy(
+                label = if (cur.label == c.address && c.name != c.address) c.name else cur.label,
+                detail = cur.detail + " · classic ${c.classLabel}",
+                rssi = cur.rssi ?: c.rssi)
+        }
+        return byAddr.values.toList()
+    }
+    fun classicExportJson(): String =
+        "{\"ok\":true,\"source\":\"core-classic-bt\",\"discovering\":$classicDiscovering," +
+        "\"diag\":\"${BleExportLogic.esc(classicDiag)}\",\"count\":${classicDevices().size}," +
+        "\"classic\":${BtPkgLogic.classicJson(classicDevices())}}"
+    /** nRF-style advert debugger export (raw AD decode per device). */
+    fun bleDebugText(): String {
+        val devs = synchronized(bleDevices) { bleDevices.values.toList() }
+            .sortedByDescending { it.rssi ?: -999 }
+        return (listOf(BtPkgLogic.summary(classicDevices(), devs.size, classicDiscovering)) +
+            devs.take(12).map { BtPkgLogic.debugLine(it) } +
+            classicDevices().take(8).map {
+                "CLASSIC ${it.name} ${it.address} ${it.rssi?.let { r -> "$r dBm" } ?: "—"} " +
+                "${it.classLabel} bonded=${it.bonded}" }).joinToString("\n")
     }
     @SuppressLint("MissingPermission")
     fun stopBle() {
@@ -265,8 +389,7 @@ class Scanner(private val ctx: Context) {
     /** Live BLE snapshot for the meter (v2.5.2): current advert RSSIs,
      *  no scan restart — the low-latency callback keeps this map fresh. */
     fun bleSignals(): List<Signal> =
-        synchronized(bleSeen) { bleSeen.values.toList() }
-            .sortedByDescending { it.rssi ?: -999 }
+        mergedBtSignals().sortedByDescending { it.rssi ?: -999 }
     fun tagDevices(): List<BleDevice> =
         synchronized(bleDevices) { bleDevices.values.filter { it.tagKind.isNotBlank() }
             .sortedByDescending { it.rssi ?: -999 } }
@@ -439,11 +562,11 @@ class Scanner(private val ctx: Context) {
         val st = bleStatus()
         return "{\"ok\":true,\"type\":\"$type\",\"source\":\"secmon-rf\",\"seq\":$seq," +
             "\"ts\":${System.currentTimeMillis()},\"ble_status\":\"${BleExportLogic.esc(st.state + ": " + st.detail)}\"," +
-            "\"counts\":{\"ble\":${ble.size},\"wifi\":$wifiN,\"cell\":$cellN,\"tags\":${tagDevices().size}}," +
-            "\"ble\":${BleExportLogic.devicesJson(ble)},\"wifi\":$wifi,\"cell\":$cell," +
+            "\"counts\":{\"ble\":${ble.size},\"classic\":${classicDevices().size},\"wifi\":$wifiN,\"cell\":$cellN,\"tags\":${tagDevices().size}}," +
+            "\"ble\":${BleExportLogic.devicesJson(ble)},\"classic\":${BtPkgLogic.classicJson(classicDevices())},\"wifi\":$wifi,\"cell\":$cell," +
             "\"tags\":${BleExportLogic.devicesJson(tagDevices())}," +
             "\"beacon\":${TagLogic.beaconJson(beacon.on, beacon.status)}," +
-            "\"nfc\":${nfcJson()},\"diagnostics\":${rfDiagnosticsJson()}}"
+            "\"nfc\":${nfcJson()},\"packetlab\":{\"source\":\"btsnoop_hci.log\","\"export\":\"Downloads/secmon-bridge/packetlab.json\","\"guide\":\"Packet Lab tab import; Termux btcap loop\"},"\"diagnostics\":${rfDiagnosticsJson()}}"
     }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter

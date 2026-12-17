@@ -36,6 +36,17 @@ class MainActivity : ComponentActivity() {
     /** Token inject compatibility: core://connect?token=… and legacy
      *  verdeportal://connect?token=… Token saved encrypted, never shown. */
     private fun handleDeepLink(intent: android.content.Intent?) {
+        // Packet Lab: share/open btsnoop_hci.log into CORE.
+        val stream: android.net.Uri? = when (intent?.action) {
+            android.content.Intent.ACTION_SEND ->
+                @Suppress("DEPRECATION") intent.getParcelableExtra(
+                    android.content.Intent.EXTRA_STREAM)
+            android.content.Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        if (stream != null && ::state.isInitialized) {
+            state.importPacketLabUri(stream); return
+        }
         val token = intent?.data?.getQueryParameter("token") ?: return
         if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
     }

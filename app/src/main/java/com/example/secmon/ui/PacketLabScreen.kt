@@ -1,0 +1,118 @@
+package com.example.secmon.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.secmon.core.PacketLabLogic
+
+/** v2.10 Packet Lab: Wireshark-equivalent loop, snoop-first.
+ *  Import btsnoop_hci.log (file picker or share to CORE), filter chips
+ *  mirror Wireshark (btsmp/bthci_cmd/bthci_evt/btatt), tap row = detail
+ *  hex+decode. Live loop folds existing BLE/classic scan events in —
+ *  extends advert debugger, no second scanner. Read-only analysis. */
+@Composable
+fun PacketLabView(state: AppState) {
+    var chip by remember { mutableStateOf("all") }
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) state.importPacketLabUri(uri)
+    }
+    LaunchedEffect(state.packetPaused) {
+        while (!state.packetPaused) {
+            state.packetLoopTick()
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+    val rows = PacketLabLogic.filter(state.packetEvents, chip, query)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("PACKET LAB", color = Mx.Phosphor, fontSize = 24.sp,
+                fontWeight = FontWeight.Bold)
+            Pill(if (state.packetPaused) "PAUSED" else "LOOP ON",
+                if (state.packetPaused) Mx.Amber else Mx.Phosphor)
+        }
+        Text(PacketLabLogic.summary(state.packetEvents), color = Mx.Cyan, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text("SNOOP FIRST — btsnoop_hci.log", color = Mx.Text,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(PacketLabLogic.SNOOP_GUIDE, color = Mx.Dim, fontSize = 12.sp)
+            if (state.packetFeedback.isNotBlank())
+                Text(state.packetFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Import snoop log", {
+                    picker.launch(arrayOf("*/*")) }, Modifier.weight(1f))
+                BigButton(if (state.packetPaused) "Resume loop" else "Pause loop",
+                    { state.packetPaused = !state.packetPaused }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Export JSON/CSV", { state.packetExport() },
+                    Modifier.weight(1f))
+                BigButton("Clear", { state.packetClear(); selected = null },
+                    Modifier.weight(1f))
+            }
+        }
+        SectionTitle("CVE-2018-5383 pairing research")
+        Card(Modifier.fillMaxWidth()) {
+            Text(PacketLabLogic.cveVerdict(state.packetEvents),
+                color = Mx.Amber, fontSize = 12.sp)
+            Text("Timeline highlight: Pairing Request/Response → Public Key → " +
+                "Confirm/Random → DHKey Check → Encryption Change. " +
+                "Own captures only, read-only.", color = Mx.Dim, fontSize = 11.sp)
+        }
+        SectionTitle("Filters — Wireshark chips")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()) {
+            PacketLabLogic.FILTERS.forEach { f ->
+                Chip(f, chip == f) { chip = f }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(query, { query = it },
+            label = { Text("filter protocol / type / address / text") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        SectionTitle("Packets (${rows.size}) — tap for detail")
+        Card(Modifier.fillMaxWidth()) {
+            if (rows.isEmpty())
+                Text("No packets yet. Import btsnoop_hci.log, or Start scan " +
+                    "for live loop events.", color = Mx.Amber, fontSize = 12.sp)
+            rows.takeLast(120).reversed().forEach { e ->
+                val color = when (e.proto) {
+                    "btsmp" -> Mx.Bad; "bthci_cmd" -> Mx.Blue
+                    "bthci_evt" -> Mx.Cyan; "btatt" -> Mx.Phosphor
+                    "live" -> Mx.Magenta; else -> Mx.Text
+                }
+                Column(Modifier.fillMaxWidth().clickable {
+                    selected = if (selected == e.seq) null else e.seq
+                }.padding(vertical = 5.dp)) {
+                    Text("#${e.seq} ${e.dir} ${e.proto} ${e.type}",
+                        color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(e.summary, color = Mx.Dim, fontSize = 11.sp)
+                    if (selected == e.seq) {
+                        if (e.detail.isNotBlank())
+                            Text(e.detail, color = Mx.Cyan, fontSize = 11.sp)
+                        if (e.hex.isNotBlank())
+                            Text("hex ${e.hex}", color = Mx.Amber, fontSize = 10.sp)
+                        if (e.address.isNotBlank())
+                            Text("address ${e.address}", color = Mx.Dim, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

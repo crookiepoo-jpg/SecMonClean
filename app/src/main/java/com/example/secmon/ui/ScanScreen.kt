@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.example.secmon.core.HubDigest
 import com.example.secmon.core.Source
 import com.example.secmon.core.BleDashboardLogic
+import com.example.secmon.core.BtPkgLogic
 
 fun sectionColor(section: String): Color = when (section) {
     "BLE" -> Mx.Magenta; "WiFi" -> Mx.Blue; "Cell" -> Mx.Orange
@@ -71,10 +73,10 @@ fun RssiMeter(key: String, rssi: Int?, live: Boolean) {
 fun ScanScreen(state: AppState, initialSeg: String = "digest") {
     var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("digest" to "Digest", "map" to "OSINT", "network" to "Network",
-                "pentest" to "Pentest").forEach { (id, label) ->
+            listOf("digest" to "Digest", "packet" to "Packet Lab", "map" to "OSINT",
+                "network" to "Network", "pentest" to "Pentest").forEach { (id, label) ->
                 Chip(label, seg == id) { seg = id }
             }
         }
@@ -83,6 +85,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
                 "map" -> MapScreen(state)
                 "network" -> NetworkScreen(state)
                 "pentest" -> PentestScreen(state)
+                "packet" -> PacketLabView(state)
                 else -> DigestView(state)
             }
         }
@@ -200,6 +203,50 @@ fun DigestView(state: AppState) {
             if (dashRows.isEmpty())
                 Text("No BLE yet — Start scan, controller on/nearby, Refresh.",
                     color = Mx.Amber, fontSize = 12.sp)
+        }
+
+        SectionTitle("BLUETOOTH PACKAGE — CLASSIC + nRF DEBUGGER")
+        Card(Modifier.fillMaxWidth()) {
+            Text(BtPkgLogic.summary(state.classicDevices,
+                state.signals.count { it.source == Source.BLE }, state.classicDiscovering),
+                color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Headphones/speakers are classic BT — they never BLE-advertise, so BLE scan " +
+                "can't see them. Classic discovery + bonded list finds them. BLE rows with no " +
+                "name: advert omits it (31B budget/privacy); name may come from scan-response, " +
+                "bonded cache, or classic discovery — row shows name source.",
+                color = Mx.Dim, fontSize = 11.sp)
+            Text(state.classicDiag, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(if (state.classicDiscovering) "Classic scanning…" else "Classic scan",
+                    { state.classicScan() }, Modifier.weight(1f))
+                BigButton("Advert debugger", { state.btDebug() }, Modifier.weight(1f))
+            }
+            state.classicDevices.take(10).forEach { c ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text((if (c.isAudio) "🎧 " else "") + c.name +
+                            if (c.bonded) " · bonded" else " · discovered",
+                            color = if (c.isAudio) Mx.Phosphor else Mx.Magenta,
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        Text(c.rssi?.let { "$it dBm" } ?: "—", color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    Text("${c.address} · ${c.classLabel} · ${BtPkgLogic.typeLabel(c.type)}" +
+                        if (c.bonded) " · pair state OK" else " · pair in Settings if yours",
+                        color = Mx.Dim, fontSize = 11.sp)
+                    RssiMeter("bt:" + c.address, c.rssi, state.scanning)
+                }
+            }
+            if (state.classicDevices.isEmpty())
+                Text("No classic yet — tap Classic scan (headphones on; pairing mode if never bonded).",
+                    color = Mx.Amber, fontSize = 12.sp)
+            if (state.btDebugText.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text("nRF-style advert inspector (raw AD decode, sandboxed read-only):",
+                    color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(state.btDebugText, color = Mx.Dim, fontSize = 10.sp)
+            }
         }
         if (state.signals.isEmpty()) {
             Spacer(Modifier.height(10.dp))

@@ -64,6 +64,61 @@ class AppState(ctx: Context) {
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
     var beaconTestLeft by mutableStateOf(0)
+    // v2.9 whole-Bluetooth package: classic discovery + nRF-style debugger
+    var classicDevices by mutableStateOf<List<com.example.secmon.core.ClassicDevice>>(emptyList())
+    var classicDiag by mutableStateOf("classic not started — tap Classic scan (headphones live here)")
+    var classicDiscovering by mutableStateOf(false)
+    var btDebugText by mutableStateOf("")
+    // v2.10 Packet Lab (snoop-first Wireshark loop)
+    var packetEvents by mutableStateOf<List<com.example.secmon.core.PacketEvent>>(emptyList())
+    var packetPaused by mutableStateOf(false)
+    var packetFeedback by mutableStateOf("")
+    fun packetLoopTick() {
+        val live = signals.filter { it.source == Source.BLE }.take(20)
+            .mapIndexed { i, sig -> PacketLabLogic.liveEvent(100000 + i,
+                sig.label, sig.id, sig.detail, sig.rssi) } +
+            classicDevices.take(10).mapIndexed { i, c ->
+                PacketLabLogic.liveEvent(200000 + i, c.name, c.address,
+                    c.classLabel + if (c.bonded) " bonded" else " discovered", c.rssi) }
+        packetEvents = PacketLabLogic.mergeLoop(packetEvents, live, packetPaused)
+    }
+    fun importPacketLab(bytes: ByteArray, name: String): String {
+        if (!PacketLabLogic.isBtsnoop(bytes)) {
+            packetFeedback = "Import FAILED: $name is not btsnoop_hci.log " +
+                "(missing btsnoop header). Enable HCI snoop, toggle Bluetooth, pair, re-export."
+            return packetFeedback
+        }
+        val parsed = PacketLabLogic.parseBtsnoop(bytes)
+        packetEvents = (parsed + packetEvents.filter { it.proto == "live" }).takeLast(2000)
+        packetFeedback = "Imported $name: ${parsed.size} packets · " +
+            PacketLabLogic.summary(parsed) + " · filter btsmp for pairing"
+        store.log("packetlab", packetFeedback)
+        packetExport()
+        return packetFeedback
+    }
+    fun importPacketLabUri(uri: android.net.Uri) {
+        coreScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { appCtx.contentResolver.openInputStream(uri)
+                    ?.use { it.readBytes() } }.getOrNull() }
+            if (bytes == null) packetFeedback = "Import FAILED: could not read shared file"
+            else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
+        }
+    }
+    fun packetExport(): String {
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val ok = runCatching {
+            dir.mkdirs()
+            File(dir, "packetlab.json").writeText(PacketLabLogic.exportJson(packetEvents))
+            File(dir, "packetlab.csv").writeText(PacketLabLogic.exportCsv(packetEvents))
+            true }.getOrDefault(false)
+        packetFeedback = if (ok) "Exported packetlab.json/csv to Downloads/secmon-bridge " +
+            "(HUB: btcap analyze / hub packetlab) · " + PacketLabLogic.summary(packetEvents)
+            else "Export FAILED: Downloads not writable"
+        return packetFeedback
+    }
+    fun packetClear() { packetEvents = emptyList(); packetFeedback = "Packet Lab cleared" }
     private var beaconTestJob: kotlinx.coroutines.Job? = null
     private var meshCheckedAt = 0L
     private var wanFetchedAt = 0L // v2.6 WAN cache
@@ -247,12 +302,14 @@ class AppState(ctx: Context) {
             val merged = IdentityLogic.updateAll(identities, next)
             if (merged != identities) { identities = merged; store.saveIdentities(merged) }
             if (scanner.statuses != statuses) statuses = scanner.statuses
+            syncClassic()
         }
     }
     /** Live BLE meter tick (v2.5.2): swap in fresh advert RSSIs without a
      *  full rescan/restart, so every BLE meter moves in near-real time. */
     fun liveBleTick() {
         if (!scanning) return
+        syncClassic()
         val ble = scanner.bleSignals().map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
         if (ble.isEmpty()) return
         val next = OverhaulLogic.dedupe(signals.filter { it.source != Source.BLE } + ble)
@@ -525,6 +582,23 @@ class AppState(ctx: Context) {
         scanner.beacon.stop(); beaconOn = false
         bleFeedback = "beacon test stopped — beacon OFF"; tagFeedback = bleFeedback
     }
+    fun syncClassic() {
+        classicDevices = scanner.classicDevices()
+        classicDiag = scanner.classicDiag
+        classicDiscovering = scanner.classicDiscovering
+    }
+    /** Classic inquiry for headphones/speakers (never BLE-advertise). */
+    fun classicScan(): String {
+        scanner.startClassicDiscovery(); syncClassic()
+        bleFeedback = "classic discovery: $classicDiag · bonded audio shows instantly, " +
+            "inquiry finds the rest in ~12s — headphones must be on/pairing-mode if never bonded"
+        store.log("bt-classic", bleFeedback); return bleFeedback
+    }
+    fun btDebug(): String {
+        btDebugText = scanner.bleDebugText()
+        bleFeedback = "nRF-style advert debugger updated (raw AD decode below)"
+        return btDebugText
+    }
     fun toggleBeacon() {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
         beaconOn = scanner.beacon.on; store.log("beacon", tagFeedback)
@@ -582,6 +656,17 @@ class AppState(ctx: Context) {
             cmd == "ble dash" || cmd == "ble dashboard" ->
                 BleDashboardLogic.summary(BleDashboardLogic.rows(signals, bleLabels), beaconOn) +
                 "\n" + BleDashboardLogic.SANDBOX_RULES.joinToString("\n") { "sandbox: $it" }
+            cmd == "bt classic" || cmd == "classic scan" || cmd == "bt scan" -> classicScan()
+            cmd == "bt debug" || cmd == "ble debug" || cmd == "nrf" -> btDebug().take(1800)
+            cmd == "bt export" -> scanner.classicExportJson().take(1200)
+            cmd == "packetlab" || cmd == "packetlab status" ->
+                PacketLabLogic.summary(packetEvents) + "\n" + PacketLabLogic.cveVerdict(packetEvents)
+            cmd == "packetlab loop" -> { packetPaused = false; packetLoopTick()
+                "packet loop ON (2s live fold-in; snoop import is primary) · " +
+                PacketLabLogic.summary(packetEvents) }
+            cmd == "packetlab pause" -> { packetPaused = true; "packet loop PAUSED" }
+            cmd == "packetlab export" -> packetExport()
+            cmd == "packetlab clear" -> { packetClear(); packetFeedback }
             cmd == "nfc tag" -> nfcTagText.ifBlank { "no NFC tag tapped yet — CORE foreground, tap tag to phone" }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
             cmd == "exec report" || cmd == "report" -> generateExecutiveReport().take(1800)
@@ -609,7 +694,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
