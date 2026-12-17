@@ -1,15 +1,16 @@
 package com.example.secmon.core
 
-/** CORE consolidation (v2.4.0): every side project is ONE button in Exec,
- *  backed by the already-installed Termux tool via Bridge. Single registry =
- *  dedupe audit enforced: unique ids/labels, each capability appears once,
- *  complements named in desc. Missing tool -> honest PENDING + zip name,
- *  never faked. See CONSOLIDATION.md for the duplicate audit. */
+/** CORE v3.0.0 consolidation: Exec shows ONE family — `core` plus
+ *  scan|contain|connect|push|ftp|bt|caps|issues|doctor. The 30 legacy
+ *  project tools are NOT deleted: they stay in LEGACY_TOOLS as Exec
+ *  aliases (`tool <id>`, old commands) and detail access, only their
+ *  duplicate All-projects buttons retire. Missing tool -> honest
+ *  PENDING + zip name, never faked. See CONSOLIDATION.md checklist. */
 data class CoreTool(val id: String, val group: String, val label: String,
                     val desc: String, val bin: String, val args: String, val zip: String)
 
 object ConsolidatedLogic {
-    val TOOLS = listOf(
+    val LEGACY_TOOLS = listOf(
         // Samsung (parent)
         CoreTool("self-adb", "Samsung", "Self-ADB online", "Paired auto-connect + watchdog; feeds proxy fix + optimize", "self-adb", "status", "self-adb-v2.0.0.zip"),
         CoreTool("samsung-optimize", "Samsung", "Optimize Samsung", "Wi-Fi/battery/unrestricted Termux+Tailscale+CORE, reversible", "samsung-optimize", "--apply", "samsung-optimize-v1.0.1.zip"),
@@ -47,13 +48,33 @@ object ConsolidatedLogic {
         CoreTool("caps-verde", "Toolchain", "Verde host check", "ssh verde Go/Node/proot versions; Docker READY only if docker info proves daemon", "caps", "verde", "toolchain-capabilities-v1.0.1.zip"),
         CoreTool("caps-docker-alt", "Toolchain", "Docker alternatives", "Ranked: udocker, proot-distro, GitHub Actions, QEMU, Linux node later", "caps", "docker-alt", "toolchain-capabilities-v1.0.1.zip"),
     )
-    val GROUPS = listOf("Samsung", "Security", "Mesh/HUB", "TV", "Verde", "Toolchain")
+    /** The one visible family (v3.0.0). bin/args = Termux lane where
+     *  one exists; internal engines dispatch in AppState.queueTool. */
+    val FAMILY = listOf("scan", "contain", "connect", "push", "ftp",
+        "bt", "caps", "issues", "doctor")
+    val TOOLS = listOf(
+        CoreTool("scan", "CORE", "core scan", "Live+mesh+shell-listener+digest, one pass; detail in Scan", "mesh-guard", "scan", "mesh-guard-v1.1.3.zip"),
+        CoreTool("contain", "CORE", "core contain", "Mesh+shell reversible contain, verify-after; ADB flagged only, left running", "mesh-guard", "contain", "mesh-guard-v1.1.3.zip"),
+        CoreTool("connect", "CORE", "core connect", "Bridge auto-connect Samsung first, no typing + verde LAN/tailnet", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
+        CoreTool("push", "CORE", "core push", "Tailscale/LAN server-push to verde, SHA verified", "server-push", "", "verde-live-v1.0.0.zip"),
+        CoreTool("ftp", "CORE", "core ftp", "FTP scan+timed cycle, own LAN read-only; detail in Scan>Pentest", "ftp-scan", "", "hub-ftp-v1.1.1.zip"),
+        CoreTool("bt", "CORE", "core bt", "Classic+BLE+Packet Lab snoop; detail in Scan>Packet Lab", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
+        CoreTool("caps", "CORE", "core caps", "Toolchain doctor Go/Node/Docker truth; detail in Contain", "caps", "doctor", "toolchain-capabilities-v1.0.1.zip"),
+        CoreTool("issues", "CORE", "core issues", "Clipboard ISSUES summary, secrets redacted", "mesh-guard", "verify", "mesh-guard-v1.1.3.zip"),
+        CoreTool("doctor", "CORE", "core doctor", "Bridge doctor Samsung first, verde/TV relay fallback", "mesh-guard", "status", "mesh-guard-v1.1.3.zip"),
+    )
+    val GROUPS = listOf("CORE")
     fun tool(id: String): CoreTool? = TOOLS.firstOrNull { it.id == id }
+    /** Legacy alias lookup: every pre-v3 tool id still resolves. */
+    fun legacyTool(id: String): CoreTool? =
+        LEGACY_TOOLS.firstOrNull { it.id == id }
+    fun anyTool(id: String): CoreTool? = tool(id) ?: legacyTool(id)
     /** Bridge command: run installed tool, else honest PENDING with zip. */
     fun command(t: CoreTool): String =
         "command -v ${t.bin} >/dev/null 2>&1 && ${t.bin} ${t.args} || " +
         "echo 'PENDING ${t.label} not installed — download ${t.zip}, unzip to ~/downloads, run its install, retry'"
-    fun describe(): String = GROUPS.joinToString("\n") { g ->
-        "$g: " + TOOLS.filter { it.group == g }.joinToString(", ") { it.id }
-    }
+    fun describe(): String =
+        "core " + FAMILY.joinToString("|") +
+        "\nlegacy aliases still work: tool <" +
+        LEGACY_TOOLS.joinToString("|") { it.id } + ">"
 }

@@ -1,3 +1,6 @@
+# CORE v3.0.0 — simplified, no capability lost
+Home: Live 3-device digest + Scan|Contain|Connect|Push|Issues. Exec: `core scan|contain|connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases). Detail: Scan>Contain/Pentest/Packet Lab. ADB flagged only, left running. See CONSOLIDATION.md.
+
 # CORE 2.9.0 — whole-Bluetooth package: classic BT discovery (headphones/speakers that never BLE-advertise) + bonded names/class, merged one row per device, nRF-style advert debugger (raw AD decode, company/service/appearance, PHY/legacy, name-source verdicts), sandboxed read-only — was 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
 Unified redesign. Same package `com.example.secmon` + same stable signing
 keystore + same repo (`secmon-clean`) = **updates in place over SecMon**,

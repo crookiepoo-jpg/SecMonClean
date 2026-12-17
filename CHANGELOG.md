@@ -1,3 +1,8 @@
+## v3.0.0
+- Simplify, lose NO capability: Home one screen (no scroll) = Live 3-device digest + 5 buttons Scan|Contain|Connect|Push|Issues (was 8 cards/21 buttons). Mesh Security/Live/Remedy/Toolchain/Health/Attention/Safe/Tools cards merged into Scan>Contain detail; FTP detail Scan>Pentest, Packet Lab snoop Scan>Packet Lab. Exec one family core scan|contain|connect|push|ftp|bt|caps|issues|doctor; All-projects 30 buttons -> 9 core rows, all 30 legacy tools + every old command kept as aliases (tool <id>, help). CONSOLIDATION.md capability checklist keep/merge/retire single owner, capabilities retired 0.
+- Contain/Connect restart+verify: verde node :8788 + TV sshd :8022 via helper/mesh-guard Tailscale/SSH + SimpleSSHD :2222 routes, VERIFY PASS/FAIL, clipboard ISSUES. ADB flagged only, left running, never auto-disabled (adb-off fix buttons/cmd retired, aliases return flag line).
+- Preserved: Bridge auto-connect Samsung first no-type, shell-listener flag in Scan, FTP cycle, Packet Lab snoop, mesh contain, Tailscale push, clipboard ISSUES, no fake bearings, own-LAN scope, carbon/red theme, same package/signing/update in place. Fixed unescaped $HOME/$PATH Kotlin templates in queued commands.
+
 ## v2.16.0
 - Live connections home card: 3 devices ports/RSSI/positioning, tap detail, LIVE + Optimize verde buttons; Exec live|verde-live|verde-optimize.
 - Verde-live Termux engine (live 2s loop + verde-optimize), direct file placement ~/bin/live etc. Tools 28->30, mesh-guard ref v1.1.3.

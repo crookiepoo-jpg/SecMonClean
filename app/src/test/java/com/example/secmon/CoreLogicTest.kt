@@ -58,7 +58,7 @@ class CoreLogicTest {
     }
     @Test fun navIsUnified() {
         assertEquals(listOf("home", "scan", "verde", "devices", "exec"), LayoutLogic.NAV_TABS)
-        assertTrue("verde" in LayoutLogic.HOME_TOOLS && "scan" in LayoutLogic.HOME_TOOLS)
+        assertEquals(listOf("scan","contain","connect","push","issues"), LayoutLogic.HOME_TOOLS)
         assertFalse("console" in LayoutLogic.HOME_TOOLS)
     }
     @Test fun scopeGuardOwnLanOnly() {
@@ -221,13 +221,14 @@ class CoreLogicTest {
             it.first.startsWith("192.168.4.") || it.first.startsWith("100.") })
         assertTrue(OverhaulLogic.wanCacheFresh(1000, 2000))
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
-        assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
-        assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(30, ConsolidatedLogic.TOOLS.size)
+        assertTrue(ConsolidatedLogic.legacyTool("symbiotic") != null)
+        assertTrue(ConsolidatedLogic.anyTool("mesh-fix-verde") == null)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
-        assertEquals("fix-tv-adb", IntuitiveLogic.nextAction(true, true, true,
+        assertEquals("flag-tv-adb", IntuitiveLogic.nextAction(true, true, true,
             false, true, false, 10, 0).id)
         assertEquals("fix-proxy", IntuitiveLogic.nextAction(true, true, true,
             false, false, true, 10, 0).id)
@@ -248,12 +249,13 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(30, ConsolidatedLogic.TOOLS.size)
-        assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
-        assertTrue(ConsolidatedLogic.tool("caps-doctor") != null)
-        assertTrue(ConsolidatedLogic.tool("caps-docker") != null)
-        assertTrue(ConsolidatedLogic.tool("caps-verde") != null)
-        assertTrue(ConsolidatedLogic.tool("caps-docker-alt") != null)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertTrue(ConsolidatedLogic.legacyTool("hub-tags") != null)
+        assertTrue(ConsolidatedLogic.legacyTool("caps-doctor") != null)
+        assertTrue(ConsolidatedLogic.legacyTool("caps-docker") != null)
+        assertTrue(ConsolidatedLogic.legacyTool("caps-verde") != null)
+        assertTrue(ConsolidatedLogic.legacyTool("caps-docker-alt") != null)
     }
 
     @Test fun bleSandboxDashboardBeaconTest() {
@@ -370,8 +372,9 @@ class CoreLogicTest {
         assertTrue(FtpLogic.summary(listOf(row)).contains("EXPOSED 1"))
         assertEquals("192.168.4.26", FtpLogic.candidates(
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
-        assertTrue(ConsolidatedLogic.tool("ftp-scan") != null)
-        assertEquals(30, ConsolidatedLogic.TOOLS.size)
+        assertTrue(ConsolidatedLogic.legacyTool("ftp-scan") != null)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun meshGuardDetectionContainment() {
@@ -390,11 +393,12 @@ class CoreLogicTest {
         assertEquals("OK", rows[1].verdict)
         assertTrue(MeshGuardLogic.needsContain(rows))
         assertTrue(MeshGuardLogic.containPlan(rows).any {
-            it.contains("debugging-off") })
+            it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.16.0"))
-        assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
-        assertEquals(30, ConsolidatedLogic.TOOLS.size)
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.0.0"))
+        assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun shellListenerFlag() {
@@ -432,9 +436,10 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.16.0"))
-        assertTrue(ConsolidatedLogic.tool("shellwatch") != null)
-        assertEquals(30, ConsolidatedLogic.TOOLS.size)
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.0.0"))
+        assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun helperLifecycleAutoConnect() {
@@ -476,16 +481,16 @@ class CoreLogicTest {
         val text = IssuesLogic.build("mesh-guard", "verify", listOf(
             "MESH-GUARD EXPOSED 1 · WARN 2",
             "EXPOSED ADB :5555 OPEN on LAN",
-            "fix: debugging OFF steady state",
+            "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v2.16.0 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.0.0 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v2.16.0 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.0.0 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -502,9 +507,34 @@ class CoreLogicTest {
         assertTrue(lines.last().contains("ring mid"))
         assertTrue(VerdeLiveLogic.summary(open).contains("DOWN"))
         assertTrue(VerdeLiveLogic.issues(open).any { it.contains("TV") })
-        assertTrue(ConsolidatedLogic.tool("verde-live")!!.zip ==
+        assertTrue(ConsolidatedLogic.legacyTool("verde-live")!!.zip ==
             "verde-live-v1.0.0.zip")
-        assertTrue(ConsolidatedLogic.tool("verde-optimize")!!.bin ==
+        assertTrue(ConsolidatedLogic.legacyTool("verde-optimize")!!.bin ==
             "verde-optimize")
+    }
+
+    @Test fun coreFamilySimplifiedNoCapabilityLost() {
+        assertEquals(listOf("scan","contain","connect","push","ftp","bt",
+            "caps","issues","doctor"), ConsolidatedLogic.FAMILY)
+        assertEquals(9, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertTrue(ConsolidatedLogic.TOOLS.all { it.group == "CORE" })
+        // every legacy id still resolves as an alias
+        assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
+            ConsolidatedLogic.anyTool(it.id) != null })
+        assertTrue(ConsolidatedLogic.describe().contains("core scan|contain"))
+        // restart+verify: verde :8788 + TV sshd :8022, ADB left running
+        val cmd = MeshGuardLogic.RESTART_CMD
+        assertTrue(cmd.contains("mesh-guard contain"))
+        assertTrue(cmd.contains("100.86.112.88") && cmd.contains("8788"))
+        assertTrue(cmd.contains("100.80.21.46") && cmd.contains("8022"))
+        assertTrue(cmd.contains("2222") && cmd.contains("SimpleSSHD"))
+        assertTrue(cmd.contains("VERIFY PASS verde node :8788"))
+        assertTrue(cmd.contains("VERIFY PASS TV sshd :8022"))
+        assertTrue(cmd.contains("ADB flagged only, left running"))
+        assertFalse(cmd.contains("adb_wifi_enabled"))
+        assertFalse(cmd.contains("stop adbd"))
+        assertTrue(MeshGuardLogic.restartPlan().any {
+            it.contains("left running") })
     }
 }

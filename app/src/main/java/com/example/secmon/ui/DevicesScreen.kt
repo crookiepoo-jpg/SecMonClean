@@ -77,11 +77,11 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
                 if (state.meshProxy != true) FixChip("Fix: start mesh proxy") {
                     state.queuePipe("mesh-proxy-start") }
                 AdbKv("ADB verde LAN :5555", state.meshVerdeAdb)
-                if (state.meshVerdeAdb == true) FixChip("Fix now: verde debugging OFF") {
-                    state.queuePipe("adb-off-verde") }
+                if (state.meshVerdeAdb == true) FixChip("⚑ verde ADB flagged, left running") {
+                    state.meshFeedback = state.adbFlagLine("verde") }
                 AdbKv("ADB TV LAN :5555", state.meshTvAdb)
-                if (state.meshTvAdb == true) FixChip("Fix now: TV debugging OFF") {
-                    state.queuePipe("adb-off-tv") }
+                if (state.meshTvAdb == true) FixChip("⚑ TV ADB flagged, left running") {
+                    state.meshFeedback = state.adbFlagLine("TV") }
                 if (state.meshFeedback.isNotBlank())
                     Text(state.meshFeedback, color = Mx.Phosphor, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 6.dp))
@@ -89,7 +89,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
                 KV("Bridge", if (state.bridge.running) "ON :47821 localhost token" else "OFF")
                 KV("Verde route", state.verdeState.base.ifBlank { "not connected" })
                 Text("No shield/gate: proxy is tailnet-bind + tailnet-source only. " +
-                    "While debugging is ON, LAN :5555 is exposed and nothing auto-offs it — OFF steady-state.",
+                    "ADB flagged only, left running — CORE never auto-disables it.",
                     color = Mx.Amber, fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
@@ -145,8 +145,8 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
 @Composable
 private fun AdbKv(label: String, open: Boolean?) {
     KV(label, when (open) {
-        true -> "OPEN — CRITICAL, exposed on LAN (no shield auto-off), debugging OFF"
-        false -> "closed ✓ steady state"
+        true -> "OPEN ⚑ flagged, left running, never auto-disabled"
+        false -> "closed ✓"
         null -> "not checked — tap Mesh check"
     })
 }

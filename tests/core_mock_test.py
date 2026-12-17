@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.15.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.0.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.15.2", (ROOT/"version.txt").read_text().strip() == "2.15.2")
+check("version 3.0.0", (ROOT/"version.txt").read_text().strip() == "3.0.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -64,7 +64,7 @@ for f in list(ROOT.glob("app/src/main/java/**/*.kt")) + [ROOT/"README.md"]:
           .replace("com.example.secmon", "")))
 dev = (ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
 check("no local composable helper (v2.0.0 CI bug)", "fun adb(" not in dev and "@Composable\nprivate fun AdbKv" in dev)
-check("segment routing", "initialSeg" in dev and "scan:map" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
+check("segment routing", "initialSeg" in dev and "scan:contain" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
 check("two-tap confirms", "TAP AGAIN" in (ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text())
 # v2.1 executive + console removal
 ui = ROOT/"app/src/main/java/com/example/secmon/ui"
@@ -72,15 +72,15 @@ check("console UI removed", not (ui/"ConsoleScreen.kt").exists())
 main = (ui/"MainActivity.kt").read_text()
 check("exec tab wired", '"exec" -> ExecutiveScreen' in main and "ConsoleScreen" not in main)
 home = (ui/"HomeScreen.kt").read_text()
-check("home exec tool", '"exec" to' in home and 'go("console")' not in home)
+check("home five buttons", home.count("BigButton(")==5 and all(x in home for x in ['"Scan"','"Contain"','"Connect"','"Push"','"Issues"']) and "verticalScroll" not in home)
 exec_kt = (ROOT/"app/src/main/java/com/example/secmon/core/Executive.kt").read_text()
 check("scope guard", "object ScopeGuard" in exec_kt and "REFUSED" in exec_kt)
 check("8 pipelines", exec_kt.count('Pipe("') == 8)
 check("posture+report", "fun posture" in exec_kt and "fun report" in exec_kt)
 es = (ui/"ExecutiveScreen.kt").read_text()
 check("exec screen sections", all(s in es for s in
-      ["Posture","Offense","Defense","Connection manager","Pipelines","Executive report"]))
-check("exec mesh no gate", "Mesh proxy start" in es and "OPEN GATE" not in es and "confirmGate" not in es)
+      ["Posture","core — one family","Command","Report","core scan|contain"]))
+check("exec mesh no gate", "OPEN GATE" not in es and "confirmGate" not in es and "queueTool" in es)
 app = (ui/"AppState.kt").read_text()
 check("queuePipe+report", "fun queuePipe" in app and "fun generateExecutiveReport" in app)
 check("internal exec cmds", all(s in app for s in
@@ -131,13 +131,14 @@ check("mesh probes node/ssh/agent/proxy", all(x in app for x in
       "15557" in (ROOT/"app/src/main/java/com/example/secmon/core/Overhaul.kt").read_text())
 check("devices mesh no shield", "Mesh (shield/gate removed)" in dev
       and "adb-shield status" not in dev and "gate open" not in dev)
-check("posture no shield wording", "ADB shielded" not in exec_kt
-      and "no shield auto-off" in exec_kt)
+check("posture adb flag wording", "ADB shielded" not in exec_kt
+      and "flagged only, left running" in exec_kt)
 check("remedy fix buttons devices", dev.count("FixChip(") >= 7
-      and "adb-off-verde" in dev and "adb-off-tv" in dev and "Verify: mesh check" in dev)
-check("remedy pipes execute+feedback", all(x in app for x in
-      ['"adb-off-verde"','"adb-off-tv"',"adb_wifi_enabled 0","meshFeedback"]))
-check("exec threat fix buttons", "Fix: verde debugging OFF" in es and "Verify mesh" in es)
+      and "flagged, left running" in dev and "Verify: mesh check" in dev)
+check("adb flag aliases no disable", all(x in app for x in
+      ['"adb-off-verde"','"adb-off-tv"',"adbFlagLine","meshFeedback"])
+      and "adb_wifi_enabled" not in app and "stop adbd" not in app)
+check("exec adb flag only", "debugging OFF" not in es and "left running" in es)
 theme=(ui/"Theme.kt").read_text()
 check("carbon dark high contrast theme", all(s in theme for s in ["0xFF050708","0xFFFFFFFF","0xFF35D6FF","0xFF3DFFA8","CarbonHi","CarbonLo"]))
 check("carbon fibre weave procedural", "fun Modifier.carbonWeave" in theme and "2x2 twill" in theme and "carbonWeave(Mx.Matte" in theme)
@@ -163,11 +164,11 @@ check("matte cards polished boxes buttons", all(x in theme for x in ["Mx.Matte",
 sa = (ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
 check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
       and "self-adb-proxy-fix.sh" in sa)
-check("home one button", "Fix proxy (self-ADB)" in home and "selfAdbProxyFix" in home)
+check("remedy in contain detail", "Fix proxy (self-ADB)" in (ui/"ScanScreen.kt").read_text() and "selfAdbProxyFix" in (ui/"ScanScreen.kt").read_text())
 appstate = (ui/"AppState.kt").read_text()
 check("fix watcher live", "enqueueRemedy" in appstate and "HelperLogic.jobLine" in appstate and "termux-bridge.sh" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
-check("fix feedback under buttons", "remedyFeedback" in es)
-check("adb-off verify", "VERIFIED" in appstate and "adbOffCmd" in appstate)
+check("fix feedback surfaces", "execFeedback" in es and "publishJob" in appstate)
+check("restart verify", "VERIFY PASS verde node :8788" in (ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text() and "adbOffCmd" not in appstate)
 check("appstate remedy", "fun selfAdbProxyFix" in appstate
       and '"self-adb-proxy" -> selfAdbProxyFix()' in appstate
       and "Settings.Global" in appstate)
@@ -182,15 +183,15 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("28 consolidated tools", len(ids)==28)
+check("9 core + 30 legacy tools", len(ids)==39)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
-check("all groups present", all(g in cons for g in ["Samsung","Security","Mesh/HUB","TV","Verde","Toolchain"]))
+check("all groups present", all(g in cons for g in ["Samsung","Security","Mesh/HUB","TV","Verde","Toolchain","CORE"]))
 check("pending honesty zip named", "PENDING" in cons and ".zip" in cons)
-check("exec all-projects section", "All projects" in es and "queueTool" in es)
+check("exec core family section", "core — one family" in es and "queueTool" in es and "LEGACY_TOOLS" in es)
 check("queueTool+tools cmd", "fun queueTool" in app and '"tools"' in app)
-check("consolidation audit doc", (ROOT/"CONSOLIDATION.md").exists() and "Duplicates found" in (ROOT/"CONSOLIDATION.md").read_text())
+check("consolidation audit doc", (ROOT/"CONSOLIDATION.md").exists() and "Capability checklist" in (ROOT/"CONSOLIDATION.md").read_text() and "Capabilities retired: 0" in (ROOT/"CONSOLIDATION.md").read_text())
 sa=(ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
 check("tailscale recognition", "TAILSCALE_BENIGN" in sa and "ProxyVerdict" in sa)
 # v2.5.1 tag sniff + broadcast + hub fusion
@@ -216,7 +217,7 @@ check("ble low latency settings", "SCAN_MODE_LOW_LATENCY" in sc and "CALLBACK_TY
 check("ble failure surfaced+cleared", "onScanFailed" in sc and "bleCallback = null // next Refresh" in sc and "startScan threw" in sc)
 check("ble bonded in digest", "bonded (no advert yet)" in sc)
 check("ble diagnostics status", "last advert" in sc and "Nearby devices" in sc and "Samsung may hide" in sc)
-check("ble connect perm requested", "BLUETOOTH_CONNECT" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
+check("ble connect perm requested", "BLUETOOTH_CONNECT" in (ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text())
 check("ble diag UI line", 'it.name == "BLE"' in (ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text())
 # v2.5.2 BLE live meter
 hd=(ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text()
@@ -247,11 +248,11 @@ def dedupe(sigs):
 check("dedupe mirror", len(dedupe([("BLE","1",-90),("BLE","1",-50),("WIFI","1",-60)]))==2)
 # v2.7.0 intuitive all-out safe
 it=(ROOT/"app/src/main/java/com/example/secmon/core/Intuitive.kt").read_text()
-check("intuitive logic", all(x in it for x in ["fun nextAction","fun meshHealth","fun identityTier","fix-tv-adb","Mesh strong"]))
+check("intuitive logic", all(x in it for x in ["fun nextAction","fun meshHealth","fun identityTier","flag-tv-adb","Mesh strong"]))
 home2=(ui/"HomeScreen.kt").read_text()
-check("home do-this-next+metrics", "DO THIS NEXT" in home2 and home2.count("MetricBox(")>=3 and "nextAction" in home2)
+check("home one screen digest", "VerdeLiveLogic.digest" in home2 and home2.count("BigButton(")==5 and home2.count("Card(")==1)
 check("devices mesh health+confidence", "Mesh health" in dev and "ConfidenceBar" in dev and "id.plain()" in dev)
-check("exec mesh health+tool boxes", "meshHealth" in es and "Surface2.copy" in es)
+check("exec core tool boxes", "ConsolidatedLogic.TOOLS" in es and "Surface2.copy" in es)
 check("scan metric header", ss2.count("MetricBox(")>=3)
 check("identity household seeds", all(x in idn for x in ["192.168.4.28","192.168.4.26","192.168.4.23","192.168.4.1","fun plain","val tier"]))
 check("hub-tags tool", "hub-tags" in cons)
@@ -346,11 +347,11 @@ for token in ["MeshGuardLogic","GuardRow","portFinding","unknownHosts","containP
               "ROUTER_CHECKLIST","UPnP OFF","WPS PIN OFF","no shield/gate",
               "no root firewall","LAN-wide","100.86.112.88","100.80.21.46"]:
     check(f"meshguard {token}", token in mg)
-check("meshguard home card", all(x in home for x in
-      ["Mesh Security","MESH SECURITY SCAN","CONTAIN","runGuardScan","runGuardContain","guardDetail"]))
+check("meshguard contain detail", all(x in (ui/"ScanScreen.kt").read_text() for x in
+      ["Mesh Security","Contain","runGuardScan","runGuardContain","guardDetail"]))
 check("meshguard exec cmds", all(x in appstate for x in
       ["mesh-guard status","mesh-guard scan","mesh-guard contain","mesh-guard verify","fun runGuardScan","fun runGuardContain"]))
-check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.2.zip" in cons)
+check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.3.zip" in cons)
 check("meshguard unit test", "meshGuardDetectionContainment" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def gverdict(sevs): return "EXPOSED" if "EXPOSED" in sevs else "WARN" if "WARN" in sevs else "OK"
 check("guard verdict mirror", gverdict(["WARN","EXPOSED"])=="EXPOSED" and gverdict([])=="OK")
@@ -359,14 +360,14 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","2.15.2"]:
+              "shellwatch.json","3.0.0"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
       ["Shell-listener flag","SHELL SCAN","runShellScan","runShellContain",
        "ShellWatchLogic.summary"]))
-check("shellwatch home rows", all(x in home for x in
-      ["ShellWatchLogic.summary","shellFlags","Contain shell-listener"]))
+check("shellwatch scan rows", all(x in (ui/"ScanScreen.kt").read_text() for x in
+      ["ShellWatchLogic.summary","shellFlags","Contain shell-listener"]) and "ShellWatchLogic.summary" in home)
 check("shellwatch exec cmds", all(x in appstate for x in
       ["shellwatch status","shellwatch scan","shellwatch watch",
        "shellwatch contain","shellwatch verify","fun runShellScan",
@@ -396,7 +397,7 @@ check("watcher all surfaces", all(x in appstate for x in
       ["publishJob","guardFeedback = m","shellFeedback = m",
        "remedyWatchers","HelperLogic.phase","autoConnectBridge",
        "pairing.txt","CONNECTED CORE","copyHelperCommand","helperDoctor"]))
-check("home auto-connect", all(x in home for x in
+check("auto-connect connect+contain", "runConnect" in home and all(x in (ui/"ScanScreen.kt").read_text() for x in
       ["Auto-connect","Copy helper cmd","Doctor","helperLine"]))
 helper_sh=(ROOT/"scripts/termux-bridge.sh").read_text()
 check("helper script pairing", all(x in helper_sh for x in
@@ -415,19 +416,33 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 2.15.2", 'VERSION = "2.15.2"' in issues)
+check("issues version 3.0.0", 'VERSION = "3.0.0"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
-for scr in ["HomeScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
+for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
     check("copy issues button "+scr, "Copy issues" in (ROOT/"app/src/main/java/com/example/secmon/ui"/scr).read_text())
 
 check("bridge doctor devices", all(x in hl for x in
       ["BRIDGE_VERSION","deviceLines","doctorLines","default route","relay fallback"]))
 check("bridge doctor wired", "fun bridgeDoctor" in appstate and "bridge doctor" in appstate)
-check("home bridge lines", "bridgeDeviceLines" in home and "Bridge doctor" in home)
+check("home bridge lines", "bridgeDeviceLines" in home and "Bridge doctor" in (ui/"ScanScreen.kt").read_text())
 check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipboard-set" in helper_sh
       and "Samsung A42 bridge" in helper_sh and "relay fallback" in helper_sh)
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
-check("mesh-guard v1.1.2 ref", "mesh-guard-v1.1.2.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
+check("mesh-guard v1.1.3 ref", "mesh-guard-v1.1.3.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
+
+# v3.0.0 simplify, no capability lost
+home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
+check("home 5 buttons 1 card no scroll", home3.count("BigButton(")==5 and home3.count("Card(")==1 and "verticalScroll" not in home3)
+check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
+check("contain detail merged cards", all(x in scan3 for x in ["ContainView","Mesh Security","Caps doctor","Fix proxy","Health — tap Fix","Attention","SAFE MODE","Setup wizard","Vault","APK Analyzer","Optimize verde"]))
+check("core family cmds", all(x in appstate for x in ['"core scan"','"core contain"','"core connect"','"core push"','"core ftp"','"core bt"','"core caps"','"core issues"','"core doctor"',"fun runConnect","fun runPush"]))
+check("old aliases kept", all(x in appstate for x in ['"mesh-guard contain"','"shellwatch contain"','"caps doctor"','"ftp cycle"','"packetlab loop"','"tool "','pipe "','bridge doctor"','"verde connect"']))
+check("legacy tools alias-kept", cons.count('CoreTool("')==39 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
+mg3=(ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text()
+check("restart verde8788 tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","mesh-guard contain","verde-optimize","100.86.112.88","8788","100.80.21.46","8022","2222","SimpleSSHD","VERIFY PASS","VERIFY FAIL"]))
+check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
+check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate)
+check("unit tests v3 counts", "coreFamilySimplifiedNoCapabilityLost" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

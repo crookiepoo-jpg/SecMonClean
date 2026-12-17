@@ -20,6 +20,12 @@ import com.example.secmon.core.HubDigest
 import com.example.secmon.core.Source
 import com.example.secmon.core.BleDashboardLogic
 import com.example.secmon.core.BtPkgLogic
+import com.example.secmon.core.HelperLogic
+import com.example.secmon.core.LayoutLogic
+import com.example.secmon.core.MeshGuardLogic
+import com.example.secmon.core.SelfAdbLogic
+import com.example.secmon.core.ShellWatchLogic
+import com.example.secmon.core.VerdeLiveLogic
 
 fun sectionColor(section: String): Color = when (section) {
     "BLE" -> Mx.Magenta; "WiFi" -> Mx.Blue; "Cell" -> Mx.Orange
@@ -75,7 +81,8 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("digest" to "Digest", "packet" to "Packet Lab", "map" to "OSINT",
+            listOf("digest" to "Digest", "contain" to "Contain",
+                "packet" to "Packet Lab", "map" to "OSINT",
                 "network" to "Network", "pentest" to "Pentest").forEach { (id, label) ->
                 Chip(label, seg == id) { seg = id }
             }
@@ -86,6 +93,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
                 "network" -> NetworkScreen(state)
                 "pentest" -> PentestScreen(state)
                 "packet" -> PacketLabView(state)
+                "contain" -> ContainView(state)
                 else -> DigestView(state)
             }
         }
@@ -299,6 +307,227 @@ fun DigestView(state: AppState) {
                         }
                     }
             }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** v3.0.0 Contain detail: the single owner for what used to be the
+ *  Home Mesh Security / Live / Remedy / Toolchain / Health /
+ *  Attention / Safe / Tools cards. Nothing deleted — detail access
+ *  here, engines unchanged. ADB flagged only, left running. */
+@Composable
+fun ContainView(state: AppState) {
+    val ctx = LocalContext.current
+    var layoutMsg by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("CONTAIN", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Mesh + shell-listener + remedy + toolchain, one detail. " +
+            "Contain restarts verde node :8788 + TV sshd :8022 and verifies. " +
+            "ADB flagged only, left running.",
+            color = Mx.Dim, fontSize = 12.sp)
+        SectionTitle("Mesh Security — 3 devices")
+        Card(Modifier.fillMaxWidth()) {
+            Text(MeshGuardLogic.summary(state.guardRows), color = Mx.Text,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (state.guardRows.isEmpty())
+                Text("Samsung · verde · TV — tap Scan on Home or core scan",
+                    color = Mx.Dim, fontSize = 12.sp)
+            state.guardRows.forEach { r ->
+                Row(Modifier.fillMaxWidth().clickable {
+                        state.guardDetail = if (state.guardDetail == r.id) null else r.id }
+                    .padding(vertical = 5.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    StatusDot(when (r.verdict) {
+                        "EXPOSED" -> Mx.Bad; "WARN" -> Mx.Amber; else -> Mx.Phosphor })
+                    Text("  " + r.name, color = Mx.Text, fontSize = 14.sp,
+                        modifier = Modifier.weight(1f))
+                    Pill(r.verdict, when (r.verdict) {
+                        "EXPOSED" -> Mx.Bad; "WARN" -> Mx.Amber; else -> Mx.Phosphor })
+                }
+                if (state.guardDetail == r.id)
+                    SelectableText(r.detail(), color = Mx.Dim, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(ShellWatchLogic.summary(state.shellFlags, state.shellScanned),
+                color = if (ShellWatchLogic.needsContain(state.shellFlags))
+                    Mx.Bad else Mx.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            state.shellFlags.filter { it.sev != "UNKNOWN" }.take(6).forEach { f ->
+                Column(Modifier.fillMaxWidth().clickable {
+                        val key = f.device + f.text
+                        state.shellDetail = if (state.shellDetail == key) null else key }
+                    .padding(vertical = 4.dp)) {
+                    Text(f.digest(), color = Mx.Bad, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    if (state.shellDetail == f.device + f.text) {
+                        SelectableText(f.detail(), color = Mx.Dim, fontSize = 11.sp)
+                        BigButton("Contain shell-listener",
+                            { state.runShellContain() }, Modifier.fillMaxWidth(),
+                            color = Mx.Amber)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton(if (state.guardRunning) "Scanning…" else "Scan",
+                    { state.runGuardScan(); state.runLive() }, Modifier.weight(1f),
+                    filled = true)
+                BigButton("Contain", { state.runGuardContain() },
+                    Modifier.weight(1f), color = Mx.Bad, filled = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            BigButton("Router checklist",
+                { state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
+                Modifier.fillMaxWidth())
+            if (state.guardFeedback.isNotBlank())
+                Text(state.guardFeedback, color = Mx.Dim, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp))
+        }
+        SectionTitle("Live + remedy + toolchain")
+        Card(Modifier.fillMaxWidth()) {
+            Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            VerdeLiveLogic.digest(state.liveOpen, null,
+                "stationary fix, rings/RSSI only").forEach { line ->
+                Text(line, color = Mx.Dim, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        state.liveDetail = if (state.liveDetail == line) null else line }
+                        .padding(vertical = 3.dp))
+                if (state.liveDetail == line)
+                    SelectableText(line + "\nTermux: live (2s loop) · verde-optimize",
+                        color = Mx.Cyan, fontSize = 11.sp)
+            }
+            Text(SelfAdbLogic.proxyLine(state.proxyVerdict),
+                color = if (state.proxyDirty == true) Mx.Amber else Mx.Text,
+                fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Optimize verde", { state.runVerdeOptimize() },
+                    Modifier.weight(1f))
+                BigButton("Fix proxy (self-ADB)", { state.selfAdbProxyFix() },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Caps doctor", { state.queueTool("caps") },
+                    Modifier.weight(1f))
+                BigButton("Bridge doctor", { state.bridgeDoctor() },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Auto-connect", { state.autoConnectBridge() },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Copy helper cmd", { state.copyHelperCommand() },
+                    Modifier.weight(1f))
+                BigButton("Doctor", { state.helperDoctor() }, Modifier.weight(1f))
+            }
+            Text(HelperLogic.helperLine(state.bridge.running,
+                    state.bridge.helperLastSeen, System.currentTimeMillis(),
+                    state.bridge.jobs.count { it.state == "queued" },
+                    state.bridge.jobs.count { it.state == "running" }),
+                color = Mx.Cyan, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 6.dp))
+            state.bridgeDeviceLines().forEach { line ->
+                Text(line, color = if (line.contains("CONNECTED"))
+                    Mx.Phosphor else Mx.Amber, fontSize = 11.sp)
+            }
+            if (state.helperFeedback.isNotBlank())
+                Text(state.helperFeedback, color = Mx.Dim, fontSize = 11.sp)
+            if (state.selfFixFeedback.isNotBlank())
+                Text(state.selfFixFeedback, color = Mx.Dim, fontSize = 11.sp)
+            if (state.liveFeedback.isNotBlank())
+                Text(state.liveFeedback, color = Mx.Dim, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            BigButton("Copy issues", { state.copyLastIssues() },
+                Modifier.fillMaxWidth())
+            if (state.issuesFeedback.isNotBlank())
+                Text(state.issuesFeedback, color = Mx.Cyan, fontSize = 11.sp)
+        }
+        SectionTitle("Health — tap Fix")
+        Card(Modifier.fillMaxWidth()) {
+            val seenAgo = if (state.bridge.helperLastSeen == 0L) null
+                else (System.currentTimeMillis() - state.bridge.helperLastSeen) / 1000
+            LayoutLogic.health(state.scanning, state.bridge.running, seenAgo,
+                corePermsOk(ctx), state.store.setupDone).forEach { h ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(if (h.ok) "✓" else "!",
+                        color = if (h.ok) Mx.Phosphor else Mx.Amber,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(24.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(h.label, color = Mx.Text, fontSize = 14.sp)
+                        Text(h.detail, color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    Chip(h.fixLabel, h.ok) {
+                        when (h.id) {
+                            "scan" -> if (state.scanning) state.refresh()
+                                else state.updateScanning(true)
+                            "bridge" -> if (!state.bridge.running) {
+                                state.bridge.start(); state.store.bridgeOn = true }
+                            "helper" -> state.showSetup = true
+                            "perms" -> state.requestPerms(buildList {
+                                add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                                add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                                add(android.Manifest.permission.READ_PHONE_STATE)
+                                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                                    add(android.Manifest.permission.BLUETOOTH_SCAN)
+                                    add(android.Manifest.permission.BLUETOOTH_CONNECT) }
+                                if (android.os.Build.VERSION.SDK_INT >= 33)
+                                    add(android.Manifest.permission.POST_NOTIFICATIONS)
+                            })
+                            "setup" -> state.showSetup = true
+                        }
+                    }
+                }
+            }
+        }
+        val attention = state.signals.filter { !it.approved && (it.rssi ?: -999) > -60 }
+        SectionTitle("Attention")
+        Card(Modifier.fillMaxWidth()) {
+            if (attention.isEmpty())
+                Text("Nothing strong and unapproved nearby.", color = Mx.Dim, fontSize = 13.sp)
+            attention.take(6).forEach { s ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.label, color = Mx.Text, fontSize = 14.sp)
+                        Text("${s.source} · ${s.rssi ?: "?"} dBm · ~${s.estRangeM.toInt()} m",
+                            color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    Chip("Approve", false) { state.approve(s.id) }
+                }
+            }
+        }
+        SectionTitle("More — kept, one place")
+        Card(Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton(if (state.safeMode) "SAFE MODE ON" else "SAFE MODE",
+                    { state.updateSafeMode(!state.safeMode) }, Modifier.weight(1f),
+                    color = if (state.safeMode) Mx.Amber else Mx.Bad)
+                BigButton("Setup wizard", { state.showSetup = true },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Vault", { state.panel = "vault" }, Modifier.weight(1f))
+                BigButton("Network Core", { state.panel = "netcore" },
+                    Modifier.weight(1f))
+                BigButton("APK Analyzer", { state.panel = "apk" },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Undo layout", {
+                    layoutMsg = if (state.undoLayout()) "layout restored"
+                        else "nothing to undo" }, Modifier.weight(1f))
+                BigButton("Reset layout", {
+                    state.resetLayout(); layoutMsg = "layout reset to defaults"
+                }, Modifier.weight(1f))
+            }
+            if (layoutMsg.isNotBlank())
+                Text(layoutMsg, color = Mx.Phosphor, fontSize = 12.sp)
         }
         Spacer(Modifier.height(16.dp))
     }

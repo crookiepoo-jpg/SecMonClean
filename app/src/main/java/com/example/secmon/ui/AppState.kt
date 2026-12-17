@@ -22,7 +22,7 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v2.16.0 clipboard ISSUES: paste to Bodhi after runs.
+    // v3.0.0 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
@@ -406,16 +406,34 @@ class AppState(ctx: Context) {
     /** One Contain: mesh-guard Termux engine does reversible actions +
      *  verify-after + snapshots; CORE queues it via Bridge, watched. */
     fun runGuardContain(): String {
-        val plan = MeshGuardLogic.containPlan(guardRows)
-        val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.3.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
-            "Mesh contain")
-        guardFeedback = "Contain queued: " +
-            plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +
-            " · " + out
+        val plan = MeshGuardLogic.containPlan(guardRows) +
+            MeshGuardLogic.restartPlan()
+        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
+        guardFeedback = "Contain queued (restart verde :8788 + TV sshd " +
+            ":8022, verify after; ADB flagged only, left running): " +
+            plan.joinToString("; ") + " · " + out
         return guardFeedback
     }
-    // v2.16 Verde Live: home connections/positioning, Termux verde-live engine
+    /** v3.0.0 Connect: Bridge auto-connect Samsung first, no typing,
+     *  verde LAN/tailnet, plus restart+verify of verde node :8788 and
+     *  TV sshd :8022 via helper/mesh-guard Tailscale/SSH/SimpleSSHD.
+     *  ADB flagged only, left running. */
+    fun runConnect(): String {
+        val a = autoConnectBridge(); verdeConnect()
+        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Connect restart")
+        helperFeedback = "Connect: $a · restart+verify queued · $out"
+        return helperFeedback
+    }
+    /** v3.0.0 Push: Tailscale/LAN server-push to verde (SHA verified
+     *  by server-push.sh); honest PENDING if script missing. */
+    fun runPush(): String {
+        val out = enqueueRemedy(
+            "bash ~/downloads/server-push.sh || echo 'PENDING server-push.sh missing in ~/downloads'",
+            "Push")
+        execFeedback = "Push queued (Tailscale/LAN to verde) · $out"
+        return execFeedback
+    }
+    // Verde Live: home connections/positioning, Termux verde-live engine
     var liveOpen by mutableStateOf<Map<String, Boolean>>(emptyMap())
     var liveRunning by mutableStateOf(false)
     var liveFeedback by mutableStateOf("Live not probed yet — tap LIVE")
@@ -446,7 +464,7 @@ class AppState(ctx: Context) {
     }
     fun runVerdeOptimize(): String {
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v verde-optimize >/dev/null 2>&1 && verde-optimize || { echo '" + VerdeLiveLogic.PENDING_LIVE + "'; exit 3; }",
+            "export PATH=\"\$HOME/bin:\$PATH\"; command -v verde-optimize >/dev/null 2>&1 && verde-optimize || { echo '" + VerdeLiveLogic.PENDING_LIVE + "'; exit 3; }",
             "Verde optimize")
         liveFeedback = "Verde optimize queued · " + out
         return liveFeedback
@@ -511,7 +529,7 @@ class AppState(ctx: Context) {
     fun runShellContain(): String {
         val plan = ShellWatchLogic.containPlan(shellFlags)
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch contain || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "export PATH=\"\$HOME/bin:\$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch contain || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Shell-listener contain")
         shellFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing flagged" } +
@@ -940,12 +958,10 @@ class AppState(ctx: Context) {
         bridge.running && HelperLogic.helperAlive(bridge.helperLastSeen,
             System.currentTimeMillis()),
         meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
-    /** Robust debugging-off: wireless-debugging setting + legacy tcpip
-     *  adbd stop, then port-closed verify from Termux itself. */
-    fun adbOffCmd(host: String, name: String): String =
-        "adb connect $host:5555; adb -s $host:5555 shell 'settings put global adb_wifi_enabled 0; setprop service.adb.tcp.port -1; (sleep 1; stop adbd) >/dev/null 2>&1 &'; adb disconnect $host:5555; " +
-        "for i in 1 2 3 4 5 6 7 8 9 10; do timeout 2 bash -c '</dev/tcp/$host/5555' 2>/dev/null || { echo VERIFIED $name :5555 closed; exit 0; }; sleep 1; done; " +
-        "echo PENDING $name :5555 still open — toggle Wireless debugging OFF on $name, then Verify mesh; exit 2"
+    /** ADB flag only (v3.0.0): open ADB is reported, never
+     *  auto-disabled. It is left running. */
+    fun adbFlagLine(name: String): String =
+        "⚑ ADB $name flagged open — left running, CORE never auto-disables it"
     /** Executive pipelines (v2.1): every Run shows feedback; Bridge jobs are
      *  queued honestly (helper must poll), never faked as done. */
     fun queuePipe(id: String): String {
@@ -963,8 +979,8 @@ class AppState(ctx: Context) {
             "report" -> { generateExecutiveReport(); "executive report generated below" }
             "mesh-proxy-start" -> enqueueRemedy(
                 "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh proxy start")
-            "adb-off-verde" -> enqueueRemedy(adbOffCmd("192.168.4.26", "verde"), "Fix: verde debugging OFF")
-            "adb-off-tv" -> enqueueRemedy(adbOffCmd("192.168.4.23", "TV"), "Fix: TV debugging OFF")
+            "adb-off-verde" -> adbFlagLine("verde")
+            "adb-off-tv" -> adbFlagLine("TV")
             "self-adb-proxy" -> selfAdbProxyFix()
             "mesh-upgrade" -> enqueueRemedy(
                 "mesh upgrade-all 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh upgrade-all || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh upgrade")
@@ -972,12 +988,32 @@ class AppState(ctx: Context) {
         }
         execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
     }
-    /** Consolidated tools (v2.4.0): one button per project, Bridge-queued. */
+    /** v3.0.0 one family dispatch; legacy tool ids still resolve
+     *  as aliases (no capability lost, duplicate buttons retired). */
     fun queueTool(id: String): String {
-        val t = com.example.secmon.core.ConsolidatedLogic.tool(id)
-            ?: return "unknown tool: $id — try: tools"
-        val out = enqueueRemedy(com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
-        execFeedback = out; meshFeedback = out; store.log("exec", "tool $id: $out"); return out
+        val out = when (id) {
+            "scan" -> { updateScanning(true); runLive(); runGuardScan() }
+            "contain" -> runGuardContain()
+            "connect" -> runConnect()
+            "push" -> runPush()
+            "ftp" -> startFtpCycle(10)
+            "bt" -> { classicScan(); packetLoopTick()
+                "bt: classic scan + Packet Lab loop (snoop import in Scan>Packet Lab)" }
+            "caps" -> enqueueRemedy(
+                com.example.secmon.core.ConsolidatedLogic.command(
+                    com.example.secmon.core.ConsolidatedLogic.tool("caps")!!),
+                "core caps")
+            "issues" -> copyLastIssues()
+            "doctor" -> bridgeDoctor()
+            else -> {
+                val t = com.example.secmon.core.ConsolidatedLogic.anyTool(id)
+                    ?: return "unknown tool: $id — try: core"
+                enqueueRemedy(
+                    com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
+            }
+        }
+        execFeedback = out; meshFeedback = out
+        store.log("exec", "tool $id: $out"); return out
     }
     /** Label a BLE signal mine (local prefs + approval). Platco = Xbox. */
     fun labelBle(sig: Signal, label: String) {
@@ -1085,6 +1121,30 @@ class AppState(ctx: Context) {
     fun runConsole(raw: String): String {
         val cmd = raw.trim()
         val out = when {
+            cmd == "core" || cmd == "core help" || cmd == "help core" ->
+                com.example.secmon.core.ConsolidatedLogic.describe() +
+                "\nold commands still work as aliases (help lists them)"
+            cmd == "core scan" -> queueTool("scan")
+            cmd == "core contain" -> queueTool("contain")
+            cmd == "core connect" -> queueTool("connect")
+            cmd == "core push" -> queueTool("push")
+            cmd == "core ftp" -> queueTool("ftp")
+            cmd.startsWith("core ftp ") ->
+                runConsole(cmd.removePrefix("core "))
+            cmd == "core bt" -> queueTool("bt")
+            cmd.startsWith("core bt ") -> when (cmd.removePrefix("core bt ").trim()) {
+                "classic" -> classicScan()
+                "debug" -> btDebug().take(1800)
+                "export" -> scanner.classicExportJson().take(1200)
+                "packetlab", "snoop", "loop" -> { packetLoopTick()
+                    PacketLabLogic.summary(packetEvents) }
+                else -> "usage: core bt [classic|debug|export|packetlab]"
+            }
+            cmd == "core caps" -> queueTool("caps")
+            cmd.startsWith("core caps ") ->
+                runConsole(cmd.removePrefix("core "))
+            cmd == "core issues" -> copyLastIssues()
+            cmd == "core doctor" -> bridgeDoctor()
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
             cmd == "approve mine" || cmd == "identify mine" -> { refresh(); identifyMine() }
@@ -1156,7 +1216,7 @@ class AppState(ctx: Context) {
                 cmd == "shellwatch scan" -> runShellScan()
             cmd == "shellwatch contain" -> runShellContain()
             cmd.startsWith("shellwatch watch") -> enqueueRemedy(
-                "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch watch 30 || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+                "export PATH=\"\$HOME/bin:\$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch watch 30 || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
                 "Shellwatch watch")
             cmd == "shellwatch verify" ->
                 ShellWatchLogic.summary(shellFlags, shellScanned) + "\n" +
@@ -1185,7 +1245,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

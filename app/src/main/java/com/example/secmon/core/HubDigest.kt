@@ -163,7 +163,7 @@ object HubDigest {
                     true -> "OPEN"; false -> "closed"; null -> "not checked" },
                     "listed, never auto-used", null,
                     if (open == true) "CRITICAL" else if (open == null) "WARNING" else "OK",
-                    "ADB shell — mesh proxy/tailnet; LAN open = exposed (no shield), debugging OFF steady-state",
+                    "ADB shell — mesh proxy/tailnet; LAN open = flagged only, left running, never auto-disabled",
                     "TCP 5555 check")
             }
         out += DigestRow("Verde", if (verdeUp) "server UP · 192.168.4.26 / 100.86.112.88" else "server DOWN/unknown",

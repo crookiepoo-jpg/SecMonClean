@@ -36,7 +36,7 @@ object ExecutiveLogic {
         Pipe("pentest-deep", "Pentest deep (nmap)", "Bridge nmap service scan, own /24 only"),
         Pipe("investigate", "Investigate", "HUB flagship investigation via Bridge"),
         Pipe("mesh-verify", "Mesh verify", "Verde node/ssh · TV ssh/agent · proxy · LAN ADB"),
-        Pipe("server-push", "Server push", "Push node/Guard bundle to verde, ADB off"),
+        Pipe("server-push", "Server push", "Push node/Guard bundle to verde via Tailscale/LAN"),
         Pipe("stream", "Stream", "Connect verde camera stream"),
         Pipe("report", "Executive report", "Generate posture + findings report"),
         Pipe("self-adb-proxy", "Fix proxy (self-ADB)", "Auto-connect paired Samsung, clear global proxy/PAC, verify"),
@@ -48,7 +48,7 @@ object ExecutiveLogic {
         "Report" to "Executive report: findings ranked, fixes attached, scope stated",
     )
     val DEFENSE_PLAYBOOK = listOf(
-        "Mesh" to "Shield/gate removed: tailnet direct + Samsung proxy; debugging OFF steady-state",
+        "Mesh" to "Shield/gate removed: tailnet direct + Samsung proxy; ADB flagged only, left running",
         "Guard" to "Verde LOCK/CHECK from Samsung only; intrusion alerts immediate",
         "Approve mine" to "Own gear hidden from OSINT/Home, still audited in Pentest/Network",
         "Safe Mode" to "One tap: scanning posture hardened, attention list front",
@@ -58,8 +58,8 @@ object ExecutiveLogic {
                 bridgeOn: Boolean, scanning: Boolean,
                 critical: Int, high: Int, unapprovedStrong: Int): Posture {
         var score = 100; val reasons = mutableListOf<String>()
-        if (verdeAdbOpen == true) { score -= 25; reasons += "ADB OPEN on verde LAN (-25) — exposed, no shield auto-off; debugging off" }
-        if (tvAdbOpen == true) { score -= 25; reasons += "ADB OPEN on TV LAN (-25) — exposed, no shield auto-off; debugging off" }
+        if (verdeAdbOpen == true) { score -= 25; reasons += "ADB OPEN on verde LAN (-25) — flagged only, left running, never auto-disabled" }
+        if (tvAdbOpen == true) { score -= 25; reasons += "ADB OPEN on TV LAN (-25) — flagged only, left running, never auto-disabled" }
         if (verdeAdbOpen == false && tvAdbOpen == false) reasons += "ADB closed on verde+TV LAN ✓ (mesh via ssh/node/proxy)"
         if (!verdeLive) { score -= 10; reasons += "Verde node not LIVE (-10) — Connect in Verde/Exec" }
         else reasons += "Verde node LIVE ✓"

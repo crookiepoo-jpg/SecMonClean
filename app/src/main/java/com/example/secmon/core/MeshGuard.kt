@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Mesh Security (v2.16.0): detection + containment for the 3-device
+/** Mesh Security (v3.0.0): detection + containment for the 3-device
  *  mesh — Samsung A42 parent, verde server node, BeyondTV5 TV. One
  *  owner (mesh-guard Termux tool + this card), extends connect/mesh,
  *  no competing watchdog, no shield/gate resurrection. Own devices
@@ -55,7 +55,7 @@ object MeshGuardLogic {
                     lanOpen: Boolean, tailOpen: Boolean): GuardFinding? = when {
         kind == "bad" && lanOpen -> GuardFinding("EXPOSED",
             "$label :$port OPEN on LAN (Wireless debugging, LAN-wide)",
-            "Contain: debugging OFF steady state; SSH/tailnet carries mesh")
+            "ADB flagged only, left running — CORE never auto-disables it; SSH/tailnet carries mesh")
         kind == "tail" && lanOpen && !tailOpen -> GuardFinding("WARN",
             "$label :$port LAN-only, tailnet path down",
             "Check Tailscale on device; bind tailnet-only where owned")
@@ -90,7 +90,7 @@ object MeshGuardLogic {
             r.findings.forEach { f ->
                 when {
                     "OPEN on LAN" in f.text && "ADB" in f.text ->
-                        out += "${r.id}: debugging-off (identity-verified ADB, already-paired only)"
+                        out += "${r.id}: adb-flag-only (flagged, left running, never auto-disabled)"
                     "proxy/PAC EXPOSED" in f.text ->
                         out += "${r.id}: clear-external-proxy (Tailscale benign untouched)"
                     "unreachable" in f.text ->
@@ -103,11 +103,49 @@ object MeshGuardLogic {
         return out.distinct()
     }
 
+
+    /** v3.0.0 Contain/Connect service restart + verify (live ISSUES
+     *  WARN=2: verde node :8788 + TV sshd :8022 unreachable). Routes,
+     *  in order: mesh-guard contain (helper, Tailscale/SSH) ->
+     *  verde-optimize -> ssh verde tailnet restart node -> TV via
+     *  SimpleSSHD :2222 tailnet/LAN start Termux sshd. Then probe
+     *  100.86.112.88:8788 and 100.80.21.46:8022 (LAN fallback) and
+     *  print VERIFY PASS/FAIL per service. ADB is flagged only and
+     *  left running: no adb-off, no debugging toggle, ever. */
+    val RESTART_CMD: String =
+        "export PATH=\"\$HOME/bin:\$PATH\"; " +
+        "echo 'ADB flagged only, left running'; " +
+        "command -v mesh-guard >/dev/null 2>&1 && CORE_ADB_FLAG_ONLY=1 mesh-guard contain || " +
+        "echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.3.zip, unzip to ~/downloads, run install.sh, retry'; " +
+        "command -v verde-optimize >/dev/null 2>&1 && verde-optimize || echo 'WARN verde-optimize missing'; " +
+        "ssh -o BatchMode=yes -o ConnectTimeout=5 verde " +
+        "'srv restart 2>/dev/null || verde-persistence --apply 2>/dev/null || " +
+        "(pkill -f node_server.py; nohup python3 ~/node/node_server.py >/dev/null 2>&1 &); echo verde node restart sent' " +
+        "2>/dev/null || ssh -o BatchMode=yes -o ConnectTimeout=5 -p 8022 100.86.112.88 " +
+        "'srv restart 2>/dev/null || echo WARN verde ssh restart failed' || echo 'WARN verde ssh unreachable (Tailscale/SSH)'; " +
+        "ssh -o BatchMode=yes -o ConnectTimeout=5 -p 2222 100.80.21.46 " +
+        "'am start -n com.termux/.app.TermuxActivity >/dev/null 2>&1; sshd 2>/dev/null; echo TV sshd start sent via SimpleSSHD' " +
+        "2>/dev/null || ssh -o BatchMode=yes -o ConnectTimeout=5 -p 2222 192.168.4.23 " +
+        "'sshd 2>/dev/null; echo TV sshd start sent via SimpleSSHD LAN' " +
+        "|| echo 'WARN TV SimpleSSHD :2222 unreachable — TV Termux sshd :8022 not restarted'; " +
+        "sleep 3; " +
+        "probe() { timeout 3 bash -c \"</dev/tcp/\$1/\$2\" 2>/dev/null; }; " +
+        "if probe 100.86.112.88 8788 || probe 192.168.4.26 8788; then echo 'VERIFY PASS verde node :8788 up'; " +
+        "else echo 'VERIFY FAIL WARN verde node :8788 unreachable fix: core connect'; fi; " +
+        "if probe 100.80.21.46 8022 || probe 192.168.4.23 8022; then echo 'VERIFY PASS TV sshd :8022 up'; " +
+        "else echo 'VERIFY FAIL WARN TV sshd :8022 unreachable fix: core connect'; fi"
+    fun restartPlan(): List<String> = listOf(
+        "mesh-guard contain via helper (Tailscale/SSH routes)",
+        "verde node :8788 restart via verde-optimize + ssh verde",
+        "TV sshd :8022 restart via SimpleSSHD :2222",
+        "verify 100.86.112.88:8788 + 100.80.21.46:8022, LAN fallback",
+        "ADB flagged only, left running")
+
     private fun esc(s: String): String = s.replace("\\", "\\\\")
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"2.16.0\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.0.0\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")

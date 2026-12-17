@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Verde Live (v2.16.0): live home connections + positioning summary.
+/** Verde Live (v3.0.0): live home connections + positioning summary.
  *  Same engine as Termux verde-live/live/verde-optimize; CORE card is
  *  the glanceable view, Termux loop is the 2s dashboard. Range
  *  rings/RSSI only, no fake bearings; LAN hosts counted, not plotted. */
@@ -43,11 +43,11 @@ object VerdeLiveLogic {
         return lines
     }
     fun summary(open: Map<String, Boolean>): String {
-        if (open.isEmpty()) return "LIVE not probed yet — tap LIVE"
+        if (open.isEmpty()) return "LIVE not probed yet — tap Scan"
         val down = DEVICES.count { d ->
             d.ports.none { open[d.id + ":" + it.second] == true } }
         return if (down == 0) "LIVE all 3 devices answering"
-        else "LIVE $down device(s) DOWN — tap LIVE / verde-optimize"
+        else "LIVE $down device(s) DOWN — tap Scan / verde-optimize"
     }
     fun issues(open: Map<String, Boolean>): List<String> =
         DEVICES.flatMap { d ->

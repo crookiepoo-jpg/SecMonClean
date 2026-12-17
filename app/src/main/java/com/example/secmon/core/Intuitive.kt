@@ -13,12 +13,12 @@ object IntuitiveLogic {
     fun nextAction(scanning: Boolean, bridgeOn: Boolean, verdeLive: Boolean,
                    verdeAdb: Boolean?, tvAdb: Boolean?, proxyDirty: Boolean?,
                    signalCount: Int, strongUnknown: Int): NextAction = when {
-        tvAdb == true -> NextAction("fix-tv-adb", "TV debugging is exposed",
-            "TV LAN ADB :5555 is open. One tap turns it off and verifies the port closed.",
-            "Fix TV debugging OFF", urgent = true)
-        verdeAdb == true -> NextAction("fix-verde-adb", "Verde debugging is exposed",
-            "Verde LAN ADB :5555 is open. One tap turns it off and verifies the port closed.",
-            "Fix verde debugging OFF", urgent = true)
+        tvAdb == true -> NextAction("flag-tv-adb", "TV ADB flagged open",
+            "TV LAN ADB :5555 is open. Flagged only, left running — CORE never auto-disables ADB.",
+            "Contain detail", urgent = true)
+        verdeAdb == true -> NextAction("flag-verde-adb", "Verde ADB flagged open",
+            "Verde LAN ADB :5555 is open. Flagged only, left running — CORE never auto-disables ADB.",
+            "Contain detail", urgent = true)
         proxyDirty == true -> NextAction("fix-proxy", "Unknown proxy set",
             "Not recognized as Tailscale. One tap clears it via self-ADB and verifies.",
             "Fix proxy", urgent = true)
@@ -38,7 +38,7 @@ object IntuitiveLogic {
             "Review the digest: approve if yours, investigate if not. Way-in shown per row.",
             "Review digest")
         else -> NextAction("all-good", "All core paths healthy",
-            "Scanning, Bridge and verde are up, no exposed debugging. Digest is current.",
+            "Scanning, Bridge and verde are up, no flagged ADB. Digest is current.",
             "Open digest")
     }
 
@@ -55,14 +55,14 @@ object IntuitiveLogic {
         val exposed = listOf(verdeAdb, tvAdb).count { it == true }
         if (exposed > 0) score = minOf(score, 40)
         val label = when {
-            exposed > 0 -> "Exposed — fix debugging"
+            exposed > 0 -> "ADB flagged open"
             score >= 100 -> "Mesh strong"
             score >= 60 -> "Mesh partial"
             score > 0 -> "Mesh weak"
             else -> "Mesh down"
         }
         val detail = "$up/${paths.size} paths up" +
-            if (exposed > 0) " · $exposed ADB port(s) exposed on LAN" else " · debugging closed"
+            if (exposed > 0) " · $exposed ADB port(s) exposed on LAN" else " · ADB closed"
         return MeshHealth(score, label, detail, up, paths.size)
     }
 
