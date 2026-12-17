@@ -13,8 +13,8 @@ import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 import kotlinx.coroutines.delay
 
-/** CORE v3.1.0 Home: ONE screen, no scroll. Live 3-device digest +
- *  exactly five buttons. Every capability stays reachable once, in
+/** CORE v3.2.0 Home: ONE screen, no scroll. Live 3-device digest +
+ *  five buttons + Cam. Every capability stays reachable once, in
  *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
  *  auto-disabled; it is left running. */
@@ -28,7 +28,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("CORE", color = Mx.Phosphor, fontSize = 26.sp,
             fontWeight = FontWeight.Bold)
-        Text("v3.1.0 · Samsung · verde · TV · own LAN/tailnet only",
+        Text("v3.2.0 · Samsung · verde · TV · own LAN/tailnet only",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
@@ -85,6 +85,11 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         BigButton("Connect", { state.runConnect() }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         BigButton("Push", { state.runPush() }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        BigButton("Cam " + when (state.meshVerdeNode) {
+            true -> "● LIVE :8788"; false -> "○ DOWN — tap fix"; null -> ":8788"
+        }, { state.runCam(); go("verde") },
+            Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
         BigButton("Issues", { state.copyLastIssues() },
             Modifier.fillMaxWidth(), color = Mx.Cyan)

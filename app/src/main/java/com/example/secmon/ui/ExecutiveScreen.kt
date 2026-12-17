@@ -18,7 +18,7 @@ import com.example.secmon.core.ConsolidatedLogic
 import com.example.secmon.core.ExecutiveLogic
 import com.example.secmon.core.Severity
 
-/** Exec v3.1.0: ONE family — `core scan|contain|connect|push|ftp|bt|
+/** Exec v3.2.0: ONE family — `core scan|contain|connect|push|ftp|bt|
  *  caps|issues|doctor`. No capability lost: every pre-v3 command and
  *  `tool <legacy-id>` still works in the command box below; only the
  *  duplicate All-projects buttons retired. ADB flagged, left running. */

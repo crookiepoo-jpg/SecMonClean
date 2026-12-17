@@ -1,11 +1,11 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# HUB v3.1.0 - XPipe-equivalent connection hub for Cody's Samsung Termux.
+# HUB v3.2.0 - XPipe-equivalent connection hub for Cody's Samsung Termux.
 # One menu for verde / TV / SecMon Bridge / GitHub. No ADB steady state:
 # ADB is explicit-confirm recovery only. Secrets live in env files, never
 # printed: NODE_TOKEN in ~/.oldphone-node.env, bridge token ~/.secmon_token.
 # Install: bash ~/downloads/xpipe-hub.sh --install   then: hub
 set -u
-VERSION=3.1.0
+VERSION=3.2.0
 # ---- config (override in ~/.hub.env, no secrets there) ----
 VERDE_LAN=192.168.4.26; VERDE_TS=100.86.112.88; NODE_PORT=8788
 TV=192.168.4.23; SAMSUNG_LAN=192.168.4.28; ROUTER=192.168.4.1

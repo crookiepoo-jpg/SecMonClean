@@ -95,3 +95,5 @@ Exec buttons 18->3 (+9 core Run chips), cards 8->3, tools shown
 30->9 (30 legacy aliases kept). Capabilities retired: 0.
 Duplicate entry points retired: 16 Home buttons + 21 All-projects
 buttons + 4 Exec duplicate cards (engines/aliases kept).
+
+Cam: single owner `core cam` (core-tools v1.0.4); GUI [V]CAM/[X]ADB-FIX; CORE Home Cam -> Verde stream. srv web :8080 separate, never restarted for cam.

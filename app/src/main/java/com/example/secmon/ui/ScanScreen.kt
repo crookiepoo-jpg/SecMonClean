@@ -312,7 +312,7 @@ fun DigestView(state: AppState) {
     }
 }
 
-/** v3.1.0 Contain detail: the single owner for what used to be the
+/** v3.2.0 Contain detail: the single owner for what used to be the
  *  Home Mesh Security / Live / Remedy / Toolchain / Health /
  *  Attention / Safe / Tools cards. Nothing deleted — detail access
  *  here, engines unchanged. ADB flagged only, left running. */

@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** CORE v3.1.0 consolidation: Exec shows ONE family — `core` plus
+/** CORE v3.2.0 consolidation: Exec shows ONE family — `core` plus
  *  scan|contain|connect|push|ftp|bt|caps|issues|doctor. The 30 legacy
  *  project tools are NOT deleted: they stay in LEGACY_TOOLS as Exec
  *  aliases (`tool <id>`, old commands) and detail access, only their
@@ -22,11 +22,11 @@ object ConsolidatedLogic {
         CoreTool("attack-sim", "Security", "Attack simulation", "NFC/BLE/dev/MITM/WAN vectors BLOCKED/EXPOSED + fix", "attack-sim", "", "attack-sim-v1.0.0.zip"),
         // Mesh + HUB (one status, one digest)
         CoreTool("mesh-status", "Mesh/HUB", "Mesh status", "Verde/TV/proxy truth; same data as Exec connection manager", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
-        CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.1.0.zip"),
-        CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.1.0.zip"),
+        CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.2.0.zip"),
+        CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.2.0.zip"),
         CoreTool("btcap", "Mesh/HUB", "Packet Lab btcap", "Wireshark loop on btsnoop_hci.log: SMP/HCI/ATT decode, CVE pairing timeline", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
         CoreTool("mesh-guard", "Mesh/HUB", "Mesh Security guard", "3-device detection + reversible containment: ADB exposure, proxy/PAC, unknown LAN, service health; same engine as Home Mesh Security card", "mesh-guard", "status", "mesh-guard-v1.1.3.zip"),
-        CoreTool("hub-tags", "Mesh/HUB", "HUB tags", "CORE tag/beacon/NFC sensor fusion lines for the digest", "hub", "tags", "xpipe-hub-v3.1.0.zip"),
+        CoreTool("hub-tags", "Mesh/HUB", "HUB tags", "CORE tag/beacon/NFC sensor fusion lines for the digest", "hub", "tags", "xpipe-hub-v3.2.0.zip"),
         // TV (peer)
         CoreTool("tv-scanner", "TV", "TV scanner node", "TV Wi-Fi/BT/LAN viewpoint into HUB/CORE digest", "tv-scanner", "scan", "tv-scanner-v1.0.0.zip"),
         CoreTool("tv-relay", "TV", "TV relay to verde", "Samsung>TV>verde fallback probe/wake/jump when verde acts up", "tv-relay", "fix", "tv-relay-v1.0.0.zip"),
@@ -48,7 +48,7 @@ object ConsolidatedLogic {
         CoreTool("caps-verde", "Toolchain", "Verde host check", "ssh verde Go/Node/proot versions; Docker READY only if docker info proves daemon", "caps", "verde", "toolchain-capabilities-v1.0.1.zip"),
         CoreTool("caps-docker-alt", "Toolchain", "Docker alternatives", "Ranked: udocker, proot-distro, GitHub Actions, QEMU, Linux node later", "caps", "docker-alt", "toolchain-capabilities-v1.0.1.zip"),
     )
-    /** The one visible family (v3.1.0). bin/args = Termux lane where
+    /** The one visible family (v3.2.0). bin/args = Termux lane where
      *  one exists; internal engines dispatch in AppState.queueTool. */
     val FAMILY = listOf("scan", "contain", "connect", "push", "ftp",
         "bt", "caps", "issues", "doctor")

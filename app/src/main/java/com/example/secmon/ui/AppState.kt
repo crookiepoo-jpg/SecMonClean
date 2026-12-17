@@ -22,7 +22,7 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v3.1.0 clipboard ISSUES: paste to Bodhi after runs.
+    // v3.2.0 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
@@ -414,7 +414,7 @@ class AppState(ctx: Context) {
             plan.joinToString("; ") + " · " + out
         return guardFeedback
     }
-    /** v3.1.0 Connect: Bridge auto-connect Samsung first, no typing,
+    /** v3.2.0 Connect: Bridge auto-connect Samsung first, no typing,
      *  verde LAN/tailnet, plus restart+verify of verde node :8788 and
      *  TV sshd :8022 via helper/mesh-guard Tailscale/SSH/SimpleSSHD.
      *  ADB flagged only, left running. */
@@ -424,7 +424,17 @@ class AppState(ctx: Context) {
         helperFeedback = "Connect: $a · restart+verify queued · $out"
         return helperFeedback
     }
-    /** v3.1.0 Push: Tailscale/LAN server-push to verde (SHA verified
+    /** v3.2.0 Cam: one consolidated lane — helper runs `core cam
+     *  restart` (detached node watchdog, VerdeCam wake, verify
+     *  :8788 LAN+tailnet /health, ADB-fix last resort identity-
+     *  verified flag-only), then Verde tab stream. No srv hang. */
+    fun runCam(): String {
+        verdeConnect()
+        val out = enqueueRemedy("core cam restart || ~/bin/core cam restart", "Cam restart")
+        helperFeedback = "Cam: restart+verify queued · $out"
+        return helperFeedback
+    }
+    /** v3.2.0 Push: Tailscale/LAN server-push to verde (SHA verified
      *  by server-push.sh); honest PENDING if script missing. */
     fun runPush(): String {
         val out = enqueueRemedy(
@@ -958,7 +968,7 @@ class AppState(ctx: Context) {
         bridge.running && HelperLogic.helperAlive(bridge.helperLastSeen,
             System.currentTimeMillis()),
         meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
-    /** ADB flag only (v3.1.0): open ADB is reported, never
+    /** ADB flag only (v3.2.0): open ADB is reported, never
      *  auto-disabled. It is left running. */
     fun adbFlagLine(name: String): String =
         "⚑ ADB $name flagged open — left running, CORE never auto-disables it"
@@ -988,7 +998,7 @@ class AppState(ctx: Context) {
         }
         execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
     }
-    /** v3.1.0 one family dispatch; legacy tool ids still resolve
+    /** v3.2.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
     fun queueTool(id: String): String {
         val out = when (id) {

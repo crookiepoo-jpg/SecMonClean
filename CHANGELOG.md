@@ -279,3 +279,5 @@ Analyzer quick-look with jadx via Bridge, Timeline case log.
 
 ## 1.0.1
 Fix compile: AppState setScanning/setSafeMode clashed with property setters (platform declaration clash) — renamed updateScanning/updateSafeMode.
+
+## v3.2.0 — verde cam consolidated: Home Cam button (live :8788 status, tap = core cam restart + Verde stream), detached watchdog lane, ADB-fix per-device last resort identity-verified flag-only. No capability lost.
