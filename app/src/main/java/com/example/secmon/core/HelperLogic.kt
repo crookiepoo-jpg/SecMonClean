@@ -1,12 +1,13 @@
 package com.example.secmon.core
 
-/** Bridge helper lifecycle (v2.15.0 fix): QUEUED -> RUNNING ->
+/** Bridge helper lifecycle (v2.15.1, current on all devices): QUEUED -> RUNNING ->
  *  DONE/FAILED with timeouts, stale-job recovery and output tail on
  *  the card. Fixes the dead "watching for helper…" state: every job
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
+    const val BRIDGE_VERSION = "2.15.1"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val HELPER_CMD =
@@ -16,9 +17,9 @@ object HelperLogic {
         "ls -la ~/bin/mesh-guard ~/bin/shellwatch ~/downloads/secmon-bridge/ " +
         "~/storage/downloads/secmon-bridge/ 2>&1; command -v mesh-guard shellwatch"
     const val INSTALL_CMD =
-        "unzip -o ~/downloads/mesh-guard-v1.1.0.zip -d ~/downloads && " +
+        "unzip -o ~/downloads/mesh-guard-v1.1.1.zip -d ~/downloads && " +
         "bash ~/downloads/mesh-guard/install.sh; " +
-        "unzip -o ~/downloads/shellwatch-v1.0.0.zip -d ~/downloads && " +
+        "unzip -o ~/downloads/shellwatch-v1.0.1.zip -d ~/downloads && " +
         "bash ~/downloads/shellwatch/install.sh; " + DOCTOR_CMD
 
     /** Lifecycle decision for one job at [nowMs]. Pure, mock-tested.
@@ -81,6 +82,36 @@ object HelperLogic {
     fun heartbeatLine(lastSeenMs: Long, nowMs: Long): String =
         if (helperAlive(lastSeenMs, nowMs)) "CONNECTED"
         else "PENDING helper not polling — run: $HELPER_CMD"
+
+    /** Per-device bridge heartbeat. Samsung is first/default route
+     *  (CORE Bridge 127.0.0.1:47821 + Termux helper); verde/TV are
+     *  relay fallback over SSH/tailnet. CONNECTED only on proof. */
+    fun deviceLines(samsungAlive: Boolean, verdeNode: Boolean?,
+                    verdeSsh: Boolean?, tvSsh: Boolean?,
+                    tvAgent: Boolean?): List<String> {
+        fun st(ok: Boolean?) = when (ok) {
+            true -> "CONNECTED"; false -> "PENDING"; null -> "PENDING unchecked" }
+        return listOf(
+            "Samsung A42 bridge " + st(samsungAlive) +
+                " (default route, CORE 127.0.0.1:47821 + helper)" +
+                if (samsungAlive) "" else
+                    " fix: tap Auto-connect, run helper: " + HELPER_CMD,
+            "verde bridge " + st(verdeNode == true || verdeSsh == true) +
+                " (relay fallback, node :8788 / ssh :8022)" +
+                if (verdeNode == true || verdeSsh == true) "" else
+                    " fix: connect; mesh-guard contain",
+            "BeyondTV5 TV bridge " + st(tvSsh == true || tvAgent == true) +
+                " (relay fallback, SimpleSSHD :2222 / Termux :8022)" +
+                if (tvSsh == true || tvAgent == true) "" else
+                    " fix: connect; TV Termux/SimpleSSHD foreground")
+    }
+    fun doctorLines(running: Boolean, lastSeenMs: Long, nowMs: Long,
+                    verdeNode: Boolean?, verdeSsh: Boolean?,
+                    tvSsh: Boolean?, tvAgent: Boolean?): List<String> =
+        listOf("SecMon Bridge v" + BRIDGE_VERSION + " " +
+            if (running) "ON" else "OFF") +
+            deviceLines(running && helperAlive(lastSeenMs, nowMs),
+                verdeNode, verdeSsh, tvSsh, tvAgent)
 
     fun helperAlive(lastSeenMs: Long, nowMs: Long): Boolean =
         lastSeenMs > 0 && nowMs - lastSeenMs < 15_000L

@@ -193,6 +193,14 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                     state.bridge.jobs.count { it.state == "queued" },
                     state.bridge.jobs.count { it.state == "running" }),
                 color = Mx.Cyan, fontSize = 11.sp)
+            state.bridgeDeviceLines().forEach { line ->
+                Text(line, color = if (line.contains("CONNECTED"))
+                    Mx.Phosphor else Mx.Amber, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            BigButton("Bridge doctor", { state.bridgeDoctor() },
+                Modifier.fillMaxWidth())
             if (state.helperFeedback.isNotBlank())
                 Text(state.helperFeedback, color = Mx.Dim, fontSize = 11.sp,
                     modifier = Modifier.padding(top = 4.dp))
@@ -205,6 +213,12 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 BigButton("Doctor", { state.helperDoctor() },
                     Modifier.weight(1f))
             }
+            Spacer(Modifier.height(6.dp))
+            BigButton("Copy issues", { state.copyLastIssues() },
+                Modifier.fillMaxWidth())
+            if (state.issuesFeedback.isNotBlank())
+                Text(state.issuesFeedback, color = Mx.Cyan, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp))
             if (state.guardFeedback.isNotBlank()) Text(state.guardFeedback,
                 color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.15.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.15.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.15.0", (ROOT/"version.txt").read_text().strip() == "2.15.0")
+check("version 2.15.1", (ROOT/"version.txt").read_text().strip() == "2.15.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -316,7 +316,7 @@ for token in ["packetlab status","packetlab loop","packetlab export","importPack
 cons = (ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 check("btcap tool once", cons.count('"btcap"') >= 1 and "hub-btcap-v1.0.0.zip" in cons)
 check("manifest share import", "android.intent.action.SEND" in manifest)
-check("caps tools once", all(cons.count('"'+x+'"')==1 for x in ["caps-doctor","caps-go","caps-node","caps-docker","caps-verde","caps-docker-alt"]) and "toolchain-capabilities-v1.0.0.zip" in cons)
+check("caps tools once", all(cons.count('"'+x+'"')==1 for x in ["caps-doctor","caps-go","caps-node","caps-docker","caps-verde","caps-docker-alt"]) and "toolchain-capabilities-v1.0.1.zip" in cons)
 check("caps exec cmds", all(x in appstate for x in ["caps doctor","caps go","caps node","caps docker","caps verde","caps docker-alt","caps install"]))
 check("docker honest limit", "no local daemon" in cons)
 
@@ -331,7 +331,7 @@ ps=(ROOT/"app/src/main/java/com/example/secmon/ui/PentestScreen.kt").read_text()
 check("ftp UI one-button", all(x in ps for x in ["FTP SCAN","startFtpCycle(10)","■ Stop","FtpLogic.summary","Rescan host"]))
 check("ftp UI simplified", all(x not in ps for x in ["FTP scan LAN","Cycle hosts","Pause cycle","Banner → FEAT"]))
 check("ftp exec cmds", all(x in appstate for x in ["ftp scan","ftp host ","ftp cycle","cycle stop","ftp export","startFtpCycle","pauseFtpCycle","stopFtpCycle"]))
-check("ftp tool once", cons.count('CoreTool("ftp-scan"')==1 and "hub-ftp-v1.1.0.zip" in cons)
+check("ftp tool once", cons.count('CoreTool("ftp-scan"')==1 and "hub-ftp-v1.1.1.zip" in cons)
 check("ftp unit test", "ftpProbeScanAndCycle" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def verdict(anon,tls): return "EXPOSED" if anon=="allowed" else "OK" if tls and anon=="denied" else "WEAK"
 check("ftp verdict mirror", verdict("allowed",True)=="EXPOSED" and verdict("denied",False)=="WEAK" and verdict("denied",True)=="OK")
@@ -350,7 +350,7 @@ check("meshguard home card", all(x in home for x in
       ["Mesh Security","MESH SECURITY SCAN","CONTAIN","runGuardScan","runGuardContain","guardDetail"]))
 check("meshguard exec cmds", all(x in appstate for x in
       ["mesh-guard status","mesh-guard scan","mesh-guard contain","mesh-guard verify","fun runGuardScan","fun runGuardContain"]))
-check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.0.zip" in cons)
+check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.1.zip" in cons)
 check("meshguard unit test", "meshGuardDetectionContainment" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def gverdict(sevs): return "EXPOSED" if "EXPOSED" in sevs else "WARN" if "WARN" in sevs else "OK"
 check("guard verdict mirror", gverdict(["WARN","EXPOSED"])=="EXPOSED" and gverdict([])=="OK")
@@ -359,7 +359,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","2.15.0"]:
+              "shellwatch.json","2.15.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -373,7 +373,7 @@ check("shellwatch exec cmds", all(x in appstate for x in
        "fun runShellContain","shellProbeFlags","shellwatch-core.json"]))
 check("shellwatch one scan includes", "one Scan includes shell-listener" in appstate)
 check("shellwatch tool once", cons.count('CoreTool("shellwatch"')==1
-      and "shellwatch-v1.0.0.zip" in cons)
+      and "shellwatch-v1.0.1.zip" in cons)
 check("shellwatch unit test", "shellListenerFlag" in
       (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def sw_verdict(sevs):
@@ -412,5 +412,20 @@ def phase(state,q,st,now):
 check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
       and phase("running",0,0,301_000)=="FAILED"
       and phase("queued",0,0,5_000)=="QUEUED")
+
+issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
+check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
+check("issues version 2.15.1", 'VERSION = "2.15.1"' in issues)
+check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
+check("issues copied toast", "Issues copied to clipboard" in appstate)
+for scr in ["HomeScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
+    check("copy issues button "+scr, "Copy issues" in (ROOT/"app/src/main/java/com/example/secmon/ui"/scr).read_text())
+
+check("bridge doctor devices", all(x in hl for x in
+      ["BRIDGE_VERSION","deviceLines","doctorLines","default route","relay fallback"]))
+check("bridge doctor wired", "fun bridgeDoctor" in appstate and "bridge doctor" in appstate)
+check("home bridge lines", "bridgeDeviceLines" in home and "Bridge doctor" in home)
+check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipboard-set" in helper_sh
+      and "Samsung A42 bridge" in helper_sh and "relay fallback" in helper_sh)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

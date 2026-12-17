@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v2.15: auto-connect, no typing.
+# CORE <-> Termux Bridge helper v2.15.1: current, active all devices.
+# Samsung first/default route; verde/TV relay fallback via ssh.
 # One-tap Auto-connect in CORE writes secmon-bridge/pairing.txt; this
 # helper auto-discovers queue dir + pairing file, imports token to
 # ~/.secmon_token (mode 600), deletes pairing file, heartbeats by
@@ -54,7 +55,25 @@ send() {
   exec 3>&- 3<&-
 }
 
+ISSUES_FILE="$HOME/.bridge-issues.txt"
+copy_issues() {
+  if command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set < "$ISSUES_FILE" 2>/dev/null; then
+    echo "Issues copied to clipboard — paste to Bodhi"
+  else
+    mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null       && echo "Issues saved to $HOME/downloads/issues.txt — paste to Bodhi"       || { echo "Issues (clipboard unavailable):"; cat "$ISSUES_FILE"; }
+  fi
+}
 doctor() {
+  out=$(doctor_body 2>&1); rc=$?
+  printf '%s\n' "$out"
+  { echo "ISSUES bridge v2.15.1 cmd=doctor rc=$rc"
+    printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|EXPOSED|WARN|CONNECTED|fix' | sed 's/^/- /' | head -n 40
+  } > "$ISSUES_FILE"
+  copy_issues
+  return $rc
+}
+doctor_body() {
+  echo "SecMon Bridge v2.15.1 doctor — Samsung first/default, verde/TV relay fallback"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun --doctor"
@@ -65,8 +84,16 @@ doctor() {
       || echo "PENDING $t missing — unzip its zip to ~/downloads, run install.sh"
   done
   r=$(send ping 2>/dev/null)
-  [ "$r" = "PONG" ] && echo "PASS heartbeat CONNECTED (bridge+auth)" \
-    || echo "FAIL heartbeat: $r"
+  [ "$r" = "PONG" ] && echo "Samsung A42 bridge CONNECTED (default route, heartbeat+auth)" \
+    || echo "Samsung A42 bridge PENDING heartbeat: $r fix: tap Auto-connect in CORE, run core-helper"
+  for dev in verde tv; do
+    if ssh -o BatchMode=yes -o ConnectTimeout=5 "$dev" 'echo ok' >/dev/null 2>&1; then
+      echo "$dev bridge CONNECTED (relay fallback, ssh)"
+    else
+      echo "$dev bridge PENDING (relay fallback) fix: connect; mesh-guard contain"
+    fi
+  done
+  echo "queue proof: helper polls shell jobs, DONE/FAILED reported to CORE; autostart Termux:Boot or tmux secbridge"
 }
 
 install_helper() {
@@ -90,7 +117,8 @@ install_helper() {
 
 case "${1:-}" in
   --install) install_helper; exit 0 ;;
-  --doctor) doctor; exit 0 ;;
+  --doctor) doctor; exit $? ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v2.15.1 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup)
     pkg install -y tmux termux-api 2>/dev/null || true

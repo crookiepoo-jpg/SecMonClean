@@ -22,6 +22,43 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
+    // v2.15.1 clipboard ISSUES: paste to Bodhi after runs.
+    var lastIssues by mutableStateOf("")
+    var issuesFeedback by mutableStateOf("")
+    fun copyIssues(tool: String, cmd: String, lines: List<String>,
+                   rc: Int = 0): String {
+        val text = IssuesLogic.build(tool, cmd, lines, rc)
+        lastIssues = text
+        val ok = runCatching {
+            val cm = appCtx.getSystemService(
+                android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "CORE issues", text))
+            true
+        }.getOrDefault(false)
+        issuesFeedback = if (ok)
+            "Issues copied to clipboard — paste to Bodhi"
+        else "Issues ready — tap Copy issues"
+        if (ok) runCatching {
+            android.widget.Toast.makeText(appCtx,
+                "Issues copied — paste to Bodhi",
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+        return issuesFeedback
+    }
+    fun copyLastIssues(): String =
+        if (lastIssues.isBlank())
+            copyIssues("core", "issues",
+                listOf(guardFeedback, shellFeedback, ftpFeedback,
+                    packetFeedback, execFeedback))
+        else copyIssues("core", "issues",
+            lastIssues.lines().filter { it.startsWith("- ") }
+                .map { it.removePrefix("- ") })
+    fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
+        val text = IssuesLogic.build(tool, cmd, lines)
+        lastIssues = text
+        if (IssuesLogic.hasIssues(text)) copyIssues(tool, cmd, lines)
+    }
     var execReport by mutableStateOf(store.execReport())
     var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe | pentest
     // Drag-and-drop layout + plug-and-play (v1.2)
@@ -86,6 +123,7 @@ class AppState(ctx: Context) {
         if (!PacketLabLogic.isBtsnoop(bytes)) {
             packetFeedback = "Import FAILED: $name is not btsnoop_hci.log " +
                 "(missing btsnoop header). Enable HCI snoop, toggle Bluetooth, pair, re-export."
+            autoCopyIssues("packetlab", "import", listOf(packetFeedback))
             return packetFeedback
         }
         val parsed = PacketLabLogic.parseBtsnoop(bytes)
@@ -351,6 +389,12 @@ class AppState(ctx: Context) {
             guardFeedback = MeshGuardLogic.summary(rows) + " · " +
                 shellFeedback + " · " + MeshGuardLogic.MANUAL_PENDING
             store.log("mesh-guard", guardFeedback)
+            autoCopyIssues("mesh-guard", "scan",
+                rows.flatMap { r -> listOf(r.digest()) +
+                    r.findings.map { it.sev + " " + it.text +
+                        " fix: " + it.fix } } +
+                    shellFlags.map { it.sev + " " + it.text +
+                        " fix: " + it.fix })
             val dir = File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
             runCatching { dir.mkdirs()
@@ -364,7 +408,7 @@ class AppState(ctx: Context) {
     fun runGuardContain(): String {
         val plan = MeshGuardLogic.containPlan(guardRows)
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Mesh contain")
         guardFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +
@@ -403,7 +447,7 @@ class AppState(ctx: Context) {
             out += ShellFlag("UNKNOWN", "samsung",
                 "shellwatch.json not fused yet (process/log/keys evidence)",
                 "run shellwatch scan in Termux; CORE port probe only",
-                "Install shellwatch-v1.0.0.zip, run shellwatch scan")
+                "Install shellwatch-v1.0.1.zip, run shellwatch scan")
         }
         return (out + fused).distinctBy { it.sev + it.device + it.text }
     }
@@ -416,6 +460,8 @@ class AppState(ctx: Context) {
             shellFeedback = ShellWatchLogic.summary(flags, true) +
                 " · verdict " + ShellWatchLogic.verdictOf(flags)
             store.log("shellwatch", shellFeedback)
+            autoCopyIssues("shellwatch", "scan",
+                flags.map { it.sev + " " + it.text + " fix: " + it.fix })
             val dir = File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
             runCatching { dir.mkdirs()
@@ -429,7 +475,7 @@ class AppState(ctx: Context) {
     fun runShellContain(): String {
         val plan = ShellWatchLogic.containPlan(shellFlags)
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch contain || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch contain || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Shell-listener contain")
         shellFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing flagged" } +
@@ -470,6 +516,9 @@ class AppState(ctx: Context) {
             ftpRunning = false
             ftpFeedback = FtpLogic.summary(ftpRows) + " · read-only, 1 host/sec"
             store.log("ftp", ftpFeedback); ftpExport()
+            autoCopyIssues("ftp-scan", "scan",
+                ftpRows.map { it.verdict + " " + it.digest() +
+                    " fix: " + it.fix() })
         }
         return ftpFeedback
     }
@@ -485,6 +534,9 @@ class AppState(ctx: Context) {
             ftpMerge(row); ftpRunning = false
             ftpFeedback = row.digest() + " · " + row.fix()
             store.log("ftp", ftpFeedback); ftpExport()
+            autoCopyIssues("ftp-scan", "scan",
+                ftpRows.map { it.verdict + " " + it.digest() +
+                    " fix: " + it.fix() })
         }
         return ftpFeedback
     }
@@ -535,6 +587,9 @@ class AppState(ctx: Context) {
             ftpFeedback = (if (wasCycling) "FTP cycle done " else "FTP cycle stopped ") +
                 "$ftpCycleDone/$ftpCycleTotal · " + FtpLogic.summary(ftpRows)
             store.log("ftp", ftpFeedback); ftpExport()
+            autoCopyIssues("ftp-scan", "scan",
+                ftpRows.map { it.verdict + " " + it.digest() +
+                    " fix: " + it.fix() })
         }
         return ftpFeedback
     }
@@ -833,6 +888,22 @@ class AppState(ctx: Context) {
     }
     fun helperDoctor(): String = enqueueRemedy(HelperLogic.DOCTOR_CMD,
         "Helper doctor")
+    /** Bridge doctor one-screen: Samsung first/default, verde/TV relay
+     *  fallback, per-device CONNECTED/PENDING + clipboard issues. */
+    fun bridgeDoctor(): String {
+        meshCheck(force = true)
+        val lines = HelperLogic.doctorLines(bridge.running,
+            bridge.helperLastSeen, System.currentTimeMillis(),
+            meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
+        helperFeedback = lines.joinToString("\n")
+        copyIssues("bridge", "doctor", lines)
+        store.log("bridge", helperFeedback)
+        return helperFeedback + "\n" + issuesFeedback
+    }
+    fun bridgeDeviceLines(): List<String> = HelperLogic.deviceLines(
+        bridge.running && HelperLogic.helperAlive(bridge.helperLastSeen,
+            System.currentTimeMillis()),
+        meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
     /** Robust debugging-off: wireless-debugging setting + legacy tcpip
      *  adbd stop, then port-closed verify from Termux itself. */
     fun adbOffCmd(host: String, name: String): String =
@@ -1047,7 +1118,7 @@ class AppState(ctx: Context) {
                 cmd == "shellwatch scan" -> runShellScan()
             cmd == "shellwatch contain" -> runShellContain()
             cmd.startsWith("shellwatch watch") -> enqueueRemedy(
-                "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch watch 30 || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+                "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch watch 30 || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.1.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
                 "Shellwatch watch")
             cmd == "shellwatch verify" ->
                 ShellWatchLogic.summary(shellFlags, shellScanned) + "\n" +
@@ -1059,7 +1130,7 @@ class AppState(ctx: Context) {
             cmd == "caps docker" || cmd == "docker" -> queueTool("caps-docker")
             cmd == "caps verde" || cmd == "verde host" -> queueTool("caps-verde")
             cmd == "caps docker-alt" || cmd == "docker alt" -> queueTool("caps-docker-alt")
-            cmd == "caps install" -> enqueueRemedy("command -v caps >/dev/null 2>&1 && caps install || echo 'PENDING caps not installed - download toolchain-capabilities-v1.0.0.zip, unzip to ~/downloads, run install.sh'", "Caps install")
+            cmd == "caps install" -> enqueueRemedy("command -v caps >/dev/null 2>&1 && caps install || echo 'PENDING caps not installed - download toolchain-capabilities-v1.0.1.zip, unzip to ~/downloads, run install.sh'", "Caps install")
             cmd == "tools" -> com.example.secmon.core.ConsolidatedLogic.describe()
             cmd.startsWith("tool ") -> queueTool(cmd.removePrefix("tool ").trim())
             cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
@@ -1076,11 +1147,13 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|connect · helper doctor · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
-            cmd == "bridge status" -> bridge.status()
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "bridge status" || cmd == "bridge doctor" ->
+                bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||
                 cmd == "auto-connect" -> autoConnectBridge()
             cmd == "helper doctor" -> helperDoctor()
+            cmd == "issues" -> copyLastIssues()
             cmd == "helper copy" -> copyHelperCommand()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

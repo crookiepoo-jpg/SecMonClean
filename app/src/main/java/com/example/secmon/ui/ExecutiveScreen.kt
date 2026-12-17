@@ -214,6 +214,8 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Generate report", { state.generateExecutiveReport() }, Modifier.weight(1f))
                 if (state.execReport.isNotBlank()) CopyChip("Copy report", state.execReport)
+                BigButton("Copy issues", { state.copyLastIssues() },
+                    Modifier.weight(1f))
             }
             if (state.execReport.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))

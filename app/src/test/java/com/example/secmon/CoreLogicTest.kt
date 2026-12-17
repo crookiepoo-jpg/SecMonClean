@@ -392,7 +392,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("debugging-off") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.0"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.1"))
         assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
         assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
@@ -432,7 +432,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.0"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.1"))
         assertTrue(ConsolidatedLogic.tool("shellwatch") != null)
         assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
@@ -469,6 +469,6 @@ class CoreLogicTest {
         assertTrue(HelperLogic.helperLine(true, 0, t0, 1, 0)
             .contains("HELPER PENDING"))
         assertTrue(HelperLogic.DOCTOR_CMD.contains("~/bin/mesh-guard"))
-        assertTrue(HelperLogic.INSTALL_CMD.contains("shellwatch-v1.0.0.zip"))
+        assertTrue(HelperLogic.INSTALL_CMD.contains("shellwatch-v1.0.1.zip"))
     }
 }
