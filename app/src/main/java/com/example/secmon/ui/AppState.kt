@@ -288,6 +288,79 @@ class AppState(ctx: Context) {
     var pentestProgress by mutableStateOf(0.0)
     var pentestStartedAt by mutableStateOf(0L)
     private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // v2.14 Mesh Security: detection + containment, one owner (mesh-guard)
+    var guardRows by mutableStateOf<List<GuardRow>>(emptyList())
+    var guardRunning by mutableStateOf(false)
+    var guardFeedback by mutableStateOf("Mesh Security not scanned yet — tap SCAN")
+    var guardDetail by mutableStateOf<String?>(null)
+    fun runGuardScan(): String {
+        if (guardRunning) return "Mesh Security already scanning"
+        guardRunning = true; guardFeedback = "Mesh Security scanning 3 devices…"
+        coreScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                fun open(host: String, port: Int) = runCatching {
+                    java.net.Socket().use {
+                        it.connect(java.net.InetSocketAddress(host, port), 900); true }
+                }.getOrDefault(false)
+                // id, label, port, kind, lan, tail
+                val probes = listOf(
+                    listOf("samsung", "TV receiver", "8787", "svc", "192.168.4.28", "100.68.211.98"),
+                    listOf("samsung", "ADB", "5555", "bad", "192.168.4.28", "100.68.211.98"),
+                    listOf("verde", "node/camera", "8788", "tail", "192.168.4.26", "100.86.112.88"),
+                    listOf("verde", "web", "8080", "tail", "192.168.4.26", "100.86.112.88"),
+                    listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
+                    listOf("verde", "ADB", "5555", "bad", "192.168.4.26", "100.86.112.88"),
+                    listOf("tv", "SimpleSSHD", "2222", "svc", "192.168.4.23", "100.80.21.46"),
+                    listOf("tv", "TV Termux sshd", "8022", "svc", "192.168.4.23", "100.80.21.46"),
+                    listOf("tv", "ADB", "5555", "bad", "192.168.4.23", "100.80.21.46"),
+                )
+                val found = mutableMapOf<String, MutableList<GuardFinding>>()
+                probes.forEach { pr ->
+                    val port = pr[2].toInt()
+                    val f = MeshGuardLogic.portFinding(pr[1], port, pr[3],
+                        open(pr[4], port), open(pr[5], port))
+                    if (f != null) found.getOrPut(pr[0]) { mutableListOf() } += f
+                }
+                if (proxyVerdict == SelfAdbLogic.ProxyVerdict.UNKNOWN) {
+                    found.getOrPut("samsung") { mutableListOf() } += GuardFinding(
+                        "EXPOSED", "global proxy/PAC EXPOSED (external, MITM surface)",
+                        "Contain clears external proxy/PAC only")
+                }
+                val unknown = MeshGuardLogic.unknownHosts(
+                    signals.filter { it.source == Source.LAN }.map { it.label })
+                if (unknown.isNotEmpty()) {
+                    found.getOrPut("samsung") { mutableListOf() } += GuardFinding(
+                        "WARN", "unknown LAN host(s): " + unknown.take(8).joinToString(", "),
+                        "Quarantine label + alert; identify or guest-isolate")
+                }
+                MeshGuardLogic.DEVICES.map { d ->
+                    d.copy(findings = found[d.id] ?: emptyList()) }
+            }
+            guardRows = rows; guardRunning = false
+            guardFeedback = MeshGuardLogic.summary(rows) + " · " +
+                MeshGuardLogic.MANUAL_PENDING
+            store.log("mesh-guard", guardFeedback)
+            val dir = File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+            runCatching { dir.mkdirs()
+                File(dir, "mesh-guard.json").writeText(MeshGuardLogic.exportJson(rows)) }
+            meshCheck(force = true)
+        }
+        return guardFeedback
+    }
+    /** One Contain: mesh-guard Termux engine does reversible actions +
+     *  verify-after + snapshots; CORE queues it via Bridge, watched. */
+    fun runGuardContain(): String {
+        val plan = MeshGuardLogic.containPlan(guardRows)
+        val out = enqueueRemedy(
+            "command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || " +
+            "echo 'PENDING mesh-guard not installed — download mesh-guard-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'",
+            "Mesh contain")
+        guardFeedback = "Contain queued: " +
+            plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +
+            " · " + out
+        return guardFeedback
+    }
     // v2.12 FTP probe scan + timed host cycle (one targeted host at a time)
     val ftpEngine = FtpEngine(ctx)
     var ftpRows by mutableStateOf<List<FtpRow>>(emptyList())
@@ -368,8 +441,9 @@ class AppState(ctx: Context) {
                 val row = withContext(Dispatchers.IO) { ftpEngine.probe(host) }
                 if (!ftpCycling) break
                 ftpMerge(row); ftpCycleDone += 1
-                val waitMs = FtpLogic.cycleWaitMs(row.verdict, ftpCycleInterval,
-                    System.currentTimeMillis() - t0)
+                val waitMs = if (ftpCycleDone >= ftpCycleTotal) 0L
+                    else FtpLogic.cycleWaitMs(row.verdict, ftpCycleInterval,
+                        System.currentTimeMillis() - t0)
                 var leftMs = waitMs
                 while (leftMs > 0 && ftpCycling) {
                     ftpCycleLeft = ((leftMs + 999) / 1000).toInt()
@@ -817,6 +891,12 @@ class AppState(ctx: Context) {
             cmd == "ftp export" -> ftpExport()
             cmd == "ftp status" -> FtpLogic.summary(ftpRows) + "\n" +
                 ftpRows.joinToString("\n") { it.digest() }
+            cmd == "mesh-guard" || cmd == "mesh-guard status" ||
+                cmd == "mesh-guard scan" -> runGuardScan()
+            cmd == "mesh-guard contain" -> runGuardContain()
+            cmd == "mesh-guard verify" -> MeshGuardLogic.summary(guardRows) + "\n" +
+                guardRows.joinToString("\n") { it.detail() } + "\n" +
+                MeshGuardLogic.ROUTER_CHECKLIST
             cmd == "caps" || cmd == "caps doctor" || cmd == "caps status" -> queueTool("caps-doctor")
             cmd == "caps go" || cmd == "go" -> queueTool("caps-go")
             cmd == "caps node" || cmd == "node" -> queueTool("caps-node")
@@ -840,7 +920,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }

@@ -16,13 +16,14 @@ object ConsolidatedLogic {
         CoreTool("proxy-status", "Samsung", "Proxy check", "Recognizes Tailscale benign vs unknown MITM; Fix proxy button clears unknown", "proxy-fix", "status", "proxy-fix-v1.0.1.zip"),
         // Security validation (complementary, not duplicates)
         CoreTool("canary", "Security", "Credential canary", "Fake-credential detection rate % per surface", "credential-canary", "", "credential-canary-v1.0.0.zip"),
-        CoreTool("ftp-scan", "Security", "FTP scan + cycle", "Read-only FTP probe scan own LAN: banner/FEAT/anon/TLS verdicts, timed one-host cycle; same engine as Pentest FTP Scan", "ftp-scan", "lan", "hub-ftp-v1.0.0.zip"),
+        CoreTool("ftp-scan", "Security", "FTP scan + cycle", "Read-only FTP probe scan own LAN: banner/FEAT/anon/TLS verdicts, timed one-host cycle; same engine as Pentest FTP Scan", "ftp-scan", "", "hub-ftp-v1.1.0.zip"),
         CoreTool("attack-sim", "Security", "Attack simulation", "NFC/BLE/dev/MITM/WAN vectors BLOCKED/EXPOSED + fix", "attack-sim", "", "attack-sim-v1.0.0.zip"),
         // Mesh + HUB (one status, one digest)
         CoreTool("mesh-status", "Mesh/HUB", "Mesh status", "Verde/TV/proxy truth; same data as Exec connection manager", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
         CoreTool("hub-digest", "Mesh/HUB", "HUB digest", "One-screen all-signal digest incl. TV scanner source=TV", "hub", "digest", "xpipe-hub-v3.1.0.zip"),
         CoreTool("hub-hardcore", "Mesh/HUB", "HUB hardcore scan", "Full-LAN fused scan feeding CORE identity DB", "hub", "hardcore", "xpipe-hub-v3.1.0.zip"),
         CoreTool("btcap", "Mesh/HUB", "Packet Lab btcap", "Wireshark loop on btsnoop_hci.log: SMP/HCI/ATT decode, CVE pairing timeline", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
+        CoreTool("mesh-guard", "Mesh/HUB", "Mesh Security guard", "3-device detection + reversible containment: ADB exposure, proxy/PAC, unknown LAN, service health; same engine as Home Mesh Security card", "mesh-guard", "status", "mesh-guard-v1.0.0.zip"),
         CoreTool("hub-tags", "Mesh/HUB", "HUB tags", "CORE tag/beacon/NFC sensor fusion lines for the digest", "hub", "tags", "xpipe-hub-v3.1.0.zip"),
         // TV (peer)
         CoreTool("tv-scanner", "TV", "TV scanner node", "TV Wi-Fi/BT/LAN viewpoint into HUB/CORE digest", "tv-scanner", "scan", "tv-scanner-v1.0.0.zip"),

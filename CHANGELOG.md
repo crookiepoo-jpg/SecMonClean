@@ -1,3 +1,9 @@
+## v2.14.0
+- Mesh Security: 3-device (Samsung/verde/TV) detection + containment card on Home — ONE Scan, ONE Contain when WARN/EXPOSED, tap-device detail + fix buttons, router checklist. Exec mesh-guard status|scan|contain|verify; All-projects mesh-guard tool (27 tools, dedupe: one owner, extends connect/mesh, no shield/gate, no competing watchdog). Pairs with mesh-guard-v1.0.0 Termux engine (reversible contain, verify-after, snapshots).
+
+## v2.13.0
+- FTP scan simplified: Pentest > FTP is ONE big FTP SCAN button (auto full-LAN timed cycle 10s/host, one targeted host at a time), one progress line + Stop, one-screen counts EXPOSED/WEAK/OK/CLOSED/FILTERED + worst rows first. Packet sequence/fix/single-IP/interval/export behind tap-row detail only. Same read-only own-LAN engine/verdicts/Exec ftp commands; hub-ftp v1.1.0 no-args.
+
 ## v2.12.0
 - FTP probe as a scan: Pentest > FTP Scan (full-LAN default known hosts + bounded /24 tcp/21 sweep, single-IP one-off), read-only sequence banner/FEAT/SYST/USER anonymous/PASS only if 331/TYPE I/EPSV-PASV/QUIT, verdicts EXPOSED/WEAK/OK/CLOSED/FILTERED, tap-row packet sequence + fix, Export ftp-scan.json. Timed host cycle: one targeted host per interval (5/10/30/60s chips, default 10s), deep probe, row update, advance, pause/resume/stop, progress x/y + countdown, closed skips fast, no parallel hammering. Exec ftp scan|host <ip>|cycle [sec]|cycle pause|resume|stop|export|status. All-projects adds ftp-scan tool (hub-ftp-v1.0.0.zip, 26 tools). Dedupe: extends Pentest cleartext-FTP finding into deep probe, one engine shared CORE/HUB design; no brute force/upload/delete/list.
 

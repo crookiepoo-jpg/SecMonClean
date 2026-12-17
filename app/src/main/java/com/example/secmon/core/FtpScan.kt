@@ -17,7 +17,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 
-/** FTP probe as a scan (v2.12.0). Own LAN/tailnet only (ScopeGuard),
+/** FTP probe as a scan (v2.13.0). Own LAN/tailnet only (ScopeGuard),
  *  read-only sequence: banner -> FEAT -> SYST -> USER anonymous ->
  *  PASS probe@localhost only if 331 -> TYPE I -> EPSV/PASV -> QUIT.
  *  No brute force, no upload/delete, no listing beyond the anon verdict.
@@ -140,7 +140,7 @@ object FtpLogic {
     }.trim()
 
     fun summary(rows: List<FtpRow>): String {
-        if (rows.isEmpty()) return "FTP scan: no rows yet — tap FTP scan (LAN) or Cycle"
+        if (rows.isEmpty()) return "No FTP results yet — tap FTP SCAN"
         val counts = listOf("EXPOSED", "WEAK", "OK", "CLOSED", "FILTERED")
             .map { v -> v to rows.count { it.verdict == v } }
             .filter { it.second > 0 }
@@ -152,7 +152,7 @@ object FtpLogic {
         .replace("\n", " ").replace("\r", " ")
 
     fun exportJson(rows: List<FtpRow>): String = buildString {
-        append("{\"tool\":\"core-ftp-scan\",\"version\":\"2.12.0\",\"rows\":[")
+        append("{\"tool\":\"core-ftp-scan\",\"version\":\"2.13.0\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"host\":\"${r.host}\",\"port\":21,\"verdict\":\"${r.verdict}\",")

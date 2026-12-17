@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.example.secmon.core.HubDigest
 import com.example.secmon.core.IntuitiveLogic
 import com.example.secmon.core.LayoutLogic
+import com.example.secmon.core.MeshGuardLogic
 import com.example.secmon.core.SelfAdbLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.delay
@@ -116,6 +117,53 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 BigButton(if (state.scanning) "Stop scan" else "Start scan", { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
                 BigButton("Refresh", { state.refresh() }, Modifier.weight(1f))
             }
+        }
+
+        // v2.14 Mesh Security: 3-device verdicts, ONE Scan, ONE Contain.
+        SectionTitle("Mesh Security — 3 devices")
+        Card(Modifier.fillMaxWidth()) {
+            Text(MeshGuardLogic.summary(state.guardRows),
+                color = Mx.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            if (state.guardRows.isEmpty()) {
+                Text("Samsung · verde · TV — ADB exposure, proxy/PAC, unknown LAN, service health",
+                    color = Mx.Dim, fontSize = 12.sp)
+            }
+            state.guardRows.forEach { r ->
+                Row(Modifier.fillMaxWidth().clickable {
+                        state.guardDetail = if (state.guardDetail == r.id) null else r.id }
+                    .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(when (r.verdict) {
+                        "EXPOSED" -> Mx.Bad; "WARN" -> Mx.Amber; else -> Mx.Phosphor })
+                    Text("  " + r.name, color = Mx.Text, fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Pill(r.verdict, when (r.verdict) {
+                        "EXPOSED" -> Mx.Bad; "WARN" -> Mx.Amber; else -> Mx.Phosphor })
+                }
+                if (state.guardDetail == r.id) {
+                    SelectableText(r.detail(), color = Mx.Dim, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigButton("Contain", { state.runGuardContain() },
+                            Modifier.weight(1f), color = Mx.Amber)
+                        BigButton("Router checklist", {
+                            state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
+                            Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            BigButton(if (state.guardRunning) "Scanning…" else "▶ MESH SECURITY SCAN",
+                { state.runGuardScan() }, Modifier.fillMaxWidth(), filled = true)
+            if (MeshGuardLogic.needsContain(state.guardRows)) {
+                Spacer(Modifier.height(8.dp))
+                BigButton("■ CONTAIN", { state.runGuardContain() },
+                    Modifier.fillMaxWidth(), color = Mx.Bad, filled = true)
+            }
+            if (state.guardFeedback.isNotBlank()) Text(state.guardFeedback,
+                color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
 
         // One-button self-ADB + proxy fix remedy (v2.3.6).

@@ -223,7 +223,7 @@ class CoreLogicTest {
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
         assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(26, ConsolidatedLogic.TOOLS.size)
+        assertEquals(27, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -248,7 +248,7 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(26, ConsolidatedLogic.TOOLS.size)
+        assertEquals(27, ConsolidatedLogic.TOOLS.size)
         assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
         assertTrue(ConsolidatedLogic.tool("caps-doctor") != null)
         assertTrue(ConsolidatedLogic.tool("caps-docker") != null)
@@ -371,6 +371,29 @@ class CoreLogicTest {
         assertEquals("192.168.4.26", FtpLogic.candidates(
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
         assertTrue(ConsolidatedLogic.tool("ftp-scan") != null)
-        assertEquals(26, ConsolidatedLogic.TOOLS.size)
+        assertEquals(27, ConsolidatedLogic.TOOLS.size)
+    }
+
+    @Test fun meshGuardDetectionContainment() {
+        assertEquals("EXPOSED", MeshGuardLogic.portFinding(
+            "ADB", 5555, "bad", true, true)!!.sev)
+        assertTrue(MeshGuardLogic.portFinding("ADB", 5555, "bad", false, false) == null)
+        assertEquals("WARN", MeshGuardLogic.portFinding(
+            "node/camera", 8788, "tail", false, false)!!.sev)
+        assertEquals(listOf("192.168.4.99"), MeshGuardLogic.unknownHosts(
+            listOf("192.168.4.24", "192.168.4.99", "192.168.4.26")))
+        val rows = listOf(
+            GuardRow("verde", "verde", "192.168.4.26", "100.86.112.88",
+                listOf(GuardFinding("EXPOSED", "ADB :5555 OPEN on LAN"))),
+            GuardRow("tv", "BeyondTV5 TV", "192.168.4.23", "100.80.21.46"))
+        assertEquals("EXPOSED", rows[0].verdict)
+        assertEquals("OK", rows[1].verdict)
+        assertTrue(MeshGuardLogic.needsContain(rows))
+        assertTrue(MeshGuardLogic.containPlan(rows).any {
+            it.contains("debugging-off") })
+        assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.14.0"))
+        assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
+        assertEquals(27, ConsolidatedLogic.TOOLS.size)
     }
 }
