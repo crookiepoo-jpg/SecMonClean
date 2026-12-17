@@ -16,6 +16,7 @@ object ConsolidatedLogic {
         CoreTool("proxy-status", "Samsung", "Proxy check", "Recognizes Tailscale benign vs unknown MITM; Fix proxy button clears unknown", "proxy-fix", "status", "proxy-fix-v1.0.1.zip"),
         // Security validation (complementary, not duplicates)
         CoreTool("canary", "Security", "Credential canary", "Fake-credential detection rate % per surface", "credential-canary", "", "credential-canary-v1.0.0.zip"),
+        CoreTool("ftp-scan", "Security", "FTP scan + cycle", "Read-only FTP probe scan own LAN: banner/FEAT/anon/TLS verdicts, timed one-host cycle; same engine as Pentest FTP Scan", "ftp-scan", "lan", "hub-ftp-v1.0.0.zip"),
         CoreTool("attack-sim", "Security", "Attack simulation", "NFC/BLE/dev/MITM/WAN vectors BLOCKED/EXPOSED + fix", "attack-sim", "", "attack-sim-v1.0.0.zip"),
         // Mesh + HUB (one status, one digest)
         CoreTool("mesh-status", "Mesh/HUB", "Mesh status", "Verde/TV/proxy truth; same data as Exec connection manager", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
@@ -34,8 +35,15 @@ object ConsolidatedLogic {
         CoreTool("verde-srv", "Verde", "Verde server status", "Web/files/media/pipe server on verde tailnet", "ssh", "verde srv status", "verde-server-v1.0.0.zip"),
         CoreTool("verde-persistence", "Verde", "Verde persistence", "Diagnose node/web/SSH drops; --apply firms watchdog/boot", "verde-persistence", "diagnose", "verde-persistence-v1.0.0.zip"),
         CoreTool("symbiotic", "Verde", "Symbiotic heal", "Samsung parent + TV/verde peers: status/relay/heal in one (replaces duplicate verde-fix)", "symbiotic", "heal", "symbiotic-mesh-v1.0.0.zip"),
+        // Toolchain (Go/Node native; Docker CLI+remote/proot, no local daemon unrooted)
+        CoreTool("caps-doctor", "Toolchain", "Caps doctor", "Go/Node/Docker/proot one-screen truth + smoke tests", "caps", "doctor", "toolchain-capabilities-v1.0.0.zip"),
+        CoreTool("caps-go", "Toolchain", "Go smoke", "go version + hello build/run in Termux", "caps", "go", "toolchain-capabilities-v1.0.0.zip"),
+        CoreTool("caps-node", "Toolchain", "Node smoke", "node/npm versions + node -e smoke", "caps", "node", "toolchain-capabilities-v1.0.0.zip"),
+        CoreTool("caps-docker", "Toolchain", "Docker status", "CLI/compose/daemon truth; unrooted = remote host or proot lane", "caps", "docker", "toolchain-capabilities-v1.0.0.zip"),
+        CoreTool("caps-verde", "Toolchain", "Verde host check", "ssh verde Go/Node/proot versions; Docker READY only if docker info proves daemon", "caps", "verde", "toolchain-capabilities-v1.0.0.zip"),
+        CoreTool("caps-docker-alt", "Toolchain", "Docker alternatives", "Ranked: udocker, proot-distro, GitHub Actions, QEMU, Linux node later", "caps", "docker-alt", "toolchain-capabilities-v1.0.0.zip"),
     )
-    val GROUPS = listOf("Samsung", "Security", "Mesh/HUB", "TV", "Verde")
+    val GROUPS = listOf("Samsung", "Security", "Mesh/HUB", "TV", "Verde", "Toolchain")
     fun tool(id: String): CoreTool? = TOOLS.firstOrNull { it.id == id }
     /** Bridge command: run installed tool, else honest PENDING with zip. */
     fun command(t: CoreTool): String =

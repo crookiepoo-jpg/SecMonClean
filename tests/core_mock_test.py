@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.10.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.12.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.10.2", (ROOT/"version.txt").read_text().strip() == "2.10.2")
+check("version 2.12.0", (ROOT/"version.txt").read_text().strip() == "2.12.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -182,11 +182,11 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("19 consolidated tools", len(ids)==19)
+check("26 consolidated tools", len(ids)==26)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
-check("all groups present", all(g in cons for g in ["Samsung","Security","Mesh/HUB","TV","Verde"]))
+check("all groups present", all(g in cons for g in ["Samsung","Security","Mesh/HUB","TV","Verde","Toolchain"]))
 check("pending honesty zip named", "PENDING" in cons and ".zip" in cons)
 check("exec all-projects section", "All projects" in es and "queueTool" in es)
 check("queueTool+tools cmd", "fun queueTool" in app and '"tools"' in app)
@@ -316,5 +316,27 @@ for token in ["packetlab status","packetlab loop","packetlab export","importPack
 cons = (ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 check("btcap tool once", cons.count('"btcap"') >= 1 and "hub-btcap-v1.0.0.zip" in cons)
 check("manifest share import", "android.intent.action.SEND" in manifest)
-print(f"\n{'ALL PASS' if not fails else 'FAILURES: '+str(fails)}")
+check("caps tools once", all(cons.count('"'+x+'"')==1 for x in ["caps-doctor","caps-go","caps-node","caps-docker","caps-verde","caps-docker-alt"]) and "toolchain-capabilities-v1.0.0.zip" in cons)
+check("caps exec cmds", all(x in appstate for x in ["caps doctor","caps go","caps node","caps docker","caps verde","caps docker-alt","caps install"]))
+check("docker honest limit", "no local daemon" in cons)
+
+# v2.12 FTP probe scan + timed host cycle
+ftp=(ROOT/"app/src/main/java/com/example/secmon/core/FtpScan.kt").read_text()
+for token in ["USER anonymous","PASS probe@localhost","FEAT","SYST","TYPE I","EPSV","PASV","QUIT",
+              "EXPOSED","WEAK","CLOSED","FILTERED","AUTH TLS","CYCLE_INTERVALS",
+              "cycleWaitMs","ScopeGuard.isAuthorized","No brute force"]:
+    check(f"ftp {token}", token in ftp)
+check("ftp no upload/delete/list cmds", all(x not in ftp for x in ['"STOR','"DELE','"LIST','"NLST','"RETR']))
+ps=(ROOT/"app/src/main/java/com/example/secmon/ui/PentestScreen.kt").read_text()
+check("ftp UI scan+cycle", all(x in ps for x in ["FTP Scan","FTP scan LAN","Cycle hosts","Pause cycle","Stop cycle","s/host","Rescan host"]))
+check("ftp exec cmds", all(x in appstate for x in ["ftp scan","ftp host ","ftp cycle","cycle stop","ftp export","startFtpCycle","pauseFtpCycle","stopFtpCycle"]))
+check("ftp tool once", cons.count('CoreTool("ftp-scan"')==1 and "hub-ftp-v1.0.0.zip" in cons)
+check("ftp unit test", "ftpProbeScanAndCycle" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def verdict(anon,tls): return "EXPOSED" if anon=="allowed" else "OK" if tls and anon=="denied" else "WEAK"
+check("ftp verdict mirror", verdict("allowed",True)=="EXPOSED" and verdict("denied",False)=="WEAK" and verdict("denied",True)=="OK")
+def cycle_wait(v,sec,elapsed): return 1000 if v in ("CLOSED","FILTERED") else max(0,sec*1000-elapsed)
+check("ftp cycle mirror", cycle_wait("CLOSED",10,300)==1000 and cycle_wait("WEAK",10,3000)==7000 and cycle_wait("EXPOSED",5,9000)==0)
+import re as _re
+check("ftp passive mirror", int(_re.search(r"\(\|\|\|(\d+)\|\)","229 (|||40001|).").group(1))==40001)
+print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

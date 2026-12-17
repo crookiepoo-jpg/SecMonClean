@@ -1,3 +1,9 @@
+## v2.12.0
+- FTP probe as a scan: Pentest > FTP Scan (full-LAN default known hosts + bounded /24 tcp/21 sweep, single-IP one-off), read-only sequence banner/FEAT/SYST/USER anonymous/PASS only if 331/TYPE I/EPSV-PASV/QUIT, verdicts EXPOSED/WEAK/OK/CLOSED/FILTERED, tap-row packet sequence + fix, Export ftp-scan.json. Timed host cycle: one targeted host per interval (5/10/30/60s chips, default 10s), deep probe, row update, advance, pause/resume/stop, progress x/y + countdown, closed skips fast, no parallel hammering. Exec ftp scan|host <ip>|cycle [sec]|cycle pause|resume|stop|export|status. All-projects adds ftp-scan tool (hub-ftp-v1.0.0.zip, 26 tools). Dedupe: extends Pentest cleartext-FTP finding into deep probe, one engine shared CORE/HUB design; no brute force/upload/delete/list.
+
+## v2.11.0
+- Toolchain capabilities: Exec All-projects Toolchain group (Caps doctor / Go smoke / Node smoke / Docker status) via Bridge to Termux `caps` (toolchain-capabilities-v1.0.0.zip); exec caps doctor|go|node|docker|verde|install; Verde host check button (ssh verde versions, Docker READY only on docker info proof). Dedupe: one caps tool, no duplicate runtime buttons. Honest Docker: unrooted Android has no local daemon; CLI + remote DOCKER_HOST + proot-distro lane.
+
 ## v2.10.2
 - Fix CI compileReleaseUnitTestKotlin CoreLogicTest.kt:298 Int/Byte mismatch: 0xFF in byteArrayOf advert fixture -> 0xFF.toByte() (255 exceeds Byte range; main compile had passed). Audit all main+test Kotlin byteArrayOf/Byte contexts: no other out-of-range byte literal.
 

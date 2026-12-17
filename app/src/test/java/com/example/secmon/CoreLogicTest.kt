@@ -223,7 +223,7 @@ class CoreLogicTest {
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
         assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(19, ConsolidatedLogic.TOOLS.size)
+        assertEquals(26, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -248,8 +248,12 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(19, ConsolidatedLogic.TOOLS.size)
+        assertEquals(26, ConsolidatedLogic.TOOLS.size)
         assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
+        assertTrue(ConsolidatedLogic.tool("caps-doctor") != null)
+        assertTrue(ConsolidatedLogic.tool("caps-docker") != null)
+        assertTrue(ConsolidatedLogic.tool("caps-verde") != null)
+        assertTrue(ConsolidatedLogic.tool("caps-docker-alt") != null)
     }
 
     @Test fun bleSandboxDashboardBeaconTest() {
@@ -338,5 +342,35 @@ class CoreLogicTest {
         assertTrue(PacketLabLogic.cveVerdict(events).startsWith("VALIDATION LIKELY PASS"))
         assertTrue(PacketLabLogic.exportJson(events).contains("core-packetlab"))
         assertTrue(PacketLabLogic.mergeLoop(events, events, paused = true) == events)
+    }
+    @Test fun ftpProbeScanAndCycle() {
+        assertEquals("EXPOSED", FtpLogic.verdictFor("allowed", true))
+        assertEquals("WEAK", FtpLogic.verdictFor("denied", false))
+        assertEquals("OK", FtpLogic.verdictFor("denied", true))
+        assertEquals("allowed", FtpLogic.anonVerdict(331, 230))
+        assertEquals("denied", FtpLogic.anonVerdict(530, 0))
+        val feat = listOf("211-Features:", " AUTH TLS", " UTF8", " EPSV", "211 End")
+        assertTrue(FtpLogic.replyComplete(feat))
+        assertEquals(211, FtpLogic.replyCode(feat))
+        assertTrue(FtpLogic.tlsOffered(FtpLogic.parseFeatures(feat)))
+        assertEquals(40001, FtpLogic.passivePort("229 Entering Extended Passive Mode (|||40001|)."))
+        assertEquals(5155, FtpLogic.passivePort("227 Entering Passive Mode (192,168,4,26,20,35)."))
+        assertEquals(10, FtpLogic.normalizeInterval(10))
+        assertEquals(30, FtpLogic.normalizeInterval(28))
+        assertEquals(1000L, FtpLogic.cycleWaitMs("CLOSED", 10, 300))
+        assertEquals(7000L, FtpLogic.cycleWaitMs("WEAK", 10, 3000))
+        assertEquals(0L, FtpLogic.cycleWaitMs("EXPOSED", 5, 9000))
+        assertTrue(FtpLogic.cycleProgress(3, 12, "192.168.4.26", 7).contains("3/12"))
+        val row = FtpRow("192.168.4.26", "EXPOSED", "vsFTPd", false, "allowed",
+            "UNIX", listOf("UTF8"), "EPSV port 40001", 12,
+            listOf(FtpStep("(connect)", 220, "220 vsFTPd"), FtpStep("USER anonymous", 230, "230 ok")))
+        assertTrue(row.digest().contains("EXPOSED"))
+        assertTrue(row.detail().contains("USER anonymous"))
+        assertTrue(FtpLogic.exportJson(listOf(row)).contains("core-ftp-scan"))
+        assertTrue(FtpLogic.summary(listOf(row)).contains("EXPOSED 1"))
+        assertEquals("192.168.4.26", FtpLogic.candidates(
+            listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
+        assertTrue(ConsolidatedLogic.tool("ftp-scan") != null)
+        assertEquals(26, ConsolidatedLogic.TOOLS.size)
     }
 }

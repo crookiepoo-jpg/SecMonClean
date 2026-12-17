@@ -288,6 +288,130 @@ class AppState(ctx: Context) {
     var pentestProgress by mutableStateOf(0.0)
     var pentestStartedAt by mutableStateOf(0L)
     private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // v2.12 FTP probe scan + timed host cycle (one targeted host at a time)
+    val ftpEngine = FtpEngine(ctx)
+    var ftpRows by mutableStateOf<List<FtpRow>>(emptyList())
+    var ftpRunning by mutableStateOf(false)
+    var ftpFeedback by mutableStateOf("FTP not scanned yet — LAN scan or Cycle (own LAN, read-only)")
+    var ftpCycleInterval by mutableStateOf(FtpLogic.CYCLE_DEFAULT_SEC)
+    var ftpCycling by mutableStateOf(false)
+    var ftpCyclePaused by mutableStateOf(false)
+    var ftpCycleDone by mutableStateOf(0)
+    var ftpCycleTotal by mutableStateOf(0)
+    var ftpCycleHost by mutableStateOf("")
+    var ftpCycleLeft by mutableStateOf(0)
+    private var ftpCycleJob: kotlinx.coroutines.Job? = null
+    fun ftpKnownHosts(): List<String> = (
+        (pentestResult?.hosts?.map { it.ip } ?: emptyList()) +
+        identities.keys.filter { it.count { c -> c == '.' } == 3 } +
+        signals.filter { it.source == Source.LAN }.map { it.label }
+        ).distinct().filter { ScopeGuard.isAuthorized(it) }
+    private fun ftpMerge(row: FtpRow) {
+        ftpRows = FtpLogic.rank(ftpRows.filter { it.host != row.host } + row)
+    }
+    fun runFtpScan(): String {
+        if (ftpRunning || ftpCycling) return "FTP already running — " + ftpFeedback
+        ftpRunning = true; ftpFeedback = "FTP LAN scan starting (known hosts + /24 tcp/21)…"
+        pentestScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                ftpEngine.scanLan(ftpKnownHosts(),
+                    onPhase = { ph -> pentestScope.launch { ftpFeedback = ph } },
+                    onRow = { row -> pentestScope.launch { ftpMerge(row) } })
+            }
+            ftpRows = FtpLogic.rank((ftpRows.filter { old -> rows.none { it.host == old.host } } + rows))
+            ftpRunning = false
+            ftpFeedback = FtpLogic.summary(ftpRows) + " · read-only, 1 host/sec"
+            store.log("ftp", ftpFeedback); ftpExport()
+        }
+        return ftpFeedback
+    }
+    fun runFtpHost(host: String): String {
+        val h = host.trim()
+        if (!ScopeGuard.isAuthorized(h)) {
+            ftpFeedback = ScopeGuard.verdict(h); return ftpFeedback
+        }
+        if (ftpRunning || ftpCycling) return "FTP already running — " + ftpFeedback
+        ftpRunning = true; ftpFeedback = "FTP probing $h:21 read-only…"
+        pentestScope.launch {
+            val row = withContext(Dispatchers.IO) { ftpEngine.probe(h) }
+            ftpMerge(row); ftpRunning = false
+            ftpFeedback = row.digest() + " · " + row.fix()
+            store.log("ftp", ftpFeedback); ftpExport()
+        }
+        return ftpFeedback
+    }
+    /** Timed cycle: queue LAN hosts, ONE targeted host per interval,
+     *  deep probe, update row, advance. Closed skips fast. Loop until
+     *  queue ends or Stop; Pause/Resume hold the countdown. */
+    fun startFtpCycle(sec: Int = ftpCycleInterval): String {
+        if (ftpCycling) return "FTP cycle already running — " + ftpFeedback
+        if (ftpRunning) return "FTP scan running — wait or cancel first"
+        ftpCycleInterval = FtpLogic.normalizeInterval(sec)
+        val known = ftpKnownHosts()
+        val base = ftpEngine.subnetBase()
+        val queue = if (known.isNotEmpty()) known
+            else if (base.isNotBlank()) (1..254).map { base + it } else emptyList()
+        if (queue.isEmpty()) {
+            ftpFeedback = "FTP cycle blocked: not on Wi-Fi and no known LAN hosts"
+            return ftpFeedback
+        }
+        ftpCycling = true; ftpCyclePaused = false
+        ftpCycleDone = 0; ftpCycleTotal = queue.size; ftpCycleLeft = 0
+        ftpFeedback = "FTP cycle ON ${ftpCycleInterval}s/host · ${queue.size} hosts queued · one at a time"
+        ftpCycleJob = pentestScope.launch {
+            for (host in queue) {
+                if (!ftpCycling) break
+                ftpCycleHost = host
+                ftpFeedback = FtpLogic.cycleProgress(ftpCycleDone, ftpCycleTotal, host, 0) +
+                    " probing…"
+                val t0 = System.currentTimeMillis()
+                val row = withContext(Dispatchers.IO) { ftpEngine.probe(host) }
+                if (!ftpCycling) break
+                ftpMerge(row); ftpCycleDone += 1
+                val waitMs = FtpLogic.cycleWaitMs(row.verdict, ftpCycleInterval,
+                    System.currentTimeMillis() - t0)
+                var leftMs = waitMs
+                while (leftMs > 0 && ftpCycling) {
+                    ftpCycleLeft = ((leftMs + 999) / 1000).toInt()
+                    ftpFeedback = FtpLogic.cycleProgress(ftpCycleDone, ftpCycleTotal,
+                        host, ftpCycleLeft) + " · " + row.digest() +
+                        if (ftpCyclePaused) " · PAUSED" else ""
+                    delay(250)
+                    if (!ftpCyclePaused) leftMs -= 250
+                }
+                ftpCycleLeft = 0
+            }
+            val wasCycling = ftpCycling
+            ftpCycling = false; ftpCyclePaused = false; ftpCycleHost = ""
+            ftpFeedback = (if (wasCycling) "FTP cycle done " else "FTP cycle stopped ") +
+                "$ftpCycleDone/$ftpCycleTotal · " + FtpLogic.summary(ftpRows)
+            store.log("ftp", ftpFeedback); ftpExport()
+        }
+        return ftpFeedback
+    }
+    fun pauseFtpCycle(): String {
+        if (!ftpCycling) return "FTP cycle not running"
+        ftpCyclePaused = !ftpCyclePaused
+        ftpFeedback = if (ftpCyclePaused) "FTP cycle PAUSED at $ftpCycleHost ($ftpCycleDone/$ftpCycleTotal)"
+            else "FTP cycle resumed $ftpCycleDone/$ftpCycleTotal"
+        return ftpFeedback
+    }
+    fun stopFtpCycle(): String {
+        if (!ftpCycling) return "FTP cycle not running"
+        ftpCycling = false; ftpCyclePaused = false
+        ftpFeedback = "FTP cycle stopping after current host… $ftpCycleDone/$ftpCycleTotal"
+        return ftpFeedback
+    }
+    fun ftpExport(): String {
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val ok = runCatching {
+            dir.mkdirs()
+            File(dir, "ftp-scan.json").writeText(FtpLogic.exportJson(ftpRows))
+            true }.getOrDefault(false)
+        return if (ok) "Exported ftp-scan.json to Downloads/secmon-bridge · " +
+            FtpLogic.summary(ftpRows) else "FTP export FAILED: Downloads not writable"
+    }
     private val appCtx = ctx.applicationContext
 
     fun refresh() {
@@ -678,6 +802,28 @@ class AppState(ctx: Context) {
                 "gate/shield removed (mesh upgrade) — mesh is always on, tailnet-only proxy. Try: mesh check"
             cmd == "mesh proxy start" -> queuePipe("mesh-proxy-start")
             cmd == "fix proxy" || cmd == "self adb" -> selfAdbProxyFix()
+            cmd == "ftp" || cmd == "ftp scan" || cmd == "ftp lan" -> { panel = "pentest"; runFtpScan() }
+            cmd.startsWith("ftp host ") -> runFtpHost(cmd.removePrefix("ftp host "))
+            cmd == "ftp cycle" -> startFtpCycle()
+            cmd.startsWith("ftp cycle ") -> {
+                val arg = cmd.removePrefix("ftp cycle ").trim()
+                when {
+                    arg == "stop" -> stopFtpCycle()
+                    arg == "pause" || arg == "resume" -> pauseFtpCycle()
+                    arg.toIntOrNull() != null -> startFtpCycle(arg.toInt())
+                    else -> "usage: ftp cycle [5|10|30|60] · ftp cycle pause|resume|stop"
+                }
+            }
+            cmd == "ftp export" -> ftpExport()
+            cmd == "ftp status" -> FtpLogic.summary(ftpRows) + "\n" +
+                ftpRows.joinToString("\n") { it.digest() }
+            cmd == "caps" || cmd == "caps doctor" || cmd == "caps status" -> queueTool("caps-doctor")
+            cmd == "caps go" || cmd == "go" -> queueTool("caps-go")
+            cmd == "caps node" || cmd == "node" -> queueTool("caps-node")
+            cmd == "caps docker" || cmd == "docker" -> queueTool("caps-docker")
+            cmd == "caps verde" || cmd == "verde host" -> queueTool("caps-verde")
+            cmd == "caps docker-alt" || cmd == "docker alt" -> queueTool("caps-docker-alt")
+            cmd == "caps install" -> enqueueRemedy("command -v caps >/dev/null 2>&1 && caps install || echo 'PENDING caps not installed - download toolchain-capabilities-v1.0.0.zip, unzip to ~/downloads, run install.sh'", "Caps install")
             cmd == "tools" -> com.example.secmon.core.ConsolidatedLogic.describe()
             cmd.startsWith("tool ") -> queueTool(cmd.removePrefix("tool ").trim())
             cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
@@ -694,7 +840,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
