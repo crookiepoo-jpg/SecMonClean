@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Mesh Security (v2.15.2): detection + containment for the 3-device
+/** Mesh Security (v2.16.0): detection + containment for the 3-device
  *  mesh — Samsung A42 parent, verde server node, BeyondTV5 TV. One
  *  owner (mesh-guard Termux tool + this card), extends connect/mesh,
  *  no competing watchdog, no shield/gate resurrection. Own devices
@@ -107,7 +107,7 @@ object MeshGuardLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"2.15.2\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"2.16.0\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")

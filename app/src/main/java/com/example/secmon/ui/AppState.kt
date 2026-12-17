@@ -22,7 +22,7 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v2.15.2 clipboard ISSUES: paste to Bodhi after runs.
+    // v2.16.0 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
@@ -408,12 +408,48 @@ class AppState(ctx: Context) {
     fun runGuardContain(): String {
         val plan = MeshGuardLogic.containPlan(guardRows)
         val out = enqueueRemedy(
-            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.2.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.3.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Mesh contain")
         guardFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +
             " · " + out
         return guardFeedback
+    }
+    // v2.16 Verde Live: home connections/positioning, Termux verde-live engine
+    var liveOpen by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    var liveRunning by mutableStateOf(false)
+    var liveFeedback by mutableStateOf("Live not probed yet — tap LIVE")
+    var liveDetail by mutableStateOf<String?>(null)
+    fun runLive(): String {
+        if (liveRunning) return "Live already probing"
+        liveRunning = true; liveFeedback = "Live probing 3 devices…"
+        coreScope.launch {
+            val open = withContext(Dispatchers.IO) {
+                fun probe(host: String, port: Int) = runCatching {
+                    java.net.Socket().use {
+                        it.connect(java.net.InetSocketAddress(host, port), 700); true }
+                }.getOrDefault(false)
+                val m = mutableMapOf<String, Boolean>()
+                VerdeLiveLogic.DEVICES.forEach { d ->
+                    d.ports.forEach { (_, port) ->
+                        m[d.id + ":" + port] = probe(d.lan, port) ||
+                            probe(d.tail, port) ||
+                            (d.id == "samsung" && probe("127.0.0.1", port)) } }
+                m
+            }
+            liveOpen = open; liveRunning = false
+            liveFeedback = VerdeLiveLogic.summary(open)
+            store.log("verde-live", liveFeedback)
+            autoCopyIssues("verde-live", "live", VerdeLiveLogic.issues(open))
+        }
+        return liveFeedback
+    }
+    fun runVerdeOptimize(): String {
+        val out = enqueueRemedy(
+            "export PATH=\"$HOME/bin:$PATH\"; command -v verde-optimize >/dev/null 2>&1 && verde-optimize || { echo '" + VerdeLiveLogic.PENDING_LIVE + "'; exit 3; }",
+            "Verde optimize")
+        liveFeedback = "Verde optimize queued · " + out
+        return liveFeedback
     }
     // v2.15 Shell-listener flag: web/app spawned shell or listener.
     // CORE probes shell ports + fuses Termux shellwatch.json evidence.
@@ -1114,6 +1150,8 @@ class AppState(ctx: Context) {
             cmd == "mesh-guard verify" -> MeshGuardLogic.summary(guardRows) + "\n" +
                 guardRows.joinToString("\n") { it.detail() } + "\n" +
                 MeshGuardLogic.ROUTER_CHECKLIST
+            cmd == "live" || cmd == "verde-live" || cmd == "live status" -> runLive()
+            cmd == "verde-optimize" || cmd == "live optimize" -> runVerdeOptimize()
             cmd == "shellwatch" || cmd == "shellwatch status" ||
                 cmd == "shellwatch scan" -> runShellScan()
             cmd == "shellwatch contain" -> runShellContain()
@@ -1147,7 +1185,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

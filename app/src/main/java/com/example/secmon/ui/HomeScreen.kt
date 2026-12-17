@@ -21,6 +21,7 @@ import com.example.secmon.core.MeshGuardLogic
 import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.HelperLogic
 import com.example.secmon.core.SelfAdbLogic
+import com.example.secmon.core.VerdeLiveLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.delay
 
@@ -221,6 +222,36 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                     modifier = Modifier.padding(top = 4.dp))
             if (state.guardFeedback.isNotBlank()) Text(state.guardFeedback,
                 color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+
+        // v2.16 Live connections + positioning (verde-live engine).
+        SectionTitle("Live connections — 3 devices")
+        Card(Modifier.fillMaxWidth()) {
+            Text(VerdeLiveLogic.summary(state.liveOpen),
+                color = Mx.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            VerdeLiveLogic.digest(state.liveOpen, null,
+                "stationary fix, rings/RSSI only").forEach { line ->
+                Text(line, color = if (line.startsWith("DOWN")) Mx.Bad
+                    else if (line.startsWith("WARN")) Mx.Amber else Mx.Dim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        state.liveDetail = if (state.liveDetail == line) null else line }
+                        .padding(vertical = 3.dp))
+                if (state.liveDetail == line)
+                    SelectableText(line + "\nTermux: live (2s loop) · verde-optimize",
+                        color = Mx.Cyan, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton(if (state.liveRunning) "Probing…" else "▶ LIVE",
+                    { state.runLive() }, Modifier.weight(1f), filled = true)
+                BigButton("Optimize verde", { state.runVerdeOptimize() },
+                    Modifier.weight(1f))
+            }
+            if (state.liveFeedback.isNotBlank())
+                Text(state.liveFeedback, color = Mx.Dim, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp))
         }
 
         // One-button self-ADB + proxy fix remedy (v2.3.6).

@@ -223,7 +223,7 @@ class CoreLogicTest {
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
         assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -248,7 +248,7 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.TOOLS.size)
         assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
         assertTrue(ConsolidatedLogic.tool("caps-doctor") != null)
         assertTrue(ConsolidatedLogic.tool("caps-docker") != null)
@@ -371,7 +371,7 @@ class CoreLogicTest {
         assertEquals("192.168.4.26", FtpLogic.candidates(
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
         assertTrue(ConsolidatedLogic.tool("ftp-scan") != null)
-        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun meshGuardDetectionContainment() {
@@ -392,9 +392,9 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("debugging-off") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.2"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.16.0"))
         assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
-        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun shellListenerFlag() {
@@ -432,9 +432,9 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.2"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.16.0"))
         assertTrue(ConsolidatedLogic.tool("shellwatch") != null)
-        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+        assertEquals(30, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun helperLifecycleAutoConnect() {
@@ -478,17 +478,33 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: debugging OFF steady state",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v2.15.2 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v2.16.0 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v2.15.2 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v2.16.0 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
-        assertTrue(HelperLogic.INSTALL_CMD.contains("mesh-guard-v1.1.2.zip"))
+        assertTrue(HelperLogic.INSTALL_CMD.contains("mesh-guard-v1.1.3.zip"))
+    }
+
+    @Test fun verdeLiveDigestAndTools() {
+        val open = mapOf("verde:8022" to true, "verde:8080" to true,
+            "verde:8788" to true, "samsung:8787" to true)
+        val lines = VerdeLiveLogic.digest(open, -60, "fix ±20m")
+        assertTrue(lines[1].startsWith("OK verde"))
+        assertTrue(lines[0].startsWith("WARN Samsung"))
+        assertTrue(lines[2].startsWith("DOWN BeyondTV5"))
+        assertTrue(lines.last().contains("ring mid"))
+        assertTrue(VerdeLiveLogic.summary(open).contains("DOWN"))
+        assertTrue(VerdeLiveLogic.issues(open).any { it.contains("TV") })
+        assertTrue(ConsolidatedLogic.tool("verde-live")!!.zip ==
+            "verde-live-v1.0.0.zip")
+        assertTrue(ConsolidatedLogic.tool("verde-optimize")!!.bin ==
+            "verde-optimize")
     }
 }
