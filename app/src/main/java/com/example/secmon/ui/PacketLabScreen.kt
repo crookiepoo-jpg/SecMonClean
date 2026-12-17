@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.PacketLabLogic
+import com.example.secmon.core.ShellWatchLogic
 
 /** v2.10 Packet Lab: Wireshark-equivalent loop, snoop-first.
  *  Import btsnoop_hci.log (file picker or share to CORE), filter chips
@@ -73,6 +74,45 @@ fun PacketLabView(state: AppState) {
             Text("Timeline highlight: Pairing Request/Response → Public Key → " +
                 "Confirm/Random → DHKey Check → Encryption Change. " +
                 "Own captures only, read-only.", color = Mx.Dim, fontSize = 11.sp)
+        }
+        // v2.15 shell-listener flag in the sniffer (all web/apps).
+        SectionTitle("Shell-listener flag — web/apps")
+        Card(Modifier.fillMaxWidth()) {
+            Text(ShellWatchLogic.summary(state.shellFlags, state.shellScanned),
+                color = if (ShellWatchLogic.needsContain(state.shellFlags))
+                    Mx.Bad else Mx.Cyan,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Web server/app spawns shell or listener = flag. " +
+                "Evidence: shell ports + Termux shellwatch.json " +
+                "(ss/proc/log/authorized_keys). UNKNOWN = blocked, not clean.",
+                color = Mx.Dim, fontSize = 11.sp)
+            if (state.shellFeedback.isNotBlank())
+                Text(state.shellFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            state.shellFlags.take(12).forEach { f ->
+                Column(Modifier.fillMaxWidth().clickable {
+                        val key = f.device + f.text
+                        state.shellDetail =
+                            if (state.shellDetail == key) null else key }
+                    .padding(vertical = 4.dp)) {
+                    Text(f.digest(),
+                        color = if (f.sev == "SHELL-LISTENER") Mx.Bad
+                            else Mx.Amber,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    if (state.shellDetail == f.device + f.text) {
+                        Text(f.detail(), color = Mx.Dim, fontSize = 11.sp)
+                        BigButton("Contain shell-listener",
+                            { state.runShellContain() },
+                            Modifier.fillMaxWidth(), color = Mx.Amber)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(if (state.shellRunning) "Scanning…" else "▶ SHELL SCAN",
+                    { state.runShellScan() }, Modifier.weight(1f), filled = true)
+                BigButton("Contain", { state.runShellContain() },
+                    Modifier.weight(1f), color = Mx.Amber)
+            }
         }
         SectionTitle("Filters — Wireshark chips")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,54 +1,137 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# SecMon clean Termux bridge helper. Straight shell: full native Termux syntax.
-# Security plainly: paired token + this helper = full Termux shell on your phone.
-# Localhost only. Stop helper to close.
-# Setup: SecMon Console [Copy token], then:
-#   termux-clipboard-get | tr -d '\n' > ~/.secmon_token && chmod 600 ~/.secmon_token
-#   bash termux-bridge.sh --setup   (jadx + wake-lock + tmux)
-#   bash termux-bridge.sh --doctor
-#   tmux new -s secbridge 'bash ~/termux-bridge.sh'
+# CORE <-> Termux Bridge helper v2.15: auto-connect, no typing.
+# One-tap Auto-connect in CORE writes secmon-bridge/pairing.txt; this
+# helper auto-discovers queue dir + pairing file, imports token to
+# ~/.secmon_token (mode 600), deletes pairing file, heartbeats by
+# polling 127.0.0.1:47821. Token never printed. One watchdog owner:
+# pid lockfile, auto-reconnect backoff, stale lock recovery.
+#   bash termux-bridge.sh --install   ~/bin/core-helper + Boot autostart
+#   bash termux-bridge.sh --doctor    pairing/queue/tools/heartbeat truth
+#   bash termux-bridge.sh             poll loop (Ctrl+C stop)
 set -u
+export PATH="$HOME/bin:$PATH"
 TOKEN_FILE="$HOME/.secmon_token"
-SHARED="$HOME/storage/downloads/secmon-bridge"
-mkdir -p "$SHARED" 2>/dev/null || SHARED="$HOME/downloads/secmon-bridge"; mkdir -p "$SHARED"
-send() { # $1 = command; prints reply
+LOCK="$HOME/.core-helper.lock"
+CANDIDATES="$HOME/storage/downloads/secmon-bridge $HOME/downloads/secmon-bridge"
+SHARED=""
+for d in $CANDIDATES; do
+  if mkdir -p "$d" 2>/dev/null && [ -w "$d" ]; then SHARED="$d"; break; fi
+done
+[ -n "$SHARED" ] || SHARED="$HOME/downloads/secmon-bridge"
+
+import_pairing() {
+  for d in $CANDIDATES; do
+    f="$d/pairing.txt"
+    [ -f "$f" ] || continue
+    tok=$(sed -n 's/^token=//p' "$f" | head -1 | tr -d '\r\n ')
+    if [ "${#tok}" -ge 16 ]; then
+      umask 077; printf '%s' "$tok" > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"
+      rm -f "$f"
+      echo "paired: token imported (mode 600), pairing file deleted"
+      return 0
+    fi
+    echo "pairing file present but invalid — tap Auto-connect in CORE again"
+    return 1
+  done
+  if [ ! -s "$TOKEN_FILE" ] && command -v termux-clipboard-get >/dev/null 2>&1; then
+    tok=$(termux-clipboard-get 2>/dev/null | tr -d '\r\n ')
+    case "$tok" in *[!0-9a-f]*|"") ;;
+      *) if [ "${#tok}" -ge 32 ]; then
+           umask 077; printf '%s' "$tok" > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"
+           echo "paired: token imported from clipboard (mode 600)"
+         fi ;;
+    esac
+  fi
+  [ -s "$TOKEN_FILE" ]
+}
+
+send() {
   local token; token=$(cat "$TOKEN_FILE" 2>/dev/null)
-  [ -n "$token" ] || { echo "DENIED no token. Fix: SecMon Console [Copy token], then termux-clipboard-get | tr -d '\n' > ~/.secmon_token && chmod 600 ~/.secmon_token"; return 1; }
-  exec 3<>"/dev/tcp/127.0.0.1/47821" || { echo "bridge unreachable — SecMon Bridge ON?"; return 1; }
+  [ -n "$token" ] || { echo "DENIED no token — tap Auto-connect in CORE, then rerun helper"; return 1; }
+  exec 3<>"/dev/tcp/127.0.0.1/47821" 2>/dev/null || { echo "bridge unreachable — CORE Bridge ON? tap Auto-connect"; return 1; }
   printf '%s %s\n' "$token" "$1" >&3
   head -1 <&3
   exec 3>&- 3<&-
 }
+
+doctor() {
+  import_pairing >/dev/null 2>&1 || true
+  [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
+    || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun --doctor"
+  echo "queue dir: $SHARED"
+  ls -la "$SHARED" 2>/dev/null | head -5
+  for t in mesh-guard shellwatch tmux; do
+    command -v "$t" >/dev/null 2>&1 && echo "PASS $t $(command -v "$t")" \
+      || echo "PENDING $t missing — unzip its zip to ~/downloads, run install.sh"
+  done
+  r=$(send ping 2>/dev/null)
+  [ "$r" = "PONG" ] && echo "PASS heartbeat CONNECTED (bridge+auth)" \
+    || echo "FAIL heartbeat: $r"
+}
+
+install_helper() {
+  mkdir -p "$HOME/bin"
+  cp -f "$0" "$HOME/bin/core-helper" 2>/dev/null || \
+    cp -f ~/downloads/secmon-clean/scripts/termux-bridge.sh "$HOME/bin/core-helper"
+  chmod +x "$HOME/bin/core-helper"
+  if [ -d "$HOME/.termux/boot" ] || command -v termux-boot >/dev/null 2>&1; then
+    mkdir -p "$HOME/.termux/boot"
+    printf '#!/data/data/com.termux/files/usr/bin/bash\ntermux-wake-lock\ntmux new -As secbridge "%s/bin/core-helper"\n' "$HOME" \
+      > "$HOME/.termux/boot/core-helper"
+    chmod +x "$HOME/.termux/boot/core-helper"
+    echo "autostart: Termux:Boot script installed ~/.termux/boot/core-helper"
+  else
+    echo "PENDING autostart: Termux:Boot not present — install Termux:Boot app, rerun --install; until then one command:"
+    echo "  tmux new -As secbridge 'bash ~/downloads/secmon-clean/scripts/termux-bridge.sh'"
+  fi
+  echo "installed: ~/bin/core-helper"
+  doctor
+}
+
 case "${1:-}" in
+  --install) install_helper; exit 0 ;;
+  --doctor) doctor; exit 0 ;;
+  --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup)
-    pkg install -y jadx tmux termux-api 2>/dev/null || pkg install -y tmux termux-api
-    command -v jadx >/dev/null || echo "jadx not in pkg; install release zip + openjdk-17, put ~/bin/jadx on PATH"
-    termux-wake-lock; echo "setup done. Run --doctor next." ;;
-  --doctor)
-    [ -f "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file" || echo "FAIL token file — see header fix"
-    r=$(send ping); [ "$r" = "PONG" ] && echo "PASS bridge+auth" || echo "FAIL bridge: $r"
-    command -v jadx >/dev/null && echo "PASS jadx" || echo "FAIL jadx missing (only needed for APK decompile)"
-    command -v tmux >/dev/null && echo "PASS tmux" || echo "FAIL tmux missing" ;;
-  --once) send ping ;;
-  *)
-    echo "SecMon bridge helper polling 127.0.0.1:47821 (Ctrl+C stop)"
-    backoff=2
-    while true; do
-      reply=$(send "shell poll") || { echo "retry in ${backoff}s"; sleep $backoff; backoff=$((backoff<60?backoff*2:60)); continue; }
-      backoff=2
-      case "$reply" in
-        JOB*)
-          id=$(echo "$reply" | awk '{print $2}')
-          cmd=$(cat "$SHARED/cmd.txt" 2>/dev/null)
-          echo "job $id: $cmd"
-          ( cd "${CWD:-$HOME}" && timeout 900 bash -lc "$cmd" ) > "$SHARED/out.tmp" 2>&1
-          code=$?
-          head -c 524288 "$SHARED/out.tmp" > "$SHARED/out.txt"
-          send "shell done $id $code" >/dev/null
-          echo "job $id done exit $code" ;;
-        NONE) sleep 2 ;;
-        DENIED*) echo "$reply"; sleep 10 ;;
-        *) echo "unexpected: $reply"; sleep 5 ;;
-      esac
-    done ;;
+    pkg install -y tmux termux-api 2>/dev/null || true
+    termux-wake-lock 2>/dev/null || true
+    install_helper; exit 0 ;;
 esac
+
+if [ -f "$LOCK" ]; then
+  old=$(cat "$LOCK" 2>/dev/null)
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+    echo "helper already running pid $old — one owner, exiting"; exit 0
+  fi
+  echo "stale lock pid ${old:-?} recovered"
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"; echo "helper stopped"; exit 0' INT TERM
+
+import_pairing || echo "waiting pairing: tap Auto-connect in CORE (no typing)"
+echo "CORE helper polling 127.0.0.1:47821 queue=$SHARED (Ctrl+C stop)"
+backoff=2; attempt=0
+while true; do
+  import_pairing >/dev/null 2>&1 || true
+  reply=$(send "shell poll") || {
+    attempt=$((attempt+1)); backoff=$((backoff<60?backoff*2:60))
+    echo "reconnect in ${backoff}s (attempt $attempt)"; sleep $backoff; continue; }
+  backoff=2; attempt=0
+  case "$reply" in
+    JOB*)
+      id=$(echo "$reply" | awk '{print $2}')
+      cmd=""
+      for d in $CANDIDATES; do
+        [ -f "$d/cmd.txt" ] && { cmd=$(cat "$d/cmd.txt"); SHARED="$d"; break; }
+      done
+      echo "job $id RUNNING: $cmd"
+      ( cd "${CWD:-$HOME}" && timeout 300 bash -lc "$cmd" ) > "$SHARED/out.tmp" 2>&1
+      code=$?
+      head -c 524288 "$SHARED/out.tmp" > "$SHARED/out.txt"
+      send "shell done $id $code" >/dev/null
+      echo "job $id DONE exit $code" ;;
+    NONE) sleep 2 ;;
+    DENIED*) echo "$reply"; import_pairing || true; sleep 5 ;;
+    *) echo "unexpected: $reply"; sleep 5 ;;
+  esac
+done

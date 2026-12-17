@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 2.14.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 2.15.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("version 2.14.0", (ROOT/"version.txt").read_text().strip() == "2.14.0")
+check("version 2.15.0", (ROOT/"version.txt").read_text().strip() == "2.15.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -165,7 +165,7 @@ check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
       and "self-adb-proxy-fix.sh" in sa)
 check("home one button", "Fix proxy (self-ADB)" in home and "selfAdbProxyFix" in home)
 appstate = (ui/"AppState.kt").read_text()
-check("fix watcher live", "enqueueRemedy" in appstate and "RUNNING" in appstate and "termux-bridge.sh" in appstate)
+check("fix watcher live", "enqueueRemedy" in appstate and "HelperLogic.jobLine" in appstate and "termux-bridge.sh" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 check("fix feedback under buttons", "remedyFeedback" in es)
 check("adb-off verify", "VERIFIED" in appstate and "adbOffCmd" in appstate)
 check("appstate remedy", "fun selfAdbProxyFix" in appstate
@@ -182,7 +182,7 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("27 consolidated tools", len(ids)==27)
+check("28 consolidated tools", len(ids)==28)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
@@ -350,9 +350,67 @@ check("meshguard home card", all(x in home for x in
       ["Mesh Security","MESH SECURITY SCAN","CONTAIN","runGuardScan","runGuardContain","guardDetail"]))
 check("meshguard exec cmds", all(x in appstate for x in
       ["mesh-guard status","mesh-guard scan","mesh-guard contain","mesh-guard verify","fun runGuardScan","fun runGuardContain"]))
-check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.0.0.zip" in cons)
+check("meshguard tool once", cons.count('CoreTool("mesh-guard"')==1 and "mesh-guard-v1.1.0.zip" in cons)
 check("meshguard unit test", "meshGuardDetectionContainment" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 def gverdict(sevs): return "EXPOSED" if "EXPOSED" in sevs else "WARN" if "WARN" in sevs else "OK"
 check("guard verdict mirror", gverdict(["WARN","EXPOSED"])=="EXPOSED" and gverdict([])=="OK")
+# v2.15 Shell-listener flag (web/app spawned shell or listener)
+swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
+for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
+              "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
+              "4444","31337","15555","authorized_keys","never killed",
+              "shellwatch.json","2.15.0"]:
+    check(f"shellwatch {token}", token in swk)
+pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
+check("shellwatch packetlab card", all(x in pkt for x in
+      ["Shell-listener flag","SHELL SCAN","runShellScan","runShellContain",
+       "ShellWatchLogic.summary"]))
+check("shellwatch home rows", all(x in home for x in
+      ["ShellWatchLogic.summary","shellFlags","Contain shell-listener"]))
+check("shellwatch exec cmds", all(x in appstate for x in
+      ["shellwatch status","shellwatch scan","shellwatch watch",
+       "shellwatch contain","shellwatch verify","fun runShellScan",
+       "fun runShellContain","shellProbeFlags","shellwatch-core.json"]))
+check("shellwatch one scan includes", "one Scan includes shell-listener" in appstate)
+check("shellwatch tool once", cons.count('CoreTool("shellwatch"')==1
+      and "shellwatch-v1.0.0.zip" in cons)
+check("shellwatch unit test", "shellListenerFlag" in
+      (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def sw_verdict(sevs):
+    for v in ["SHELL-LISTENER","WEB-SHELL","LISTENER","UNKNOWN"]:
+        if v in sevs: return v + (" EXPOSED" if v=="SHELL-LISTENER" else
+                                   " WARN" if v in ("WEB-SHELL","LISTENER") else "")
+    return "OK"
+check("shell verdict mirror", sw_verdict(["UNKNOWN","SHELL-LISTENER"])=="SHELL-LISTENER EXPOSED"
+      and sw_verdict(["UNKNOWN"])=="UNKNOWN" and sw_verdict([])=="OK")
+# v2.15 helper lifecycle + auto-connect (dead watching state fix)
+hl=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
+for token in ["HelperLogic","QUEUE_TIMEOUT_SEC","RUN_TIMEOUT_SEC","STALE",
+              "pairingFile","parsePairing","CONNECTED","backoffSec",
+              "termux-bridge.sh","~/bin/mesh-guard","secmon-bridge"]:
+    check(f"helper {token}", token in hl)
+bridge=(ROOT/"app/src/main/java/com/example/secmon/core/Bridge.kt").read_text()
+check("bridge stale sweep", "sweepStale" in bridge and "failed safe" in bridge)
+check("bridge exit failed", '"PENDING"' in bridge and '"failed"' in bridge)
+check("watcher all surfaces", all(x in appstate for x in
+      ["publishJob","guardFeedback = m","shellFeedback = m",
+       "remedyWatchers","HelperLogic.phase","autoConnectBridge",
+       "pairing.txt","CONNECTED CORE","copyHelperCommand","helperDoctor"]))
+check("home auto-connect", all(x in home for x in
+      ["Auto-connect","Copy helper cmd","Doctor","helperLine"]))
+helper_sh=(ROOT/"scripts/termux-bridge.sh").read_text()
+check("helper script pairing", all(x in helper_sh for x in
+      ["import_pairing","pairing.txt","chmod 600","--doctor","--install",
+       "core-helper","stale lock","reconnect in","storage/downloads/secmon-bridge"]))
+check("helper unit test", "helperLifecycleAutoConnect" in
+      (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+def phase(state,q,st,now):
+    if state=="done": return "DONE"
+    if state in ("failed","cancelled"): return "FAILED"
+    if state=="running": return "FAILED" if now-st>300_000 else "RUNNING"
+    return "STALE" if now-q>45_000 else "QUEUED"
+check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
+      and phase("running",0,0,301_000)=="FAILED"
+      and phase("queued",0,0,5_000)=="QUEUED")
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

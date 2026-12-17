@@ -18,6 +18,8 @@ import com.example.secmon.core.HubDigest
 import com.example.secmon.core.IntuitiveLogic
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.MeshGuardLogic
+import com.example.secmon.core.ShellWatchLogic
+import com.example.secmon.core.HelperLogic
 import com.example.secmon.core.SelfAdbLogic
 import com.example.secmon.core.Source
 import kotlinx.coroutines.delay
@@ -154,6 +156,28 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                     Spacer(Modifier.height(6.dp))
                 }
             }
+            // v2.15 shell-listener flag rows (same one Scan).
+            Spacer(Modifier.height(6.dp))
+            Text(ShellWatchLogic.summary(state.shellFlags, state.shellScanned),
+                color = if (ShellWatchLogic.needsContain(state.shellFlags))
+                    Mx.Bad else Mx.Cyan,
+                fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            state.shellFlags.filter { it.sev != "UNKNOWN" }.take(6).forEach { f ->
+                Column(Modifier.fillMaxWidth().clickable {
+                        val key = f.device + f.text
+                        state.shellDetail =
+                            if (state.shellDetail == key) null else key }
+                    .padding(vertical = 4.dp)) {
+                    Text(f.digest(), color = Mx.Bad, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    if (state.shellDetail == f.device + f.text) {
+                        SelectableText(f.detail(), color = Mx.Dim, fontSize = 11.sp)
+                        BigButton("Contain shell-listener",
+                            { state.runShellContain() },
+                            Modifier.fillMaxWidth(), color = Mx.Amber)
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             BigButton(if (state.guardRunning) "Scanning…" else "▶ MESH SECURITY SCAN",
                 { state.runGuardScan() }, Modifier.fillMaxWidth(), filled = true)
@@ -161,6 +185,25 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 BigButton("■ CONTAIN", { state.runGuardContain() },
                     Modifier.fillMaxWidth(), color = Mx.Bad, filled = true)
+            }
+            // v2.15 helper lifecycle + one-tap Auto-connect (no typing).
+            Spacer(Modifier.height(8.dp))
+            Text(HelperLogic.helperLine(state.bridge.running,
+                    state.bridge.helperLastSeen, System.currentTimeMillis(),
+                    state.bridge.jobs.count { it.state == "queued" },
+                    state.bridge.jobs.count { it.state == "running" }),
+                color = Mx.Cyan, fontSize = 11.sp)
+            if (state.helperFeedback.isNotBlank())
+                Text(state.helperFeedback, color = Mx.Dim, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Auto-connect", { state.autoConnectBridge() },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Copy helper cmd", { state.copyHelperCommand() },
+                    Modifier.weight(1f))
+                BigButton("Doctor", { state.helperDoctor() },
+                    Modifier.weight(1f))
             }
             if (state.guardFeedback.isNotBlank()) Text(state.guardFeedback,
                 color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))

@@ -24,9 +24,31 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     @Volatile var lastError: String = ""; private set
     val running: Boolean get() = server != null
 
-    fun enqueue(cmd: String): ShellJob {
-        val job = ShellJob(UUID.randomUUID().toString().take(8), cmd)
-        jobs += job; store.log("shell", "queued: $cmd"); return job
+    fun enqueue(cmd: String, label: String = ""): ShellJob {
+        sweepStale()
+        val job = ShellJob(UUID.randomUUID().toString().take(8), cmd, label = label)
+        jobs += job; store.log("shell", "queued ${job.id}: $cmd"); return job
+    }
+    /** Stale recovery: queued past timeout = failed safe, never run late;
+     *  running past timeout = failed, output tail kept for the card. */
+    fun sweepStale(nowMs: Long = System.currentTimeMillis()): Int {
+        var swept = 0
+        jobs.forEach { j ->
+            when (HelperLogic.phase(j.state, j.queuedAt, j.startedAt, nowMs)) {
+                "STALE" -> { j.state = "failed"; j.finishedAt = nowMs
+                    j.output = "STALE queued — helper not polling; " +
+                        "failed safe, not executed late. Run: " +
+                        HelperLogic.HELPER_CMD
+                    store.log("shell", "stale ${j.id} failed safe"); swept++ }
+                "FAILED" -> if (j.state == "running") {
+                    j.state = "failed"; j.finishedAt = nowMs
+                    if (j.output.isBlank()) j.output =
+                        "RUN TIMEOUT ${HelperLogic.RUN_TIMEOUT_SEC}s — " +
+                        "helper died mid-job? doctor: " + HelperLogic.DOCTOR_CMD
+                    store.log("shell", "timeout ${j.id} failed"); swept++ }
+            }
+        }
+        return swept
     }
     fun cancel(id: String?): String {
         val job = jobs.firstOrNull { it.id == id } ?: jobs.firstOrNull { it.state == "running" || it.state == "queued" }
@@ -34,10 +56,14 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         job.state = "cancelled"; return "cancelled ${job.id}"
     }
     fun status(): String {
-        val seen = if (helperLastSeen == 0L) "never" else "${(System.currentTimeMillis() - helperLastSeen) / 1000}s ago"
-        return "bridge ${if (running) "ON" else "OFF"} · helper last seen $seen · " +
-            "queued ${jobs.count { it.state == "queued" }} running ${jobs.count { it.state == "running" }} " +
-            "done ${jobs.count { it.state == "done" }}" + if (lastError.isNotBlank()) " · last error: $lastError" else ""
+        sweepStale()
+        return HelperLogic.helperLine(running, helperLastSeen,
+            System.currentTimeMillis(),
+            jobs.count { it.state == "queued" },
+            jobs.count { it.state == "running" }) +
+            " · done ${jobs.count { it.state == "done" }}" +
+            " failed ${jobs.count { it.state == "failed" }}" +
+            if (lastError.isNotBlank()) " · last error: $lastError" else ""
     }
 
     fun start() {
@@ -113,9 +139,11 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     out.write(json + "\n")
                 }
                 cmd == "shell poll" -> {
+                    sweepStale()
                     val job = jobs.firstOrNull { it.state == "queued" }
                     if (job == null) out.write("NONE\n") else {
                         job.state = "running"
+                        job.startedAt = System.currentTimeMillis()
                         sharedDir.mkdirs()
                         val tmp = File(sharedDir, "cmd.tmp"); val dst = File(sharedDir, "cmd.txt")
                         tmp.writeText(job.cmd); tmp.renameTo(dst)
@@ -128,7 +156,11 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     if (job != null) {
                         job.exit = p.getOrNull(3)?.toIntOrNull()
                         job.output = runCatching { File(sharedDir, "out.txt").readText().take(512_000) }.getOrDefault("")
-                        job.state = "done"; store.log("shell", "done ${job.id} exit ${job.exit}")
+                        job.finishedAt = System.currentTimeMillis()
+                        // exit!=0 or PENDING echo = FAILED, never fake DONE
+                        job.state = if ((job.exit ?: 0) == 0 &&
+                            !job.output.contains("PENDING")) "done" else "failed"
+                        store.log("shell", "${job.state} ${job.id} exit ${job.exit}")
                     }
                     out.write("OK\n")
                 }

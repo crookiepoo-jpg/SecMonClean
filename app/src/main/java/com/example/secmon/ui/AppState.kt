@@ -297,6 +297,7 @@ class AppState(ctx: Context) {
         if (guardRunning) return "Mesh Security already scanning"
         guardRunning = true; guardFeedback = "Mesh Security scanning 3 devices…"
         coreScope.launch {
+            var probedShell: List<ShellFlag> = emptyList()
             val rows = withContext(Dispatchers.IO) {
                 fun open(host: String, port: Int) = runCatching {
                     java.net.Socket().use {
@@ -333,12 +334,22 @@ class AppState(ctx: Context) {
                         "WARN", "unknown LAN host(s): " + unknown.take(8).joinToString(", "),
                         "Quarantine label + alert; identify or guest-isolate")
                 }
+                // v2.15 one Scan includes shell-listener flag evidence.
+                probedShell = shellProbeFlags()
+                probedShell.filter { it.sev != "UNKNOWN" }.forEach { f ->
+                    found.getOrPut(f.device) { mutableListOf() } += GuardFinding(
+                        if (f.sev == "SHELL-LISTENER") "EXPOSED" else "WARN",
+                        "⚑ ${f.sev} ${f.text}", f.fix)
+                }
                 MeshGuardLogic.DEVICES.map { d ->
                     d.copy(findings = found[d.id] ?: emptyList()) }
             }
             guardRows = rows; guardRunning = false
+            shellFlags = probedShell; shellScanned = true
+            shellFeedback = ShellWatchLogic.summary(probedShell, true) +
+                " · verdict " + ShellWatchLogic.verdictOf(probedShell)
             guardFeedback = MeshGuardLogic.summary(rows) + " · " +
-                MeshGuardLogic.MANUAL_PENDING
+                shellFeedback + " · " + MeshGuardLogic.MANUAL_PENDING
             store.log("mesh-guard", guardFeedback)
             val dir = File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
@@ -353,13 +364,77 @@ class AppState(ctx: Context) {
     fun runGuardContain(): String {
         val plan = MeshGuardLogic.containPlan(guardRows)
         val out = enqueueRemedy(
-            "command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || " +
-            "echo 'PENDING mesh-guard not installed — download mesh-guard-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'",
+            "export PATH=\"$HOME/bin:$PATH\"; command -v mesh-guard >/dev/null 2>&1 && mesh-guard contain || { echo 'PENDING mesh-guard not installed — download mesh-guard-v1.1.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
             "Mesh contain")
         guardFeedback = "Contain queued: " +
             plan.joinToString("; ").ifBlank { "verify-only, nothing exposed" } +
             " · " + out
         return guardFeedback
+    }
+    // v2.15 Shell-listener flag: web/app spawned shell or listener.
+    // CORE probes shell ports + fuses Termux shellwatch.json evidence.
+    var shellFlags by mutableStateOf<List<ShellFlag>>(emptyList())
+    var shellScanned by mutableStateOf(false)
+    var shellRunning by mutableStateOf(false)
+    var shellFeedback by mutableStateOf(
+        "SHELL-LISTENER not scanned yet — Mesh Security SCAN includes it")
+    var shellDetail by mutableStateOf<String?>(null)
+    /** Blocking probe (IO dispatcher): shell ports on 3 devices LAN+tail
+     *  plus shellwatch.json process/log/keys evidence fusion. */
+    private fun shellProbeFlags(): List<ShellFlag> {
+        fun open(host: String, port: Int) = runCatching {
+            java.net.Socket().use {
+                it.connect(java.net.InetSocketAddress(host, port), 700); true }
+        }.getOrDefault(false)
+        val out = mutableListOf<ShellFlag>()
+        MeshGuardLogic.DEVICES.forEach { d ->
+            ShellWatchLogic.PROBE_PORTS.forEach { port ->
+                ShellWatchLogic.portFlag(d.id, d.name, port,
+                    open(d.lan, port), open(d.tail, port))?.let { out += it }
+            }
+        }
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val fused = runCatching {
+            ShellWatchLogic.parseExport(
+                File(dir, "shellwatch.json").readText())
+        }.getOrDefault(emptyList())
+        if (fused.isEmpty()) {
+            out += ShellFlag("UNKNOWN", "samsung",
+                "shellwatch.json not fused yet (process/log/keys evidence)",
+                "run shellwatch scan in Termux; CORE port probe only",
+                "Install shellwatch-v1.0.0.zip, run shellwatch scan")
+        }
+        return (out + fused).distinctBy { it.sev + it.device + it.text }
+    }
+    fun runShellScan(): String {
+        if (shellRunning) return "Shell-listener scan already running"
+        shellRunning = true; shellFeedback = "SHELL-LISTENER scanning 3 devices…"
+        coreScope.launch {
+            val flags = withContext(Dispatchers.IO) { shellProbeFlags() }
+            shellFlags = flags; shellScanned = true; shellRunning = false
+            shellFeedback = ShellWatchLogic.summary(flags, true) +
+                " · verdict " + ShellWatchLogic.verdictOf(flags)
+            store.log("shellwatch", shellFeedback)
+            val dir = File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+            runCatching { dir.mkdirs()
+                File(dir, "shellwatch-core.json")
+                    .writeText(ShellWatchLogic.exportJson(flags)) }
+        }
+        return shellFeedback
+    }
+    /** Reversible contain via Termux shellwatch engine + verify-after;
+     *  snapshot/alert/quarantine, never kills unknown processes. */
+    fun runShellContain(): String {
+        val plan = ShellWatchLogic.containPlan(shellFlags)
+        val out = enqueueRemedy(
+            "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch contain || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+            "Shell-listener contain")
+        shellFeedback = "Contain queued: " +
+            plan.joinToString("; ").ifBlank { "verify-only, nothing flagged" } +
+            " · " + out
+        return shellFeedback
     }
     // v2.12 FTP probe scan + timed host cycle (one targeted host at a time)
     val ftpEngine = FtpEngine(ctx)
@@ -656,37 +731,108 @@ class AppState(ctx: Context) {
         store.log("pentest", "bridge nmap imported ${hosts.size} hosts")
         return "imported ${hosts.size} hosts, ${findings.size} findings"
     }
-    /** v2.4.2 Fix-button repair: every remedy job is watched live —
-     *  queued -> running -> done/failed with output tail, then auto
-     *  meshCheck verify. Helper not polling = honest PENDING + exact
-     *  start command after 25s, never a dead button. */
+    // v2.15 helper lifecycle: per-job watcher, ALL feedback surfaces
+    // updated (Mesh card included — dead "watching" state fixed),
+    // QUEUED->RUNNING->DONE/FAILED/STALE with output tail + timeout.
+    var helperFeedback by mutableStateOf("Helper not checked yet — tap Auto-connect")
+    private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
+    private fun publishJob(m: String) {
+        remedyFeedback = m; execFeedback = m; meshFeedback = m
+        guardFeedback = m; shellFeedback = m; helperFeedback = m
+    }
     fun enqueueRemedy(cmd: String, label: String): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
-        val job = bridge.enqueue(cmd)
-        val out = "$label queued ${job.id} — watching for helper…"
-        remedyFeedback = out; execFeedback = out; meshFeedback = out
-        remedyWatch?.cancel()
-        remedyWatch = coreScope.launch {
-            var waited = 0
-            while (waited < 300) {
-                delay(1000); waited++
+        val job = bridge.enqueue(cmd, label)
+        val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
+        publishJob(out)
+        remedyWatchers[job.id]?.cancel()
+        remedyWatchers[job.id] = coreScope.launch {
+            var lastPhase = ""
+            while (true) {
+                delay(1000)
+                bridge.sweepStale()
                 val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
-                when (j.state) {
-                    "running" -> { val m = "$label RUNNING ${j.id} in Termux…"
-                        remedyFeedback = m; execFeedback = m; meshFeedback = m }
-                    "done", "failed" -> {
-                        val tail = j.output.trim().lines().takeLast(3).joinToString(" · ").take(240)
-                        val m = "$label ${if (j.state == "done") "DONE" else "FAILED"} exit=${j.exit} — $tail · verifying mesh…"
-                        remedyFeedback = m; execFeedback = m; meshFeedback = m
-                        store.log("remedy", m); meshCheck(force = true); return@launch }
-                    else -> if (waited == 25) {
-                        val m = "PENDING $label still queued — bridge helper not polling. In Termux run: tmux new -As secbridge 'bash ~/downloads/secmon-clean/scripts/termux-bridge.sh' then tap Fix again"
-                        remedyFeedback = m; execFeedback = m; meshFeedback = m; store.log("remedy", m) }
+                val now = System.currentTimeMillis()
+                val phase = HelperLogic.phase(j.state, j.queuedAt, j.startedAt, now)
+                val waited = (now - j.queuedAt) / 1000
+                val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
+                    j.output, waited)
+                if (phase != lastPhase || phase == "QUEUED" || phase == "RUNNING") {
+                    publishJob(m); lastPhase = phase
+                }
+                if (HelperLogic.isTerminal(phase)) {
+                    store.log("remedy", m)
+                    remedyWatchers.remove(job.id)
+                    if (phase == "DONE") meshCheck(force = true)
+                    break
                 }
             }
         }
         return out
     }
+    /** One-tap Auto-connect CORE<->Termux Bridge, no typing: token stays
+     *  app-private + one-time pairing file in secmon-bridge (helper
+     *  imports to ~/.secmon_token mode 600, deletes pairing file) +
+     *  clipboard copy. Heartbeat watched to CONNECTED or honest
+     *  PENDING + exact command. Token never displayed. */
+    fun autoConnectBridge(rotate: Boolean = false): String {
+        if (rotate) store.rotateToken()
+        if (!bridge.running) { bridge.start(); store.bridgeOn = true }
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val wrote = runCatching {
+            dir.mkdirs()
+            File(dir, "pairing.txt").writeText(
+                HelperLogic.pairingFile(store.token()))
+            true
+        }.getOrDefault(false)
+        runCatching {
+            val cm = appCtx.getSystemService(
+                android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "secmon pairing", store.token()))
+        }
+        val startSeen = bridge.helperLastSeen
+        val m = if (wrote) "Auto-connect: pairing file written " +
+            "(helper imports token, mode 600, deletes file) — " +
+            "waiting heartbeat… if helper not running: " +
+            HelperLogic.HELPER_CMD
+            else "PENDING Auto-connect: cannot write pairing file — " +
+            "grant storage, or run: " + HelperLogic.INSTALL_CMD
+        publishJob(m); store.log("helper", "auto-connect rotate=$rotate wrote=$wrote")
+        coreScope.launch {
+            var waited = 0
+            while (waited < 60) {
+                delay(1000); waited++
+                if (bridge.helperLastSeen > startSeen &&
+                    HelperLogic.helperAlive(bridge.helperLastSeen,
+                        System.currentTimeMillis())) {
+                    publishJob("CONNECTED CORE<->Termux helper · " +
+                        bridge.status())
+                    store.log("helper", "CONNECTED heartbeat ${waited}s")
+                    return@launch
+                }
+            }
+            publishJob("PENDING helper not polling after 60s — one command " +
+                "in Termux: " + HelperLogic.HELPER_CMD +
+                " · doctor: " + HelperLogic.DOCTOR_CMD)
+            store.log("helper", "PENDING no heartbeat 60s")
+        }
+        return m
+    }
+    fun copyHelperCommand(): String {
+        runCatching {
+            val cm = appCtx.getSystemService(
+                android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "helper command", HelperLogic.HELPER_CMD))
+        }
+        helperFeedback = "Helper command copied — paste in Termux: " +
+            HelperLogic.HELPER_CMD
+        return helperFeedback
+    }
+    fun helperDoctor(): String = enqueueRemedy(HelperLogic.DOCTOR_CMD,
+        "Helper doctor")
     /** Robust debugging-off: wireless-debugging setting + legacy tcpip
      *  adbd stop, then port-closed verify from Termux itself. */
     fun adbOffCmd(host: String, name: String): String =
@@ -897,6 +1043,16 @@ class AppState(ctx: Context) {
             cmd == "mesh-guard verify" -> MeshGuardLogic.summary(guardRows) + "\n" +
                 guardRows.joinToString("\n") { it.detail() } + "\n" +
                 MeshGuardLogic.ROUTER_CHECKLIST
+            cmd == "shellwatch" || cmd == "shellwatch status" ||
+                cmd == "shellwatch scan" -> runShellScan()
+            cmd == "shellwatch contain" -> runShellContain()
+            cmd.startsWith("shellwatch watch") -> enqueueRemedy(
+                "export PATH=\"$HOME/bin:$PATH\"; command -v shellwatch >/dev/null 2>&1 && shellwatch watch 30 || { echo 'PENDING shellwatch not installed — download shellwatch-v1.0.0.zip, unzip to ~/downloads, run install.sh, retry'; exit 3; }",
+                "Shellwatch watch")
+            cmd == "shellwatch verify" ->
+                ShellWatchLogic.summary(shellFlags, shellScanned) + "\n" +
+                shellFlags.joinToString("\n") { it.detail() } + "\n" +
+                ShellWatchLogic.CHECKLIST
             cmd == "caps" || cmd == "caps doctor" || cmd == "caps status" -> queueTool("caps-doctor")
             cmd == "caps go" || cmd == "go" -> queueTool("caps-go")
             cmd == "caps node" || cmd == "node" -> queueTool("caps-node")
@@ -920,12 +1076,16 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|connect · helper doctor · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" -> bridge.status()
+            cmd == "bridge connect" || cmd == "helper connect" ||
+                cmd == "auto-connect" -> autoConnectBridge()
+            cmd == "helper doctor" -> helperDoctor()
+            cmd == "helper copy" -> copyHelperCommand()
             cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
             cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
             cmd == "shell cancel" -> bridge.cancel(null)
-            cmd == "token rotate" -> { store.rotateToken(); "token rotated — old token dead. Tap [copy token], then Termux clipboard one-liner." }
+            cmd == "token rotate" -> autoConnectBridge(rotate = true)
             cmd == "scan status" -> statuses.joinToString("\n") { "${it.name}: ${it.state} — ${it.detail}" }.ifBlank { "no scan yet" }
             cmd == "net status" -> "${signals.size} signals · " + signals.groupBy { it.source }.entries.joinToString { "${it.key} ${it.value.size}" }
             cmd == "lan list" -> signals.filter { it.source == Source.LAN }.joinToString("\n") { "${it.label} ${it.detail}" }.ifBlank { "no LAN hosts yet" }

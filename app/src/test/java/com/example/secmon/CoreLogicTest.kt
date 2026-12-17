@@ -223,7 +223,7 @@ class CoreLogicTest {
         assertTrue(!OverhaulLogic.wanCacheFresh(1000, 1000 + 300_001))
         assertTrue(ConsolidatedLogic.tool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.tool("mesh-fix-verde") == null)
-        assertEquals(27, ConsolidatedLogic.TOOLS.size)
+        assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -248,7 +248,7 @@ class CoreLogicTest {
         assertTrue(db["192.168.4.26"]!!.device.contains("Verde"))
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
-        assertEquals(27, ConsolidatedLogic.TOOLS.size)
+        assertEquals(28, ConsolidatedLogic.TOOLS.size)
         assertTrue(ConsolidatedLogic.tool("hub-tags") != null)
         assertTrue(ConsolidatedLogic.tool("caps-doctor") != null)
         assertTrue(ConsolidatedLogic.tool("caps-docker") != null)
@@ -371,7 +371,7 @@ class CoreLogicTest {
         assertEquals("192.168.4.26", FtpLogic.candidates(
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
         assertTrue(ConsolidatedLogic.tool("ftp-scan") != null)
-        assertEquals(27, ConsolidatedLogic.TOOLS.size)
+        assertEquals(28, ConsolidatedLogic.TOOLS.size)
     }
 
     @Test fun meshGuardDetectionContainment() {
@@ -392,8 +392,83 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("debugging-off") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.14.0"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("2.15.0"))
         assertTrue(ConsolidatedLogic.tool("mesh-guard") != null)
-        assertEquals(27, ConsolidatedLogic.TOOLS.size)
+        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+    }
+
+    @Test fun shellListenerFlag() {
+        // shell port open on LAN or tailnet = SHELL-LISTENER
+        val f = ShellWatchLogic.portFlag("verde", "verde", 4444, true, false)!!
+        assertEquals("SHELL-LISTENER", f.sev)
+        assertTrue(f.text.contains("4444"))
+        assertEquals("SHELL-LISTENER",
+            ShellWatchLogic.portFlag("tv", "TV", 31337, false, true)!!.sev)
+        // allowlisted + closed shell port = no flag
+        assertTrue(ShellWatchLogic.portFlag("verde", "verde", 8788, true, true) == null)
+        assertTrue(ShellWatchLogic.portFlag("verde", "verde", 4444, false, false) == null)
+        // unknown listener = LISTENER warn
+        assertEquals("LISTENER",
+            ShellWatchLogic.portFlag("samsung", "Samsung", 9999, true, false)!!.sev)
+        // verdict precedence + summary counts
+        val flags = listOf(f, ShellFlag("WEB-SHELL", "verde", "log pattern"),
+            ShellFlag("UNKNOWN", "tv", "blocked"))
+        assertEquals("SHELL-LISTENER EXPOSED", ShellWatchLogic.verdictOf(flags))
+        assertEquals("UNKNOWN", ShellWatchLogic.verdictOf(
+            listOf(ShellFlag("UNKNOWN", "tv", "blocked"))))
+        assertEquals("OK", ShellWatchLogic.verdictOf(emptyList()))
+        assertTrue(ShellWatchLogic.summary(flags, true)
+            .contains("SHELL-LISTENER 1"))
+        assertTrue(ShellWatchLogic.needsContain(flags))
+        assertTrue(ShellWatchLogic.containPlan(flags)
+            .all { it.contains("no kill") })
+        // shellwatch.json fusion parse (process evidence)
+        val json = "{\"tool\":\"shellwatch\",\"rows\":[{\"flags\":" +
+            "[{\"sev\":\"SHELL-LISTENER\",\"device\":\"verde\"," +
+            "\"text\":\"web/app spawned shell: node -> bash\"," +
+            "\"evidence\":\"pid 200\"}]}]}"
+        val fused = ShellWatchLogic.parseExport(json)
+        assertEquals(1, fused.size)
+        assertEquals("verde", fused[0].device)
+        assertTrue(fused[0].text.contains("spawned shell"))
+        assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("2.15.0"))
+        assertTrue(ConsolidatedLogic.tool("shellwatch") != null)
+        assertEquals(28, ConsolidatedLogic.TOOLS.size)
+    }
+
+    @Test fun helperLifecycleAutoConnect() {
+        val t0 = 1_000_000L
+        assertEquals("QUEUED", HelperLogic.phase("queued", t0, 0, t0 + 5_000))
+        assertEquals("STALE", HelperLogic.phase("queued", t0, 0,
+            t0 + (HelperLogic.QUEUE_TIMEOUT_SEC + 1) * 1000L))
+        assertEquals("RUNNING", HelperLogic.phase("running", t0, t0 + 2_000,
+            t0 + 60_000))
+        assertEquals("FAILED", HelperLogic.phase("running", t0, t0,
+            t0 + (HelperLogic.RUN_TIMEOUT_SEC + 1) * 1000L))
+        assertEquals("DONE", HelperLogic.phase("done", t0, t0, t0 + 9_999_999))
+        assertTrue(HelperLogic.isTerminal("STALE"))
+        assertFalse(HelperLogic.isTerminal("RUNNING"))
+        // no dead watching state: stale line carries exact helper command
+        val stale = HelperLogic.jobLine("Mesh contain", "8854a2a8", "STALE",
+            null, "", 90)
+        assertTrue(stale.contains("PENDING") && stale.contains("termux-bridge.sh"))
+        assertTrue(HelperLogic.jobLine("Mesh contain", "x", "DONE", 0,
+            "line1\nVERIFY PASS", 12).contains("VERIFY PASS"))
+        assertTrue(HelperLogic.outputTail("a\nb\nc\nd") == "b · c · d")
+        // pairing file round-trip, token never in helper line
+        val pairing = HelperLogic.pairingFile("0123456789abcdef0123456789abcdef")
+        assertEquals("0123456789abcdef0123456789abcdef",
+            HelperLogic.parsePairing(pairing))
+        assertTrue(HelperLogic.parsePairing("junk") == null)
+        assertTrue(HelperLogic.helperAlive(t0, t0 + 5_000))
+        assertFalse(HelperLogic.helperAlive(t0, t0 + 60_000))
+        assertTrue(HelperLogic.heartbeatLine(t0, t0 + 1_000) == "CONNECTED")
+        assertTrue(HelperLogic.backoffSec(0) == 2 &&
+            HelperLogic.backoffSec(10) == 60)
+        assertTrue(HelperLogic.helperLine(true, 0, t0, 1, 0)
+            .contains("HELPER PENDING"))
+        assertTrue(HelperLogic.DOCTOR_CMD.contains("~/bin/mesh-guard"))
+        assertTrue(HelperLogic.INSTALL_CMD.contains("shellwatch-v1.0.0.zip"))
     }
 }
