@@ -214,7 +214,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.6.5\""))
+        assertTrue(json.contains("\"version\":\"3.6.6\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -489,7 +489,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.5"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.6"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -533,7 +533,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.5"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.6"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -583,14 +583,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.5 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.6 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.6.5 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.6.6 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -727,7 +727,7 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
         assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
         assertTrue(CamShareLogic.summary().contains("revoke"))
-        // v3.6.5 TEXT LINK fix: public gate + link extract + redaction
+        // v3.6.6 TEXT LINK fix: public gate + link extract + redaction
         assertTrue(CamShareLogic.publicVerified("public-verified=True"))
         assertFalse(CamShareLogic.publicVerified("public-verified=False"))
         assertEquals("https://h.example/s/AbC123_-x",
@@ -806,6 +806,23 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.legacyTool("cyberdeck") != null)
     }
 
+    @Test fun statusFloatLogic() {
+        val all = VerdeLiveLogic.DEVICES.flatMap { d ->
+            d.ports.map { d.id + ":" + it.second to true } }.toMap()
+        assertEquals("● ALL CONNECTED", StatusLogic.overall(all))
+        assertTrue(StatusLogic.bridgeUp(all) && StatusLogic.camUp(all))
+        assertTrue(StatusLogic.lines(all).any { it.contains("Samsung A42") })
+        assertTrue(StatusLogic.lines(all).any { it.contains("BeyondTV5 TV") })
+        assertTrue(StatusLogic.bridgeCamLine(all).contains("Bridge ● CONNECTED"))
+        val down = all.toMutableMap(); down["verde:18788"] = false
+        assertEquals("● PARTIAL — tap REPAIR", StatusLogic.overall(down))
+        assertFalse(StatusLogic.camUp(down))
+        assertTrue(StatusLogic.issues(down).all { it.contains("core repair") })
+        assertEquals("○ NOT CHECKED YET", StatusLogic.overall(emptyMap()))
+        assertTrue(StatusLogic.ACTIONS.containsAll(
+            listOf("drag", "resize", "collapse", "repair")))
+        assertTrue(StatusLogic.clampW(10, 1080) >= 560)
+    }
     @Test fun platcoProbeLogic() {
         // Advert only (screenshot evidence): HID+180a+180f+remote appearance
         // = likely controller, Xbox NOT confirmed without GATT identity.

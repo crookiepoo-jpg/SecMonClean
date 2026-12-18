@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.6.5 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.6.6 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.6.5", (ROOT/"version.txt").read_text().strip() == "3.6.5")
+check("version 3.6.6", (ROOT/"version.txt").read_text().strip() == "3.6.6")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -83,7 +83,7 @@ check("console UI removed", not (ui/"ConsoleScreen.kt").exists())
 main = (ui/"MainActivity.kt").read_text()
 check("exec tab wired", '"exec" -> ExecutiveScreen' in main and "ConsoleScreen" not in main)
 home = (ui/"HomeScreen.kt").read_text()
-check("home buttons+cam", home.count("BigButton(")==7 and all(x in home for x in ['"Scan"','"Contain"','"Connect"','"Push"','"Issues"']) and "verticalScroll" not in home)
+check("home buttons+cam", home.count("BigButton(")==8 and all(x in home for x in ['"Scan"','"Contain"','"Connect"','"Push"','"Issues"']) and "verticalScroll" not in home)
 exec_kt = (ROOT/"app/src/main/java/com/example/secmon/core/Executive.kt").read_text()
 check("scope guard", "object ScopeGuard" in exec_kt and "REFUSED" in exec_kt)
 check("8 pipelines", exec_kt.count('Pipe("') == 8)
@@ -261,7 +261,7 @@ check("dedupe mirror", len(dedupe([("BLE","1",-90),("BLE","1",-50),("WIFI","1",-
 it=(ROOT/"app/src/main/java/com/example/secmon/core/Intuitive.kt").read_text()
 check("intuitive logic", all(x in it for x in ["fun nextAction","fun meshHealth","fun identityTier","flag-tv-adb","Mesh strong"]))
 home2=(ui/"HomeScreen.kt").read_text()
-check("home one screen digest", "VerdeLiveLogic.digest" in home2 and home2.count("BigButton(")==7 and home2.count("Card(")==1)
+check("home one screen digest", "VerdeLiveLogic.digest" in home2 and home2.count("BigButton(")==8 and home2.count("Card(")==1)
 check("devices mesh health+confidence", "Mesh health" in dev and "ConfidenceBar" in dev and "id.plain()" in dev)
 check("exec core tool boxes", "ConsolidatedLogic.TOOLS" in es and "Surface2.copy" in es)
 check("scan metric header", ss2.count("MetricBox(")>=3)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.6.5"]:
+              "shellwatch.json","3.6.6"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.6.5", 'VERSION = "3.6.5"' in issues)
+check("issues version 3.6.6", 'VERSION = "3.6.6"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -444,7 +444,7 @@ check("bridge repair ref", "core bridge repair" in (ROOT/"app/src/main/java/com/
 
 # v3.4.0 simplify, no capability lost
 home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
-check("home buttons+cam 1 card no scroll", home3.count("BigButton(")==7 and home3.count("Card(")==1 and "verticalScroll" not in home3)
+check("home buttons+cam 1 card no scroll", home3.count("BigButton(")==8 and home3.count("Card(")==1 and "verticalScroll" not in home3)
 check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
 check("contain detail merged cards", all(x in scan3 for x in ["ContainView","Mesh Security","Caps doctor","Fix proxy","Health — tap Fix","Attention","SAFE MODE","Setup wizard","Vault","APK Analyzer","Optimize verde"]))
 check("core family cmds", all(x in appstate for x in ['"core scan"','"core contain"','"core connect"','"core push"','"core ftp"','"core bt"','"core caps"','"core issues"','"core doctor"',"fun runConnect","fun runPush"]))
@@ -543,7 +543,7 @@ check("map corestyle", "CoreStyle.ChipRadius" in _map and "CoreStyle.Accent" in 
 check("float corestyle colors", all(x in fc for x in
       ["0x3d, 0xff, 0xa8","0xe0, 0x11, 0x2b","0xd3, 0xde, 0xe6","CoreStyle"]))
 _wid=(ROOT/"app/src/main/res/layout/widget_verde_cam.xml").read_text()
-check("widget corestyle colors", "#3DFFA8" in _wid and "#0A0A0C" in _wid and "#D3DEE6" in _wid)
+check("widget corestyle colors", "#3DFFA8" in _wid and "#D3DEE6" in _wid and "widget_core_bg" in _wid and "#F20A0A0C" in (ROOT/"app/src/main/res/drawable/widget_core_bg.xml").read_text())
 
 # v3.4.3 OSINT map real functionality + investigations
 _map2=(ROOT/"app/src/main/java/com/example/secmon/ui/MapScreen.kt").read_text()
@@ -576,7 +576,7 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.6.5 cam-share SMS link + dashboard merged into CORE
+# v3.6.6 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -594,7 +594,7 @@ check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.6.5 digest wall-text fix
+# v3.6.6 digest wall-text fix
 _ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
 _dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
 check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
@@ -606,7 +606,7 @@ check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
 check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
 
-# v3.6.5 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
+# v3.6.6 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
 _cd=(ROOT/"app/src/main/java/com/example/secmon/core/Cyberdeck.kt").read_text()
 _cds=(ROOT/"app/src/main/java/com/example/secmon/ui/CyberdeckScreen.kt").read_text()
 check("cyberdeck logic", all(x in _cd for x in ["CyberdeckLogic","parsePcap","isPcap","nmapCommand","deckCommand","ScopeGuard.isAuthorized","no credential intercept","payload never decoded","talkers"]))
@@ -618,7 +618,7 @@ check("cyberdeck unit test", "cyberdeckLogic" in (ROOT/"app/src/test/java/com/ex
 check("cyberdeck reuses lanes no dup", all(x in _cds for x in ["PacketLabLogic","HashcatLogic","queueHashcat","importBridgeNmap","packetExport"]))
 check("packetlab+hashcat kept", "PacketLabView" in _ss and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.6.5 cam-share TEXT LINK fix
+# v3.6.6 cam-share TEXT LINK fix
 _app2=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 _cs2=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
@@ -632,7 +632,7 @@ check("textlink smsto payload", '"smsto:"+num' in _pay2 and "sms:?body" not in _
 check("textlink persisted base", "base.txt" in _pay2)
 check("textlink unit asserts", "publicVerified" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
-# v3.6.5 Samsung Bridge helper PENDING fix
+# v3.6.6 Samsung Bridge helper PENDING fix
 hl=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
 check("bridge auto-start cmd", "TERMUX_START_CMD" in hl and "core-helper --start" in hl and "allow-external-apps=true" in hl)
 check("bridge doctor cmd core", 'DOCTOR_CMD = "core bridge doctor"' in hl and "mesh-guard" not in hl)
@@ -645,7 +645,7 @@ check("helper flock heartbeat socket", "flock -n" in helper and "Independent hea
 check("helper boot always", ".termux/boot/core-helper" in helper and "--start" in helper and "47821" in helper)
 check("helper no guard doctor", "mesh-guard" not in helper and "shellwatch" not in helper)
 
-# v3.6.5 Platco PR1 read-only GATT identity probe
+# v3.6.6 Platco PR1 read-only GATT identity probe
 _pp=(ROOT/"app/src/main/java/com/example/secmon/core/PlatcoProbe.kt").read_text()
 _sc2=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
 check("platco probe logic", all(x in _pp for x in ["PlatcoProbeLogic","READ_TARGETS","parsePnpId","parseReportMap","parseBattery","MICROSOFT_PNP_VENDOR = 0x045E","CONFIRMED Xbox controller","Xbox NOT confirmed","Xbox unconfirmed","present (masked, never stored)","no write, no bond"]))
@@ -657,15 +657,27 @@ def platco_score(mfr, model, gamepad):
     xbox=(40 if "microsoft" in mfr else 0)+(30 if model in ("1708","1914","1915") else 0)
     return xbox>=60 and gamepad
 check("platco score mirror", platco_score("microsoft","1914",True) and not platco_score("platco","PR1",True) and not platco_score("","",False))
-# v3.6.5 CI stale unit assertions fixed (helper/ble/issues)
+# v3.6.6 CI stale unit assertions fixed (helper/ble/issues)
 _ut=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("ci ble sandbox assertion current", "no write/clone/spoof/replay" in _ut and "Platco probe = explicit-tap read-only GATT only" in _ut and "no connect/write/clone/spoof/replay" not in _ut)
 check("ci helper assertions current", 'assertEquals("core bridge install; core bridge doctor", HelperLogic.INSTALL_CMD)' in _ut and 'DOCTOR_CMD.contains("~/bin/mesh-guard")' not in _ut and 'INSTALL_CMD.contains("shellwatch-v1.0.1.zip")' not in _ut)
 check("ci issues assertion current", 'INSTALL_CMD.contains("mesh-guard-v1.1.3.zip")' not in _ut and 'assertFalse(HelperLogic.INSTALL_CMD.contains("mesh-guard"))' in _ut)
+
+# v3.6.6 floating status widget (overlay + home widget, carbon/red decor)
+_sf=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
+check("status float logic", all(x in _sf for x in ["StatusLogic","ALL CONNECTED","PARTIAL — tap REPAIR","bridgeCamLine","probeAll","REPAIR_CMD","core repair"]))
+check("status float overlay drag resize collapse", all(x in _sf for x in ["TYPE_APPLICATION_OVERLAY","attachDrag","attachResize","toggleCollapse","toggleExpand","REPAIR"]))
+check("status carbon red decor", all(x in _sf for x in ["MATTE","STRIPE","PHOSPHOR","carbon/red"]) and "widget_core_bg" in (ROOT/"app/src/main/res/layout/widget_core_status.xml").read_text() and "widget_core_bg" in (ROOT/"app/src/main/res/layout/widget_verde_cam.xml").read_text())
+check("status home widget layout", all(x in (ROOT/"app/src/main/res/layout/widget_core_status.xml").read_text() for x in ["CORE STATUS","widget_status_samsung","widget_status_verde","widget_status_tv","widget_status_bridge_cam","REPAIR","FLOAT","#E0112B","#3DFFA8"]))
+_man2=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
+check("status manifest service+widget+links", all(x in _man2 for x in ["StatusFloatService","StatusWidgetProvider","CORE Status",'android:host="status"','android:host="repair"',"core_status_widget_info"]))
+check("status home+exec+repair wiring", "STATUS FLOAT" in home and 'cmd == "status float"' in _app and "saveSnapshot(appCtx, open)" in _app and "core_repair" in main)
+check("status unit test", "statusFloatLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("status cam localhost only", "127.0.0.1" in (ROOT/"app/src/main/java/com/example/secmon/core/Ports.kt").read_text() and "probeHosts" in _sf)
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
 
-# v3.6.5 cam-share EULA replaces Approve
+# v3.6.6 cam-share EULA replaces Approve
 _pay3=(ROOT/"scripts/cam-share/cam-share").read_text()
 check("camshare eula elaborate", all(x in _pay3 for x in ["Acceptance of Terms","License Grant","Acceptable Use","Data We Collect","Limitation of Liability","scroll","agree"]) and "Approve" not in _pay3.split("PAGE =")[1].split("class H")[0])
 check("camshare eula wording core", "EULA" in (ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text())

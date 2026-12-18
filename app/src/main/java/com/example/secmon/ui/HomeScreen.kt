@@ -13,7 +13,7 @@ import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 import kotlinx.coroutines.delay
 
-/** CORE v3.6.5 Home: ONE screen, no scroll. Live 3-device digest +
+/** CORE v3.6.6 Home: ONE screen, no scroll. Live 3-device digest +
  *  five buttons + Cam. Every capability stays reachable once, in
  *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
@@ -26,7 +26,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         while (true) { delay(15000); state.runLive() }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenHeader("CORE", "v3.6.5 · Samsung · verde · TV · own LAN/tailnet only")
+        ScreenHeader("CORE", "v3.6.6 · Samsung · verde · TV · own LAN/tailnet only")
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,
@@ -87,6 +87,12 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             true -> "● LIVE cam-ssh:18788"; false -> "○ DOWN — tap fix"; null -> "cam-ssh:18788"
         }, { state.runCam(); go("verde") },
             Modifier.fillMaxWidth(), color = Mx.Phosphor)
+        Spacer(Modifier.height(8.dp))
+        BigButton("STATUS FLOAT — connections over apps", {
+            android.widget.Toast.makeText(ctx,
+                com.example.secmon.core.StatusFloat.start(ctx),
+                android.widget.Toast.LENGTH_LONG).show()
+        }, Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
         BigButton("Issues", { state.copyLastIssues() },
             Modifier.fillMaxWidth(), color = Mx.Cyan)

@@ -100,7 +100,7 @@ class AppState(ctx: Context) {
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
-    // v3.6.5 Platco PR1 read-only GATT identity probe
+    // v3.6.6 Platco PR1 read-only GATT identity probe
     var platcoProbeBusy by mutableStateOf(false)
     var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
@@ -149,7 +149,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.6.5 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.6.6 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -182,7 +182,7 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.6.5 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.6.6 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
@@ -544,6 +544,7 @@ class AppState(ctx: Context) {
                 m
             }
             liveOpen = open; liveRunning = false
+            com.example.secmon.core.StatusFloat.saveSnapshot(appCtx, open)
             liveFeedback = VerdeLiveLogic.summary(open)
             store.log("verde-live", liveFeedback)
             autoCopyIssues("verde-live", "live", VerdeLiveLogic.issues(open))
@@ -807,7 +808,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.6.5 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.6 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -1116,7 +1117,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.6.5 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.6 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1142,7 +1143,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.6.5 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.6 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
@@ -1158,7 +1159,7 @@ class AppState(ctx: Context) {
         }
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.6.5 TEXT LINK fix: CORE (foreground) opens Messages itself
+        // v3.6.6 TEXT LINK fix: CORE (foreground) opens Messages itself
         // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
         // Termux-background am sms:?body= was unreliable. Public gate:
         // never text a local/tailnet link. Clipboard: link LAST, ISSUES
@@ -1264,7 +1265,7 @@ class AppState(ctx: Context) {
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
     }
 
-    /** Platco PR1 confirm probe (v3.6.5, explicit tap): read-only GATT
+    /** Platco PR1 confirm probe (v3.6.6, explicit tap): read-only GATT
      *  Device Info manufacturer/model/PnP + Battery + HID report-map.
      *  No write/bond/notifications; pairing Settings-only on Cody tap.
      *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
@@ -1443,6 +1444,10 @@ class AppState(ctx: Context) {
                 com.example.secmon.core.FloatCam.start(appCtx)
             cmd == "float stop" || cmd == "cam float stop" ->
                 com.example.secmon.core.FloatCam.stop(appCtx)
+            cmd == "status float" || cmd == "float status" || cmd == "core status float" ->
+                com.example.secmon.core.StatusFloat.start(appCtx)
+            cmd == "status float stop" || cmd == "float status stop" ->
+                com.example.secmon.core.StatusFloat.stop(appCtx)
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
             cmd == "approve mine" || cmd == "identify mine" -> { refresh(); identifyMine() }

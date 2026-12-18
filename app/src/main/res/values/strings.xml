@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">CORE</string>
     <string name="widget_cam_desc">Toggle floating verde camera over other apps</string>
+    <string name="widget_status_desc">CORE connections status: Samsung, verde, TV, Bridge, cam. FLOAT overlay, tap REPAIR</string>
     <string name="shortcut_float_cam">Float cam</string>
     <string name="shortcut_float_cam_long">Floating verde camera</string>
 </resources>

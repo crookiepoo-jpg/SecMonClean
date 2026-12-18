@@ -31,6 +31,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="core" android:host="connect" />
                 <data android:scheme="core" android:host="float" />
+                <data android:scheme="core" android:host="status" />
+                <data android:scheme="core" android:host="repair" />
                 <data android:scheme="verdeportal" android:host="connect" />
                 <data android:scheme="verdeportal" android:host="pair" />
             </intent-filter>
@@ -46,6 +48,16 @@
         <service android:name=".core.FloatCamService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating verde camera overlay over other apps, user-started" />
         </service>
+        <service android:name=".core.StatusFloatService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating connections status overlay over other apps, user-started" />
+        </service>
+        <receiver android:name=".core.StatusWidgetProvider" android:exported="true" android:label="CORE Status">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.secmon.STATUS_TOGGLE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/core_status_widget_info" />
+        </receiver>
         <receiver android:name=".core.VerdeCamWidgetProvider" android:exported="true" android:label="Verde Cam Float">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
