@@ -48,6 +48,8 @@ fun VerdeScreen(state: AppState) {
             Pill(vs.phase, if (vs.phase == "LIVE") Mx.Phosphor else Mx.Amber)
         }
         Text(vs.detail, color = Mx.Dim, fontSize = 12.sp)
+        Text("cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · no LAN cam path",
+            color = Mx.Cyan, fontSize = 11.sp)
         if (vs.banner.isNotBlank())
             Text(vs.banner, color = Mx.Cyan, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp))

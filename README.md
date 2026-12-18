@@ -1,5 +1,13 @@
-# CORE v3.0.0 — simplified, no capability lost
-Home: Live 3-device digest + Scan|Contain|Connect|Push|Issues. Exec: `core scan|contain|connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases). Detail: Scan>Contain/Pentest/Packet Lab. ADB flagged only, left running. See CONSOLIDATION.md.
+# CORE v3.3.0 — Samsung new-ports, cam via Tailscale SSH only
+Cam control/health/stream/restart/watchdog ONLY over Tailscale SSH :8022
+to verde tailnet 100.86.112.88 (MagicDNS verde); Samsung dials only the
+local tunnel end 127.0.0.1:18788. No LAN cam path, no external node
+listener (verde node binds localhost). Ports map: Samsung receiver:8787
+proxy:15557 bridge:47821 cam-tunnel:18788 · verde ssh:8022 web:8080 ·
+TV ssh:8022 sshd:2222. Exec: `ports` / `cam` + `core scan|contain|
+connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases).
+Home: Live 3-device digest + Scan|Contain|Connect|Push|Cam|Issues.
+ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
 
 # CORE 2.9.0 — whole-Bluetooth package: classic BT discovery (headphones/speakers that never BLE-advertise) + bonded names/class, merged one row per device, nRF-style advert debugger (raw AD decode, company/service/appearance, PHY/legacy, name-source verdicts), sandboxed read-only — was 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
 Unified redesign. Same package `com.example.secmon` + same stable signing
@@ -18,7 +26,7 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 - **Verde** — Camera (snapshot poll, boost/balanced/quality) · Guard
   (LOCK NOW/UNLOCK/CHECK/RESTART/APPROVE/DENY, power optimize) ·
   Intrusion Center (events, ack-all, intrusion ON/OFF, lockdown).
-  Token login LAN `192.168.4.26:8788` then tailnet `100.86.112.88:8788`,
+  Token login via cam tunnel `127.0.0.1:18788` (Tailscale SSH :8022),
   token Keystore-encrypted, deep-link `core://connect?token=…`
   (legacy `verdeportal://connect` still works).
 - **Devices** — group table (Samsung parent, verde/TV peers), Mesh state
@@ -48,9 +56,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v2.0.1.zip
-unzip -o ~/downloads/core-v2.0.1.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 2.0.1
+ls ~/downloads/core-v3.3.0.zip
+unzip -o ~/downloads/core-v3.3.0.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.3.0
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```

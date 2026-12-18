@@ -24,8 +24,8 @@ import javax.crypto.spec.GCMParameterSpec
  *  /power/status|optimize|rollback /update/status
  *  Token: Keystore AES-GCM encrypted, never printed, never in zip/APK. */
 object VerdeLogic {
-    val ENDPOINTS = listOf("http://192.168.4.26:8788", "http://100.86.112.88:8788")
-    fun routeLabel(base: String) = if (base.contains("100.86")) "TAILNET / VPN" else "HOME LAN"
+    val ENDPOINTS = listOf(Ports.CAM_BASE)  // tunnel only, no LAN cam path
+    fun routeLabel(base: String) = "SSH TUNNEL via Tailscale :8022"
     fun tokenLooksValid(t: String?): Boolean =
         !t.isNullOrBlank() && t.trim().length >= 16 && !t.contains(" ") && !t.contains("<")
     // Pure string JSON (no org.json): unit-testable on JVM, no Stub! failure.
@@ -120,7 +120,8 @@ class VerdeClient(ctx: Context) {
         } finally { try { c.disconnect() } catch (e: Throwable) {} }
     }
 
-    /** LAN first at home, tailnet away. Token login primary (Portal v1.5+). */
+    /** Tunnel only: 127.0.0.1:18788 over Tailscale SSH :8022 to verde
+     *  tailnet. Token login primary (Portal v1.5+). */
     suspend fun connect(tokenOverride: String? = null): VerdeState {
         val token = when {
             VerdeLogic.tokenLooksValid(tokenOverride) -> tokenOverride!!.trim()
@@ -130,11 +131,11 @@ class VerdeClient(ctx: Context) {
             for (b in VerdeLogic.ENDPOINTS) {
                 val h = runCatching { http("GET", "$b/health", cookie = null, timeout = 3000) }.getOrNull()
                 if (h != null && h.code == 200) return VerdeState("NEED TOKEN", b,
-                    "Verde reachable (${VerdeLogic.routeLabel(b)}) but no token saved. " +
+                    "Verde cam tunnel reachable (${VerdeLogic.routeLabel(b)}) but no token saved. " +
                     "Paste node token in Verde tab or run verde-complete.sh to inject it.",
                     healthCode = h.code, tokenState = "none")
             }
-            return VerdeState("OFFLINE", "", "Verde unreachable LAN + tailnet. Wake verde, check Tailscale.",
+            return VerdeState("OFFLINE", "", "Cam tunnel down — run core cam restart (Tailscale SSH :8022 to verde), check Tailscale.",
                 tokenState = "none")
         }
         var lastErr = ""

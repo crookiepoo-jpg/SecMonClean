@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Verde Live (v3.2.0): live home connections + positioning summary.
+/** Verde Live (v3.3.0): live home connections + positioning summary.
  *  Same engine as Termux verde-live/live/verde-optimize; CORE card is
  *  the glanceable view, Termux loop is the 2s dashboard. Range
  *  rings/RSSI only, no fake bearings; LAN hosts counted, not plotted. */
@@ -10,11 +10,11 @@ data class LiveDevice(val id: String, val name: String, val lan: String,
 object VerdeLiveLogic {
     val DEVICES = listOf(
         LiveDevice("samsung", "Samsung A42", "192.168.4.28", "100.68.211.98",
-            listOf("receiver" to 8787, "mesh-proxy" to 15557, "bridge" to 47821)),
+            listOf("receiver" to Ports.RECEIVER, "proxy" to Ports.PROXY, "bridge" to Ports.BRIDGE)),
         LiveDevice("verde", "verde", "192.168.4.26", "100.86.112.88",
-            listOf("sshd" to 8022, "web" to 8080, "node" to 8788)),
+            listOf("ssh" to Ports.VERDE_SSH, "web" to Ports.VERDE_WEB, "cam-ssh" to Ports.CAM_TUNNEL)),
         LiveDevice("tv", "BeyondTV5 TV", "192.168.4.23", "100.80.21.46",
-            listOf("SimpleSSHD" to 2222, "sshd" to 8022)),
+            listOf("ssh" to Ports.TV_SSH, "sshd" to Ports.TV_SSHD)),
     )
     fun ring(rssi: Int?): String = when {
         rssi == null -> "ring ?"

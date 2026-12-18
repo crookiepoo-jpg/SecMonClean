@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.2.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.3.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.2.0", (ROOT/"version.txt").read_text().strip() == "3.2.0")
+check("version 3.3.0", (ROOT/"version.txt").read_text().strip() == "3.3.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -19,8 +19,8 @@ manifest = (ROOT/"app/src/main/AndroidManifest.xml").read_text()
 check("deep links core+verdeportal", 'android:scheme="core"' in manifest and 'verdeportal' in manifest)
 check("cleartext scoped config", "networkSecurityConfig" in manifest)
 nsc = (ROOT/"app/src/main/res/xml/network_security_config.xml").read_text()
-check("cleartext only verde/tv/router", all(ip in nsc for ip in
-      ["192.168.4.26","100.86.112.88","192.168.4.23"]) and 'cleartextTrafficPermitted="false"' in nsc)
+check("cleartext localhost tunnel+verde/tv/router", all(ip in nsc for ip in
+      ["127.0.0.1","192.168.4.26","100.86.112.88","192.168.4.23"]) and 'cleartextTrafficPermitted="false"' in nsc)
 
 node = (ROOT/"node/node_server.py").read_text()
 for ep in ["/health","/api/login","/status","/camera/snapshot","/camera/stream",
@@ -127,9 +127,9 @@ app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("identity continuous update+persist", "IdentityLogic.updateAll" in app and "saveIdentities" in app)
 dev=(ROOT/"app/src/main/java/com/example/secmon/ui/DevicesScreen.kt").read_text()
 check("identity UI ID% OS next", "id.line()" in dev and "evidence:" in dev)
-check("mesh probes node/ssh/agent/proxy", all(x in app for x in
-      ["meshVerdeNode","meshVerdeSsh","meshTvSsh","meshTvAgent","meshProxy"]) and
-      "15557" in (ROOT/"app/src/main/java/com/example/secmon/core/Overhaul.kt").read_text())
+check("mesh probes camtunnel/ssh/agent/proxy", all(x in app for x in
+      ["meshCamTunnel","meshVerdeSsh","meshTvSsh","meshTvAgent","meshProxy"]) and
+      "Ports.PROXY" in (ROOT/"app/src/main/java/com/example/secmon/core/Overhaul.kt").read_text())
 check("devices mesh no shield", "Mesh (shield/gate removed)" in dev
       and "adb-shield status" not in dev and "gate open" not in dev)
 check("posture adb flag wording", "ADB shielded" not in exec_kt
@@ -169,7 +169,7 @@ check("remedy in contain detail", "Fix proxy (self-ADB)" in (ui/"ScanScreen.kt")
 appstate = (ui/"AppState.kt").read_text()
 check("fix watcher live", "enqueueRemedy" in appstate and "HelperLogic.jobLine" in appstate and "termux-bridge.sh" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 check("fix feedback surfaces", "execFeedback" in es and "publishJob" in appstate)
-check("restart verify", "VERIFY PASS verde node :8788" in (ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text() and "adbOffCmd" not in appstate)
+check("restart verify", "VERIFY PASS cam tunnel 127.0.0.1:18788" in (ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text() and "adbOffCmd" not in appstate)
 check("appstate remedy", "fun selfAdbProxyFix" in appstate
       and '"self-adb-proxy" -> selfAdbProxyFix()' in appstate
       and "Settings.Global" in appstate)
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.2.0"]:
+              "shellwatch.json","3.3.0"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.2.0", 'VERSION = "3.2.0"' in issues)
+check("issues version 3.3.0", 'VERSION = "3.3.0"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -432,7 +432,7 @@ check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipbo
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
 check("mesh-guard v1.1.3 ref", "mesh-guard-v1.1.3.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
-# v3.2.0 simplify, no capability lost
+# v3.3.0 simplify, no capability lost
 home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
 check("home buttons+cam 1 card no scroll", home3.count("BigButton(")==7 and home3.count("Card(")==1 and "verticalScroll" not in home3)
 check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
@@ -441,14 +441,34 @@ check("core family cmds", all(x in appstate for x in ['"core scan"','"core conta
 check("old aliases kept", all(x in appstate for x in ['"mesh-guard contain"','"shellwatch contain"','"caps doctor"','"ftp cycle"','"packetlab loop"','"tool "','pipe "','bridge doctor"','"verde connect"']))
 check("legacy tools alias-kept", cons.count('CoreTool("')==39 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
 mg3=(ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text()
-check("restart verde8788 tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","mesh-guard contain","verde-optimize","100.86.112.88","8788","100.80.21.46","8022","2222","SimpleSSHD","VERIFY PASS","VERIFY FAIL"]))
+check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","core cam restart","127.0.0.1","18788","100.80.21.46","8022","2222","SimpleSSHD","VERIFY PASS","VERIFY FAIL"]) and "192.168.4.26" not in mg3.split("RESTART_CMD")[1])
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
 check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate)
 check("unit tests v3 counts", "coreFamilySimplifiedNoCapabilityLost" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
-sys.exit(1 if fails else 0)
-
-# v3.2.0 cam lane consolidated
+# v3.3.0 cam via Tailscale SSH tunnel only, no LAN cam probe
 home4=(ui/"HomeScreen.kt").read_text(); app4=(ui/"AppState.kt").read_text()
 check("home cam button", '"Cam "' in home4 and "runCam" in home4 and 'go("verde")' in home4)
 check("cam lane core cam restart", "core cam restart" in app4 and "srv restart" not in app4.split("fun runCam")[1].split("fun runPush")[0])
+import re as _re2
+main_kt="\n".join(p.read_text() for p in ROOT.glob("app/src/main/java/**/*.kt"))
+check("no standalone external node port in main", not _re2.search(r"(?<!1)8788(?!\\d)", main_kt))
+check("cam endpoint tunnel only", 'CAM_BASE = "http://127.0.0.1:18788"' in main_kt
+      and "192.168.4.26:18788" not in main_kt and "100.86.112.88:18788" not in main_kt)
+check("ports map complete", all(x in main_kt for x in
+      ["RECEIVER = 8787","PROXY = 15557","BRIDGE = 47821","VERDE_WEB = 8080",
+       "TV_SSH = 8022","TV_SSHD = 2222","probeHosts"]))
+check("live probe cam localhost only", "Ports.probeHosts" in app4)
+hubsh=(ROOT/"scripts/hub/xpipe-hub.sh").read_text()
+check("hub no LAN cam probe", not _re2.search(r"(?<!1)8788(?!\\d)", hubsh)
+      and "NODE_HOST=127.0.0.1; NODE_PORT=18788" in hubsh)
+pushsh=(ROOT/"scripts/server-push.sh").read_text()
+check("server-push tunnel only", "BASE=http://127.0.0.1:18788" in pushsh
+      and not _re2.search(r"(?<!1)8788(?!\\d)", pushsh))
+nodesrc=(ROOT/"node/node_server.py").read_text()
+check("node bind localhost default", 'NODE_BIND", "127.0.0.1"' in nodesrc
+      and 'ThreadingHTTPServer((BIND, PORT)' in nodesrc
+      and '("0.0.0.0", PORT)' not in nodesrc)
+check("exec ports+cam cmds", '"ports"' in app4 and '"core cam"' in app4)
+check("conceal/guard deferred not re-added", "conceal" not in main_kt.lower())
+print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
+sys.exit(1 if fails else 0)

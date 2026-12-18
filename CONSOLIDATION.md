@@ -81,13 +81,13 @@ net/lan/verde/mesh/digest/report/approve/ble/tag/beacon/nfc/rf.
 | caps-docker-alt | Toolchain | merged | core caps docker-alt alias |
 
 ## Contain/Connect restart (live ISSUES WARN=2)
-verde node :8788 + TV sshd :8022 unreachable: core contain and
-core connect (Home Contain/Connect) queue ONE helper job:
-mesh-guard contain (CORE_ADB_FLAG_ONLY=1) -> verde-optimize ->
-ssh verde (tailnet) restart node -> TV SimpleSSHD :2222
-(tailnet then LAN) start Termux sshd -> probe 100.86.112.88:8788
-+ 100.80.21.46:8022 (LAN fallback) -> VERIFY PASS/FAIL lines,
-clipboard ISSUES after run. ADB flagged only, left running.
+Cam tunnel / TV sshd :8022 unreachable: core contain and core
+connect queue ONE helper job: `core cam restart` (ONE owner;
+control/health/restart/watchdog ONLY over Tailscale SSH :8022 to
+verde tailnet 100.86.112.88/MagicDNS verde, no LAN cam path, no
+ADB cam fallback) -> TV SimpleSSHD :2222 start Termux sshd ->
+probe Samsung tunnel end 127.0.0.1:18788 + TV 100.80.21.46:8022
+-> VERIFY PASS/FAIL, clipboard ISSUES. ADB flagged only.
 
 ## Counts
 Home buttons 21->5, cards 8->1, sections 6->0, scroll removed.
@@ -96,4 +96,10 @@ Exec buttons 18->3 (+9 core Run chips), cards 8->3, tools shown
 Duplicate entry points retired: 16 Home buttons + 21 All-projects
 buttons + 4 Exec duplicate cards (engines/aliases kept).
 
-Cam: single owner `core cam` (core-tools v1.0.4); GUI [V]CAM/[X]ADB-FIX; CORE Home Cam -> Verde stream. srv web :8080 separate, never restarted for cam.
+Cam: single owner `core cam` (core-tools v1.0.9, Tailscale SSH
+:8022 tunnel only); GUI [V]CAM/[X]ADB-FIX; CORE Home Cam -> Verde
+stream via 127.0.0.1:18788. srv web :8080 separate, never
+restarted for cam. Ports.kt = one ports map (receiver:8787
+proxy:15557 bridge:47821 verde ssh:8022/web:8080 TV 8022+2222);
+duplicate LAN/tailnet node probes retired, capability kept via
+tunnel. Conceal/guard deferred (not re-added).

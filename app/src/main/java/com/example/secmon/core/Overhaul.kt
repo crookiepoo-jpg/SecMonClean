@@ -36,12 +36,13 @@ object OverhaulLogic {
     val MESH_TARGETS = listOf(
         "192.168.4.26" to 5555,   // verde ADB exposure (want closed)
         "192.168.4.23" to 5555,   // TV ADB exposure (want closed)
-        "100.86.112.88" to 8788,  // verde node tailnet
-        "192.168.4.26" to 8788,   // verde node LAN fallback
-        "100.86.112.88" to 8022,  // verde SSH
-        "192.168.4.23" to 2222,   // TV SSH
-        "192.168.4.23" to 8787,   // TV agent/receiver path
-        "100.68.211.98" to 15557, // Samsung mesh proxy status
+        "127.0.0.1" to Ports.CAM_TUNNEL, // cam tunnel local end ONLY
+        "100.86.112.88" to Ports.VERDE_SSH, // verde SSH tailnet
+        "100.86.112.88" to Ports.VERDE_WEB, // verde web tailnet
+        "100.80.21.46" to Ports.TV_SSH,  // TV Termux sshd tailnet
+        "192.168.4.23" to Ports.TV_SSHD, // TV SimpleSSHD
+        "192.168.4.28" to Ports.RECEIVER, // Samsung receiver
+        "100.68.211.98" to Ports.PROXY,  // Samsung mesh proxy status
     )
 
     /** WAN IP changes rarely: cache 5 min instead of an HTTPS call on

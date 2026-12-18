@@ -43,10 +43,10 @@ object IntuitiveLogic {
     }
 
     /** Mesh health from the five peer paths; exposed ADB caps the score. */
-    fun meshHealth(verdeNode: Boolean?, verdeSsh: Boolean?, tvSsh: Boolean?,
+    fun meshHealth(camTunnel: Boolean?, verdeSsh: Boolean?, tvSsh: Boolean?,
                    tvAgent: Boolean?, proxy: Boolean?,
                    verdeAdb: Boolean?, tvAdb: Boolean?): MeshHealth {
-        val paths = listOf(verdeNode, verdeSsh, tvSsh, tvAgent, proxy)
+        val paths = listOf(camTunnel, verdeSsh, tvSsh, tvAgent, proxy)
         val checked = paths.count { it != null }
         val up = paths.count { it == true }
         if (checked == 0) return MeshHealth(0, "Not checked",

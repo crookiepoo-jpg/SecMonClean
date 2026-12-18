@@ -312,7 +312,7 @@ fun DigestView(state: AppState) {
     }
 }
 
-/** v3.2.0 Contain detail: the single owner for what used to be the
+/** v3.3.0 Contain detail: the single owner for what used to be the
  *  Home Mesh Security / Live / Remedy / Toolchain / Health /
  *  Attention / Safe / Tools cards. Nothing deleted — detail access
  *  here, engines unchanged. ADB flagged only, left running. */
@@ -323,7 +323,7 @@ fun ContainView(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("CONTAIN", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("Mesh + shell-listener + remedy + toolchain, one detail. " +
-            "Contain restarts verde node :8788 + TV sshd :8022 and verifies. " +
+            "Contain restarts cam via Tailscale SSH :8022 tunnel + TV sshd :8022 and verifies. " +
             "ADB flagged only, left running.",
             color = Mx.Dim, fontSize = 12.sp)
         SectionTitle("Mesh Security — 3 devices")

@@ -22,7 +22,7 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v3.2.0 clipboard ISSUES: paste to Bodhi after runs.
+    // v3.3.0 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
@@ -80,7 +80,7 @@ class AppState(ctx: Context) {
     var meshVerdeAdb by mutableStateOf<Boolean?>(null)
     var meshTvAdb by mutableStateOf<Boolean?>(null)
     // Mesh upgrade v2.3.2: shield/gate removed — direct tailnet paths.
-    var meshVerdeNode by mutableStateOf<Boolean?>(null)
+    var meshCamTunnel by mutableStateOf<Boolean?>(null)
     var meshVerdeSsh by mutableStateOf<Boolean?>(null)
     var meshTvSsh by mutableStateOf<Boolean?>(null)
     var meshTvAgent by mutableStateOf<Boolean?>(null)
@@ -207,16 +207,16 @@ class AppState(ctx: Context) {
                 val raw = coroutineScope {
                     OverhaulLogic.MESH_TARGETS.map { (h, port) ->
                         async(Dispatchers.IO) { open(h, port) } }.awaitAll() }
-                listOf(raw[0], raw[1], raw[2] || raw[3], raw[4], raw[5],
-                    raw[6], raw[7]) to wan
+                listOf(raw[0], raw[1], raw[2], raw[3] || raw[4],
+                    raw[5] || raw[6], raw[7], raw[8]) to wan
             }
             val (probes, wan) = mesh
             meshVerdeAdb = probes[0]; meshTvAdb = probes[1]
-            meshVerdeNode = probes[2]; meshVerdeSsh = probes[3]
+            meshCamTunnel = probes[2]; meshVerdeSsh = probes[3]
             meshTvSsh = probes[4]; meshTvAgent = probes[5]; meshProxy = probes[6]
             if (wan.isNotBlank()) wanIp = wan
             meshCheckedAt = System.currentTimeMillis(); meshBusy = false
-            store.log("mesh", "node=$meshVerdeNode verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
+            store.log("mesh", "camTunnel=$meshCamTunnel verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
                 "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
                 "wan=${wan.ifBlank { "?" }} shield=removed")
         }
@@ -345,7 +345,7 @@ class AppState(ctx: Context) {
                 val probes = listOf(
                     listOf("samsung", "TV receiver", "8787", "svc", "192.168.4.28", "100.68.211.98"),
                     listOf("samsung", "ADB", "5555", "bad", "192.168.4.28", "100.68.211.98"),
-                    listOf("verde", "node/camera", "8788", "tail", "192.168.4.26", "100.86.112.88"),
+                    listOf("verde", "cam-ssh tunnel", "18788", "cam", "127.0.0.1", "127.0.0.1"),
                     listOf("verde", "web", "8080", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "ADB", "5555", "bad", "192.168.4.26", "100.86.112.88"),
@@ -356,7 +356,11 @@ class AppState(ctx: Context) {
                 val found = mutableMapOf<String, MutableList<GuardFinding>>()
                 probes.forEach { pr ->
                     val port = pr[2].toInt()
-                    val f = MeshGuardLogic.portFinding(pr[1], port, pr[3],
+                    // cam: Samsung tunnel end ONLY, never verde LAN/tailnet
+                    val f = if (pr[3] == "cam")
+                        MeshGuardLogic.portFinding(pr[1], port, "svc",
+                            open("127.0.0.1", port), false)
+                    else MeshGuardLogic.portFinding(pr[1], port, pr[3],
                         open(pr[4], port), open(pr[5], port))
                     if (f != null) found.getOrPut(pr[0]) { mutableListOf() } += f
                 }
@@ -409,38 +413,37 @@ class AppState(ctx: Context) {
         val plan = MeshGuardLogic.containPlan(guardRows) +
             MeshGuardLogic.restartPlan()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
-        guardFeedback = "Contain queued (restart verde :8788 + TV sshd " +
+        guardFeedback = "Contain queued (cam via Tailscale SSH :8022 tunnel + TV sshd " +
             ":8022, verify after; ADB flagged only, left running): " +
             plan.joinToString("; ") + " · " + out
         return guardFeedback
     }
-    /** v3.2.0 Connect: Bridge auto-connect Samsung first, no typing,
-     *  verde LAN/tailnet, plus restart+verify of verde node :8788 and
-     *  TV sshd :8022 via helper/mesh-guard Tailscale/SSH/SimpleSSHD.
-     *  ADB flagged only, left running. */
+    /** v3.3.0 Connect: Bridge auto-connect Samsung first, no typing,
+     *  plus cam restart+verify via Tailscale SSH :8022 tunnel only
+     *  and TV sshd :8022 via SimpleSSHD. ADB flagged only. */
     fun runConnect(): String {
         val a = autoConnectBridge(); verdeConnect()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Connect restart")
         helperFeedback = "Connect: $a · restart+verify queued · $out"
         return helperFeedback
     }
-    /** v3.2.0 Cam: one consolidated lane — helper runs `core cam
-     *  restart` (detached node watchdog, VerdeCam wake, verify
-     *  :8788 LAN+tailnet /health, ADB-fix last resort identity-
-     *  verified flag-only), then Verde tab stream. No srv hang. */
+    /** v3.3.0 Cam: ONE lane — helper runs `core cam restart`:
+     *  control/health/restart/watchdog ONLY over Tailscale SSH
+     *  :8022 to verde tailnet, stream via 127.0.0.1:18788 tunnel.
+     *  No LAN cam path, no ADB cam fallback. */
     fun runCam(): String {
         verdeConnect()
         val out = enqueueRemedy("core cam restart || ~/bin/core cam restart", "Cam restart")
         helperFeedback = "Cam: restart+verify queued · $out"
         return helperFeedback
     }
-    /** v3.2.0 Push: Tailscale/LAN server-push to verde (SHA verified
-     *  by server-push.sh); honest PENDING if script missing. */
+    /** v3.3.0 Push: server-push via cam tunnel 127.0.0.1:18788
+     *  (SHA verified by server-push.sh); PENDING if script missing. */
     fun runPush(): String {
         val out = enqueueRemedy(
             "bash ~/downloads/server-push.sh || echo 'PENDING server-push.sh missing in ~/downloads'",
             "Push")
-        execFeedback = "Push queued (Tailscale/LAN to verde) · $out"
+        execFeedback = "Push queued (via cam tunnel 127.0.0.1:18788) · $out"
         return execFeedback
     }
     // Verde Live: home connections/positioning, Termux verde-live engine
@@ -459,10 +462,11 @@ class AppState(ctx: Context) {
                 }.getOrDefault(false)
                 val m = mutableMapOf<String, Boolean>()
                 VerdeLiveLogic.DEVICES.forEach { d ->
-                    d.ports.forEach { (_, port) ->
-                        m[d.id + ":" + port] = probe(d.lan, port) ||
-                            probe(d.tail, port) ||
-                            (d.id == "samsung" && probe("127.0.0.1", port)) } }
+                    d.ports.forEach { (label, port) ->
+                        m[d.id + ":" + port] =
+                            com.example.secmon.core.Ports.probeHosts(
+                                d.id, label, d.lan, d.tail)
+                                .any { probe(it, port) } } }
                 m
             }
             liveOpen = open; liveRunning = false
@@ -958,7 +962,7 @@ class AppState(ctx: Context) {
         meshCheck(force = true)
         val lines = HelperLogic.doctorLines(bridge.running,
             bridge.helperLastSeen, System.currentTimeMillis(),
-            meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
+            meshCamTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent)
         helperFeedback = lines.joinToString("\n")
         copyIssues("bridge", "doctor", lines)
         store.log("bridge", helperFeedback)
@@ -967,8 +971,8 @@ class AppState(ctx: Context) {
     fun bridgeDeviceLines(): List<String> = HelperLogic.deviceLines(
         bridge.running && HelperLogic.helperAlive(bridge.helperLastSeen,
             System.currentTimeMillis()),
-        meshVerdeNode, meshVerdeSsh, meshTvSsh, meshTvAgent)
-    /** ADB flag only (v3.2.0): open ADB is reported, never
+        meshCamTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent)
+    /** ADB flag only (v3.3.0): open ADB is reported, never
      *  auto-disabled. It is left running. */
     fun adbFlagLine(name: String): String =
         "⚑ ADB $name flagged open — left running, CORE never auto-disables it"
@@ -982,10 +986,10 @@ class AppState(ctx: Context) {
             "investigate" -> enqueueRemedy(
                 "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'", "Investigate")
             "mesh-verify" -> { meshCheck(force = true)
-                "mesh verify running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
+                "mesh verify running: cam tunnel 127.0.0.1:18788 · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
             "server-push" -> enqueueRemedy(
                 "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'", "Server-push status")
-            "stream" -> { verdeConnect(); "verde stream connecting — camera in Verde tab" }
+            "stream" -> { verdeConnect(); "verde stream connecting via cam tunnel 127.0.0.1:18788 — camera in Verde tab" }
             "report" -> { generateExecutiveReport(); "executive report generated below" }
             "mesh-proxy-start" -> enqueueRemedy(
                 "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh proxy start")
@@ -998,7 +1002,7 @@ class AppState(ctx: Context) {
         }
         execFeedback = out; meshFeedback = out; store.log("exec", "$id: $out"); return out
     }
-    /** v3.2.0 one family dispatch; legacy tool ids still resolve
+    /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
     fun queueTool(id: String): String {
         val out = when (id) {
@@ -1155,6 +1159,7 @@ class AppState(ctx: Context) {
                 runConsole(cmd.removePrefix("core "))
             cmd == "core issues" -> copyLastIssues()
             cmd == "core doctor" -> bridgeDoctor()
+            cmd == "core cam" || cmd == "cam" -> runCam()
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
             cmd == "approve mine" || cmd == "identify mine" -> { refresh(); identifyMine() }
@@ -1246,7 +1251,10 @@ class AppState(ctx: Context) {
             cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,
                 HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb, meshTvAdb,
                     bridge.running, wanIp))
-            cmd == "verde" || cmd == "verde connect" -> { verdeConnect(); "verde connecting LAN then tailnet…" }
+            cmd == "verde" || cmd == "verde connect" -> { verdeConnect(); "verde cam connecting via tunnel 127.0.0.1:18788 (Tailscale SSH :8022)…" }
+            cmd == "ports" || cmd == "core ports" ->
+                com.example.secmon.core.Ports.mapLine() + "\n" +
+                com.example.secmon.core.Ports.CAM_ROUTE
             cmd == "verde lock" -> { verdeCommand("LOCK NOW", "/guard/command",
                 VerdeLogic.guardCommandBody("lock"), tokenHeader = true); "LOCK NOW sent (Samsung-only)" }
             cmd == "verde unlock" -> { verdeCommand("UNLOCK", "/guard/command",
@@ -1254,8 +1262,8 @@ class AppState(ctx: Context) {
             cmd == "verde check" -> { verdeCommand("CHECK NODE", "/guard/check",
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
-                "mesh check running: verde node/ssh · TV ssh/agent · proxy · LAN ADB (no shield/gate)" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+                "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

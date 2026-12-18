@@ -78,13 +78,14 @@ object ExecutiveLogic {
     fun nodes(verdePhase: String, verdeBase: String, verdeAdbOpen: Boolean?,
               tvAdbOpen: Boolean?, bridgeOn: Boolean, wanIp: String): List<ConnNode> = listOf(
         ConnNode("samsung", "Samsung", "parent", "this phone",
-            if (bridgeOn) "BRIDGE ON" else "BRIDGE OFF", "CORE + RF sensor + Bridge pipelines"),
-        ConnNode("verde", "Verde", "peer server", verdeBase.ifBlank { "192.168.4.26:8788" },
-            verdePhase, "camera · Guard · node 8788 · ADB " +
+            if (bridgeOn) "BRIDGE ON" else "BRIDGE OFF",
+            "receiver:8787 proxy:15557 bridge:47821 · CORE + RF sensor"),
+        ConnNode("verde", "Verde", "peer server", verdeBase.ifBlank { Ports.CAM_BASE },
+            verdePhase, "camera via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · web:8080 · ADB " +
                 when (verdeAdbOpen) { true -> "OPEN!"; false -> "closed ✓"; null -> "?" }),
         ConnNode("tv", "TV BeyondTV5", "peer (untrusted)", "192.168.4.23",
             when (tvAdbOpen) { true -> "ADB OPEN!"; false -> "MESH"; null -> "?" },
-            "TV Agent · ssh 2222 · ADB via Samsung proxy :15556"),
+            "TV Agent · ssh:8022 sshd:2222 · ADB via Samsung proxy :15556"),
         ConnNode("router", "Router / eero", "gateway", "192.168.4.1", "LAN",
             "UPnP/WPS/remote-admin off is the goal"),
         ConnNode("wan", "WAN", "outside", wanIp.ifBlank { "unknown" },

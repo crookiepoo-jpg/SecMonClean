@@ -1,19 +1,16 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# v1.5.0 SERVER PUSH (ADB OFF): Samsung uploads update bundle to verde node
-# (Samsung-only allowlist + node token, LAN then tailnet), SHA-256 verified,
+# SERVER PUSH (ADB OFF): Samsung uploads update bundle via cam tunnel
+# 127.0.0.1:18788 ONLY (Tailscale SSH :8022 to verde tailnet; no LAN cam
+# path), node token, SHA-256 verified,
 # node swaps + restarts, Guard installs APK via PackageInstaller (verde tap
 # only if Android demands it). Rollback: bash server-push.sh --rollback
 # Bootstrap once with push-all-devices.sh (ADB), then this forever.
 set -u
-D=~/downloads; LAN=192.168.4.26; TAIL=100.86.112.88
+D=~/downloads; LAN=192.168.4.26; BASE=http://127.0.0.1:18788
 [ -f ~/.oldphone-node.env ] && { set -a; . ~/.oldphone-node.env; set +a; }
 [ -n "${NODE_TOKEN:-}" ] || { echo "FAIL: NODE_TOKEN missing in ~/.oldphone-node.env"; exit 1; }
-BASE=""
-for host in $LAN $TAIL; do
-  OUT=$(curl -s --connect-timeout 3 -m 6 -H "X-Node-Token: $NODE_TOKEN" http://$host:8788/update/status 2>/dev/null)
-  case "$OUT" in *server_push*) BASE=http://$host:8788; echo "Server-push node: $BASE"; echo "$OUT"; break;; esac
-done
-[ -n "$BASE" ] || { echo "FAIL: verde node has no /update/status (pre-v1.5.0). Bootstrap ONCE: bash ~/downloads/push-all-devices.sh --adb-off"; exit 1; }
+OUT=$(curl -s --connect-timeout 3 -m 6 -H "X-Node-Token: $NODE_TOKEN" $BASE/update/status 2>/dev/null)
+case "$OUT" in *server_push*) echo "Server-push via cam tunnel: $BASE"; echo "$OUT";; *) echo "FAIL: cam tunnel /update/status unreachable - run core cam restart (Tailscale SSH :8022), retry"; exit 1;; esac
 if [ "${1:-}" = "--rollback" ]; then
   curl -s --connect-timeout 3 -m 10 -X POST $BASE/update/rollback -H "X-Node-Token: $NODE_TOKEN" -H "Content-Type: application/json" -d '{}'; echo
   echo "Rollback sent. Watch: curl -H \"X-Node-Token: \$NODE_TOKEN\" $BASE/update/status"; exit 0
@@ -47,10 +44,7 @@ echo "Apply: $AP"
 echo "Watching progress (node restarts; APK may need one verde Install tap)..."
 for i in $(seq 1 30); do
   sleep 4
-  for host in $LAN $TAIL; do
-    ST=$(curl -s --connect-timeout 3 -m 6 -H "X-Node-Token: $NODE_TOKEN" http://$host:8788/update/status 2>/dev/null)
-    [ -n "$ST" ] && break
-  done
+  ST=$(curl -s --connect-timeout 3 -m 6 -H "X-Node-Token: $NODE_TOKEN" $BASE/update/status 2>/dev/null)
   echo "  [$i] ${ST:-node restarting...}"
   case "$ST" in *'"phase": "done"'*|*'"phase":"done"'*) echo "SERVER PUSH DONE v$VER. No ADB used."; break;;
     *apk_pending*) echo "  APK pending: tap Install/Update on VERDE if shown (Android requirement), then rerun --status";;
@@ -61,7 +55,4 @@ done
 if timeout 3 bash -c "exec 3<>/dev/tcp/$LAN/5555" 2>/dev/null; then
   echo "WARN: verde ADB :5555 still OPEN. Turn Wireless debugging OFF on verde (server push needs no ADB)."
 else echo "ADB-off verified: verde :5555 closed ✓"; fi
-for host in $LAN $TAIL; do
-  H=$(curl -s --connect-timeout 3 -m 6 http://$host:8788/health 2>/dev/null)
-  echo "health $host: ${H:-none}"
-done
+H=$(curl -s --connect-timeout 3 -m 6 $BASE/health 2>/dev/null); echo "health cam-tunnel 127.0.0.1:18788: ${H:-none}"

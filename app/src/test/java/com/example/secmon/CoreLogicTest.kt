@@ -58,7 +58,7 @@ class CoreLogicTest {
     }
     @Test fun navIsUnified() {
         assertEquals(listOf("home", "scan", "verde", "devices", "exec"), LayoutLogic.NAV_TABS)
-        assertEquals(listOf("scan","contain","connect","push","issues"), LayoutLogic.HOME_TOOLS)
+        assertEquals(listOf("scan","contain","connect","push","cam","issues"), LayoutLogic.HOME_TOOLS)
         assertFalse("console" in LayoutLogic.HOME_TOOLS)
     }
     @Test fun scopeGuardOwnLanOnly() {
@@ -79,9 +79,12 @@ class CoreLogicTest {
         assertTrue(good.reasons.none { it.contains("shielded") })
         assertTrue(bad.reasons.any { it.contains("no shield auto-off") })
         assertEquals(8, ExecutiveLogic.PIPELINES.size)
-        val nodes = ExecutiveLogic.nodes("LIVE", "http://192.168.4.26:8788",
+        val nodes = ExecutiveLogic.nodes("LIVE", Ports.CAM_BASE,
             false, false, true, "203.0.113.9")
         assertEquals(5, nodes.size)
+        assertTrue(nodes[1].endpoint.contains("127.0.0.1:18788"))
+        assertTrue(nodes[1].detail.contains("Tailscale SSH :8022"))
+        assertTrue(nodes[0].detail.contains("receiver:8787"))
         val rep = ExecutiveLogic.report("2026-12-15 17:09", good, "OK digest",
             "last run: 9 hosts", nodes, "192.168.4.0/24")
         assertTrue(rep.contains("Posture 100/100 (A)"))
@@ -382,7 +385,7 @@ class CoreLogicTest {
             "ADB", 5555, "bad", true, true)!!.sev)
         assertTrue(MeshGuardLogic.portFinding("ADB", 5555, "bad", false, false) == null)
         assertEquals("WARN", MeshGuardLogic.portFinding(
-            "node/camera", 8788, "tail", false, false)!!.sev)
+            "cam-ssh tunnel", 18788, "svc", false, false)!!.sev)
         assertEquals(listOf("192.168.4.99"), MeshGuardLogic.unknownHosts(
             listOf("192.168.4.24", "192.168.4.99", "192.168.4.26")))
         val rows = listOf(
@@ -395,7 +398,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.0.0"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.3.0"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -409,7 +412,10 @@ class CoreLogicTest {
         assertEquals("SHELL-LISTENER",
             ShellWatchLogic.portFlag("tv", "TV", 31337, false, true)!!.sev)
         // allowlisted + closed shell port = no flag
-        assertTrue(ShellWatchLogic.portFlag("verde", "verde", 8788, true, true) == null)
+        assertTrue(ShellWatchLogic.portFlag("verde", "verde", 8080, true, true) == null)
+        // external node listener on verde LAN is now flagged (localhost-only)
+        assertEquals("LISTENER",
+            ShellWatchLogic.portFlag("verde", "verde", 8788, true, false)!!.sev)
         assertTrue(ShellWatchLogic.portFlag("verde", "verde", 4444, false, false) == null)
         // unknown listener = LISTENER warn
         assertEquals("LISTENER",
@@ -436,7 +442,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.0.0"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.3.0"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -483,14 +489,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.0.0 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.3.0 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.0.0 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.3.0 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -499,7 +505,7 @@ class CoreLogicTest {
 
     @Test fun verdeLiveDigestAndTools() {
         val open = mapOf("verde:8022" to true, "verde:8080" to true,
-            "verde:8788" to true, "samsung:8787" to true)
+            "verde:18788" to true, "samsung:8787" to true)
         val lines = VerdeLiveLogic.digest(open, -60, "fix ±20m")
         assertTrue(lines[1].startsWith("OK verde"))
         assertTrue(lines[0].startsWith("WARN Samsung"))
@@ -523,18 +529,37 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
             ConsolidatedLogic.anyTool(it.id) != null })
         assertTrue(ConsolidatedLogic.describe().contains("core scan|contain"))
-        // restart+verify: verde :8788 + TV sshd :8022, ADB left running
+        // restart+verify: cam tunnel + TV sshd :8022, ADB left running
         val cmd = MeshGuardLogic.RESTART_CMD
-        assertTrue(cmd.contains("mesh-guard contain"))
-        assertTrue(cmd.contains("100.86.112.88") && cmd.contains("8788"))
+        assertTrue(cmd.contains("core cam restart"))
+        assertTrue(cmd.contains("127.0.0.1") && cmd.contains("18788"))
+        assertFalse(cmd.contains("192.168.4.26"))  // no LAN cam path
         assertTrue(cmd.contains("100.80.21.46") && cmd.contains("8022"))
         assertTrue(cmd.contains("2222") && cmd.contains("SimpleSSHD"))
-        assertTrue(cmd.contains("VERIFY PASS verde node :8788"))
+        assertTrue(cmd.contains("VERIFY PASS cam tunnel 127.0.0.1:18788"))
         assertTrue(cmd.contains("VERIFY PASS TV sshd :8022"))
         assertTrue(cmd.contains("ADB flagged only, left running"))
         assertFalse(cmd.contains("adb_wifi_enabled"))
         assertFalse(cmd.contains("stop adbd"))
         assertTrue(MeshGuardLogic.restartPlan().any {
             it.contains("left running") })
+    }
+    @Test fun portsMapCamTunnelOnlyNoLanProbe() {
+        assertEquals(8787, Ports.RECEIVER); assertEquals(15557, Ports.PROXY)
+        assertEquals(47821, Ports.BRIDGE); assertEquals(18788, Ports.CAM_TUNNEL)
+        assertEquals(8080, Ports.VERDE_WEB); assertEquals(8022, Ports.TV_SSH)
+        assertEquals(2222, Ports.TV_SSHD)
+        assertEquals("http://127.0.0.1:18788", Ports.CAM_BASE)
+        assertEquals(listOf("http://127.0.0.1:18788"), VerdeLogic.ENDPOINTS)
+        // cam-ssh probed at Samsung localhost ONLY, never verde LAN/tailnet
+        assertEquals(listOf("127.0.0.1"), Ports.probeHosts(
+            "verde", "cam-ssh", "192.168.4.26", "100.86.112.88"))
+        assertTrue(Ports.mapLine().contains("receiver:8787"))
+        assertTrue(Ports.mapLine().contains("cam-tunnel:18788"))
+        assertTrue(VerdeLiveLogic.DEVICES[1].ports.any {
+            it.first == "cam-ssh" && it.second == 18788 })
+        assertTrue(OverhaulLogic.MESH_TARGETS.none { it.second == 8788 })
+        assertTrue(OverhaulLogic.MESH_TARGETS.any {
+            it.first == "127.0.0.1" && it.second == 18788 })
     }
 }

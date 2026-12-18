@@ -166,11 +166,11 @@ object HubDigest {
                     "ADB shell — mesh proxy/tailnet; LAN open = flagged only, left running, never auto-disabled",
                     "TCP 5555 check")
             }
-        out += DigestRow("Verde", if (verdeUp) "server UP · 192.168.4.26 / 100.86.112.88" else "server DOWN/unknown",
-            "node :8788 · camera/guard/server-push", null,
+        out += DigestRow("Verde", if (verdeUp) "server UP · tailnet 100.86.112.88 / verde" else "server DOWN/unknown",
+            "cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · web:8080", null,
             if (verdeUp) "OK" else "WARNING",
-            "token + Samsung allowlist; guard lock Samsung-only",
-            "node /health (LAN then tailnet)")
+            "token + Samsung allowlist; no LAN cam path",
+            "tunnel /health via 127.0.0.1:18788 only")
         val tv = signals.firstOrNull { it.source == Source.TV }
         out += DigestRow("TV", tv?.let { "BeyondTV5 ${it.detail}" } ?: "BeyondTV5 .23 not seen this scan",
             "TCL · Cast/receiver", null, if (tvAdbOpen == true) "CRITICAL" else "OK",

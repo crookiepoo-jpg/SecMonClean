@@ -1,13 +1,13 @@
 package com.example.secmon.core
 
-/** Bridge helper lifecycle (v3.2.0, current on all devices): QUEUED -> RUNNING ->
+/** Bridge helper lifecycle (v3.3.0, current on all devices): QUEUED -> RUNNING ->
  *  DONE/FAILED with timeouts, stale-job recovery and output tail on
  *  the card. Fixes the dead "watching for helper…" state: every job
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.2.0"
+    const val BRIDGE_VERSION = "3.3.0"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val HELPER_CMD =
@@ -97,7 +97,7 @@ object HelperLogic {
                 if (samsungAlive) "" else
                     " fix: tap Auto-connect, run helper: " + HELPER_CMD,
             "verde bridge " + st(verdeNode == true || verdeSsh == true) +
-                " (relay fallback, node :8788 / ssh :8022)" +
+                " (relay fallback, cam-ssh tunnel 127.0.0.1:18788 / ssh :8022 tailnet)" +
                 if (verdeNode == true || verdeSsh == true) "" else
                     " fix: connect; mesh-guard contain",
             "BeyondTV5 TV bridge " + st(tvSsh == true || tvAgent == true) +

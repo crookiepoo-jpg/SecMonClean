@@ -1,13 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# HUB v3.2.0 - XPipe-equivalent connection hub for Cody's Samsung Termux.
+# HUB v3.1.0 - XPipe-equivalent connection hub for Cody's Samsung Termux.
 # One menu for verde / TV / SecMon Bridge / GitHub. No ADB steady state:
 # ADB is explicit-confirm recovery only. Secrets live in env files, never
 # printed: NODE_TOKEN in ~/.oldphone-node.env, bridge token ~/.secmon_token.
 # Install: bash ~/downloads/xpipe-hub.sh --install   then: hub
 set -u
-VERSION=3.2.0
+VERSION=3.1.0
 # ---- config (override in ~/.hub.env, no secrets there) ----
-VERDE_LAN=192.168.4.26; VERDE_TS=100.86.112.88; NODE_PORT=8788
+VERDE_LAN=192.168.4.26; VERDE_TS=100.86.112.88; NODE_HOST=127.0.0.1; NODE_PORT=18788 # cam tunnel end ONLY (Tailscale SSH :8022)
 TV=192.168.4.23; SAMSUNG_LAN=192.168.4.28; ROUTER=192.168.4.1
 BRIDGE_HOST=127.0.0.1; BRIDGE_PORT=47821; TV_RX_PORT=8787; SSH_PORT=8022
 DOWNLOADS=$HOME/downloads; LOG=$HOME/.hub.log; SEEN=$HOME/.hub-seen; APPROVED=$HOME/.hub-approved; SUBNET=${SUBNET:-192.168.4.0/22}
@@ -181,20 +181,19 @@ jfield(){ printf '%s' "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([^\",}]*\).*/\1/p" 
 compact_guard(){ g=$1; say "     guard: locked=$(jfield "$g" locked) enabled=$(jfield "$g" enabled) checks=$(jfield "$g" check_count) restarts=$(jfield "$g" restart_count) node_uptime=$(jfield "$g" node_uptime_sec)s"; }
 compact_update(){ u=$1; say "     update: phase=$(jfield "$u" phase) bundle=$(jfield "$u" bundle_version) server_push=$(jfield "$u" server_push) adb_open=$(jfield "$u" adb_tcp_open)"; }
 compact_health(){ say "verde node $BASE v$(jfield "$HEALTH" version)"; }
-http_get(){ curl -s --connect-timeout 3 -m "${3:-6}" ${NODE_TOKEN:+-H "X-Node-Token: $NODE_TOKEN"} "http://$1:$NODE_PORT$2" 2>/dev/null; }
-# Auto-detect verde route LAN first, tailnet fallback. Sets BASE/HOST or fails loud.
+http_get(){ curl -s --connect-timeout 3 -m "${3:-6}" ${NODE_TOKEN:+-H "X-Node-Token: $NODE_TOKEN"} "http://$NODE_HOST:$NODE_PORT$2" 2>/dev/null; } # tunnel only, host arg ignored
+# Cam ONLY via Samsung tunnel end (Tailscale SSH :8022 to verde tailnet).
+# No LAN cam path. Sets BASE/HOST or fails loud.
 detect_verde(){
-  for h in "$VERDE_LAN" "$VERDE_TS"; do
-    out=$(curl -s --connect-timeout 3 -m 6 "http://$h:$NODE_PORT/health" 2>/dev/null)
-    case "$out" in *'"ok"'*) BASE="http://$h:$NODE_PORT"; HOST=$h; HEALTH=$out; return 0;; esac
-  done
+  out=$(curl -s --connect-timeout 3 -m 6 "http://$NODE_HOST:$NODE_PORT/health" 2>/dev/null)
+  case "$out" in *'"ok"'*) BASE="http://$NODE_HOST:$NODE_PORT"; HOST=$VERDE_TS; HEALTH=$out; return 0;; esac
   BASE=""; HOST=""; return 1
 }
 need_token(){ [ -n "${NODE_TOKEN:-}" ] || { fail "NODE_TOKEN missing" "it lives in ~/.oldphone-node.env (600). Re-pair via push-all-devices bootstrap; never paste it in chat"; return 1; }; }
-need_verde(){ detect_verde || { fail "verde node unreachable LAN $VERDE_LAN + tailnet $VERDE_TS" "wake verde, Termux foreground, run: bash ~/oldphone-node/start-node.sh  (super-large cmd), then hub status"; return 1; }; }
+need_verde(){ detect_verde || { fail "cam tunnel 127.0.0.1:18788 down" "run: core cam restart (Tailscale SSH :8022 to verde), then hub status"; return 1; }; }
 # Wrong-device guard: refuse to act if target IP answers as something else.
 guard_target(){ # guard_target ip expected-substring label
-  body=$(curl -s --connect-timeout 3 -m 5 "http://$1:$NODE_PORT/health" 2>/dev/null)
+  body=$(curl -s --connect-timeout 3 -m 5 "http://$NODE_HOST:$NODE_PORT/health" 2>/dev/null) # tunnel only
   case "$body" in *"$2"*) return 0;; "") warn "$3 $1 no health answer (down or wrong device)"; return 1;;
     *) fail "$3 $1 answered but is NOT verde node: $body" "check IP in ~/.hub.env; refusing to send commands to wrong device"; return 1;; esac
 }
@@ -209,7 +208,7 @@ preflight(){
   if [ -f ~/.secmon_token ]; then p=$(stat -c %a ~/.secmon_token 2>/dev/null); [ "$p" = 600 ] && ok "bridge token file 600" || warn "bridge token file mode $p, want 600: chmod 600 ~/.secmon_token"
   else warn "no ~/.secmon_token - SecMon Bridge pairing needed"; fi
   step 3 4 "Preflight: network auto-detect"
-  if detect_verde; then ok "$(compact_health)"; else warn "verde unreachable LAN+tailnet"; fi
+  if detect_verde; then ok "$(compact_health)"; else warn "cam tunnel down — core cam restart"; fi
   port_open "$TV" 5555 && warn "TV ADB 5555 OPEN (exposure - turn USB debugging OFF when done)" || ok "TV ADB closed"
   step 4 4 "Preflight: downloads/repos"
   [ -d "$DOWNLOADS" ] && ok "$DOWNLOADS exists" || warn "$DOWNLOADS missing"
@@ -220,7 +219,7 @@ status(){
   if detect_verde; then ok "$(compact_health)"
     if [ -n "${NODE_TOKEN:-}" ]; then g=$(http_get "$HOST" /guard/status); [ -n "$g" ] && compact_guard "$g" || warn "guard status empty (token?)"; fi
     u=$(http_get "$HOST" /update/status); [ -n "$u" ] && compact_update "$u"
-  else fail "verde node DOWN LAN+tailnet" "wake verde / start-node.sh on verde Termux"; fi
+  else fail "cam tunnel DOWN" "core cam restart (Tailscale SSH :8022)"; fi
   port_open "$VERDE_LAN" 5555 && warn "verde ADB 5555 OPEN - turn Wireless debugging OFF" || ok "verde ADB closed (steady state)"
   if ping -c1 -W2 "$TV" >/dev/null 2>&1; then ok "TV $TV ping"; else warn "TV $TV no ping (standby?)"; fi
   port_open "$TV" 5555 && warn "TV ADB 5555 OPEN" || ok "TV ADB closed"
@@ -253,10 +252,10 @@ server_push(){
 }
 scan(){
   command -v nmap >/dev/null || { fail "nmap missing" "pkg install nmap"; return 1; }
-  step 1 3 "Scan verde $VERDE_LAN"; nmap -Pn -p 8788,5555,8022 "$VERDE_LAN" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'
+  step 1 3 "Scan verde tailnet $VERDE_TS + cam tunnel"; nmap -Pn -p 5555,8022,8080 "$VERDE_TS" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'; port_open 127.0.0.1 18788 1 && say "cam-ssh tunnel 127.0.0.1:18788 UP" || say "cam-ssh tunnel DOWN — core cam restart"
   step 2 3 "Scan TV $TV"; nmap -Pn -p 5555,8008,8009,8443 "$TV" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'
   step 3 3 "Scan router $ROUTER"; nmap -Pn -p 53,80,443,1900,7547 "$ROUTER" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'
-  say "Want: verde 8788 open, 5555 closed. TV 5555 closed."
+  say "Want: verde ssh:8022 web:8080 cam-ssh:18788(tunnel) up, 5555 closed. TV 5555 closed."
 }
 shell_verde(){
   # SSH to verde Termux sshd (8022). One-time enable on verde: pkg install openssh; sshd
@@ -329,7 +328,7 @@ card(){ # ip mac name
   say "│  mac: ${2:-?}  name: ${3:-?}"
   extra=""
   case "$1" in "$VERDE_LAN"|"$VERDE_TS"|"$TV"|"$ROUTER")
-    port_open "$1" 8788 1 && extra="$extra node:8788"
+    [ "$1" = "$VERDE_TS" ] && port_open 127.0.0.1 18788 1 && extra="$extra cam-ssh:18788(tunnel)"; port_open "$1" 8080 1 && extra="$extra web:8080"
     port_open "$1" 5555 1 && extra="$extra ${RED}ADB:5555-OPEN${OFF}"
     port_open "$1" 8022 1 && extra="$extra ssh:8022"
     port_open "$1" 8008 1 && extra="$extra cast:8008";;
@@ -378,7 +377,7 @@ device_menu(){ ip=${1:-}; [ -n "$ip" ] || { fail "usage hub device <ip>" "hub di
   printf 'Pick: '; { [ -r /dev/tty ] && read -r c </dev/tty; } 2>/dev/null || read -r c || c=0
   case "$c" in
     1) ping -c3 -W2 "$ip";;
-    2) command -v nmap >/dev/null && nmap -Pn -p 22,53,80,443,5555,8008,8022,8443,8788 "$ip" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is' || fail "nmap missing" "pkg install nmap";;
+    2) command -v nmap >/dev/null && nmap -Pn -p 22,53,80,443,5555,8008,8022,8080,8443 "$ip" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is' || fail "nmap missing" "pkg install nmap";;
     3) approve_device "$ip";;
     4) if [ "$ip" = "$VERDE_LAN" ] || [ "$ip" = "$VERDE_TS" ]; then guard_cmd check; else fail "wrong-device guard: $ip is not verde" "verde controls refused"; fi;;
     *) say "Back.";;
@@ -400,7 +399,7 @@ gui(){
 
 
 # ---- v1.4.0 dashboard detailed intel (dashboard only, defensive own network) ----
-INTEL_PORTS=${INTEL_PORTS:-21,22,23,53,80,111,135,139,443,445,554,631,1900,3389,5000,5353,5555,5900,8008,8009,8022,8080,8443,8787,8788,9100,62078}
+INTEL_PORTS=${INTEL_PORTS:-21,22,23,53,80,111,135,139,443,445,554,631,1900,3389,5000,5353,5555,5900,8008,8009,8022,8080,8443,8787,9100,62078}
 HUB_PROBE=${HUB_PROBE:-deep}  # deep|fast ; deep = -sV intensity7 + banner/http-title/ssl-cert NSE + OS guess (own LAN only)
 vendor_mac(){ case "$(printf '%s' "${1:-}" | tr 'A-F' 'a-f' | cut -c1-8)" in
   ae:7f:b2) echo "verde randomized MAC";; 00:1a:11|3c:5a:b4|f4:f5:d8) echo Google;;
@@ -452,14 +451,14 @@ port_risk(){ case "$1" in
   3389) echo "RDP remote desktop -> disable/VPN-only, MFA";; 5555) echo "ADB shell CRITICAL -> debugging OFF";;
   8008|8009) echo "Cast -> trusted LAN only, guest isolation";; 8022|22) echo "SSH -> key auth, no password";;
   8443) echo "HTTPS alt admin -> strong pass, patch";; 8787) echo "TV receiver -> HMAC secret, LAN-only";;
-  8788) echo "verde node -> Samsung allowlist+token, Tailscale";;   9100) echo "printer raw -> LAN-only, patch";; 111) echo "RPC portmapper -> disable/LAN-only";;
+  18788) echo "cam tunnel localhost-only -> Tailscale SSH :8022, never LAN";;   9100) echo "printer raw -> LAN-only, patch";; 111) echo "RPC portmapper -> disable/LAN-only";;
   135|139) echo "Windows RPC/NetBIOS -> patch, LAN-only, disable if unused";;
   631) echo "IPP printing -> LAN-only, patch";; 5000) echo "UPnP/app service -> identify, LAN-only";;
   5353) echo "mDNS -> LAN-only, identify service";; 5900) echo "VNC remote desktop -> disable/VPN-only, strong pass";;
   8080) echo "HTTP alt admin -> HTTPS/strong pass";; 62078) echo "Apple sync/lockdown -> trusted LAN only";;
   *) echo "service -> patch, strong pass, LAN-only";; esac; }
 banner_grab(){ # ip port -> short banner/title, 2s cap, read-only
-  case "$2" in 80|8008|8443|8787|8788|443)
+  case "$2" in 80|8008|8080|8443|8787|443)
     timeout 3 curl -skI --connect-timeout 2 -m 3 "http://$1:$2/" 2>/dev/null | grep -iE '^(HTTP|Server:|Location:)' | head -2 | tr '\r\n' ' ' | cut -c1-90;;
   *) timeout 2 bash -c "exec 3<>/dev/tcp/$1/$2; head -c 80 <&3" 2>/dev/null | tr -cd '[:print:] ' | cut -c1-80;; esac; }
 ports_intel(){ # ip -> lines "port/service banner | risk"
@@ -1434,8 +1433,7 @@ digest_sys_probe(){ # cached ~/.hub-digest-sys.json: WAN/ADB/Verde/TV/SecMon/rou
   _f=$HOME/.hub-digest-sys.json; _ttl=${HUB_DIGEST_SYS_TTL:-20}
   if [ -f "$_f" ]; then _age=$(( $(date +%s) - $(stat -c %Y "$_f" 2>/dev/null || echo 0) )); [ "$_age" -lt "$_ttl" ] && return 0; fi
   _vup=0; _route=down; _host=""; _vver=""; _locked=""; _enabled=""; _checks=""
-  if port_open "$VERDE_LAN" "$NODE_PORT" 1; then _vup=1; _route=LAN; _host=$VERDE_LAN
-  elif port_open "$VERDE_TS" "$NODE_PORT" 1; then _vup=1; _route=tailnet; _host=$VERDE_TS; fi
+  if port_open "$NODE_HOST" "$NODE_PORT" 1; then _vup=1; _route=ssh-tunnel; _host=$NODE_HOST; fi
   if [ "$_vup" = 1 ]; then
     _h=$(curl -s --connect-timeout 2 -m 4 "http://$_host:$NODE_PORT/health" 2>/dev/null); _vver=$(jfield "$_h" version)
     if [ -n "${NODE_TOKEN:-}" ]; then _g=$(http_get "$_host" /guard/status 4)
@@ -1936,16 +1934,16 @@ dashboard(){ # v3: default ONE SCREEN (status+digest). hub dashboard full = old 
        if [ "$HUB_DASH_MENU" = 1 ]; then hub_digest; else hub_digest --no-menu; fi;;
   esac; }
 
-# ---- v1.2.0 hub fix: all via Tailscale/LAN node + TV 5555/8787, no Samsung ADB ----
+# ---- hub fix: cam via Tailscale SSH tunnel + TV, no Samsung ADB ----
 # ADB connections stay LISTED (verde/TV 5555 shown in status/dashboard);
-# actions run over verde node (LAN->Tailscale), TV shell :5555, receiver :8787.
+# actions run over cam tunnel 127.0.0.1:18788, TV shell :5555, receiver :8787.
 fix_all(){
   ensure_state; fixed=0; remain=0
-  step 1 5 "Verde via LAN/Tailscale node"
+  step 1 5 "Verde cam via Tailscale SSH tunnel"
   if detect_verde; then ok "$(compact_health) route=$HOST"
     if [ -n "${NODE_TOKEN:-}" ]; then r=$(curl -s --connect-timeout 3 -m 10 -X POST "$BASE/guard/check" -H "X-Node-Token: $NODE_TOKEN" -H 'Content-Type: application/json' -d '{}' -w ' HTTP %{http_code}'); say "     CHECK: $r"; case "$r" in *"HTTP 200"*) fixed=$((fixed+1));; *) remain=$((remain+1)); warn "verde CHECK not 200 - hub check for detail";; esac
     else warn "NODE_TOKEN missing, CHECK skipped"; remain=$((remain+1)); fi
-  else fail "verde node down LAN $VERDE_LAN + tailnet $VERDE_TS" "wake verde, Termux foreground, bash ~/oldphone-node/start-node.sh, rerun hub fix"; remain=$((remain+1)); fi
+  else fail "cam tunnel down" "core cam restart, rerun hub fix"; remain=$((remain+1)); fi
   port_open "$VERDE_LAN" 5555 && warn "verde ADB 5555 listed OPEN (not used; Wireless debugging OFF when done)" || ok "verde ADB 5555 listed closed"
   step 2 5 "TV via 5555 shell (listed connection, confirm gate)"
   if port_open "$TV" 5555; then
@@ -2156,7 +2154,7 @@ PYEOF
   fi
   step 3 5 "Shape: open ports (IANA service set, own LAN)" >&2
   portmap=$(mktemp "${TMPDIR:-/tmp}/hub-ports.XXXXXX")
-  SHAPE_PORTS=21,22,23,53,80,139,443,445,554,631,1900,3389,5000,5353,5555,5900,8008,8009,8022,8060,8080,8443,8787,8788,9100,62078
+  SHAPE_PORTS=21,22,23,53,80,139,443,445,554,631,1900,3389,5000,5353,5555,5900,8008,8009,8022,8060,8080,8443,8787,9100,62078
   if command -v nmap >/dev/null; then
     # shellcheck disable=SC2086
     timeout 120 nmap -Pn -T4 --max-retries 1 --host-timeout 20s -p "$SHAPE_PORTS" $ips 2>/dev/null | awk '
@@ -2203,7 +2201,7 @@ PORT_W = {53:{"gateway":6,"extender":5},1900:{"gateway":3,"extender":3,"streamin
  554:{"camera":25},9100:{"printer":30},631:{"printer":15},445:{"nas":10,"computer":6},
  139:{"computer":6,"nas":5},3389:{"computer":15},5900:{"computer":10,"server":4},
  22:{"server":6,"computer":5,"nas":4},8022:{"server":10,"phone":3},
- 8788:{"server":40},8787:{"server":8},5555:{"phone":6,"smart-tv":5,"streaming":4},
+ 8022:{"server":20},8080:{"server":15},8787:{"server":8},5555:{"phone":6,"smart-tv":5,"streaming":4},
  62078:{"phone":20},5353:{"iot":3,"smart-tv":3,"streaming":3,"phone":2},
  80:{"gateway":2,"extender":2,"camera":2,"printer":2,"iot":2},
  443:{"gateway":2,"extender":2,"nas":2},8080:{"camera":3,"iot":3,"nas":2},
@@ -2350,7 +2348,7 @@ hub_shape(){ # [priors|learn <ip> <role>|history] default: scan + infer
       "192.168.4.159	00:1d:d8:00:00:02	eero-node	255	53 1900	eeroOS UPnP eero	extender/AP candidate (verify)	no" \
       "192.168.4.161	5c:aa:fd:00:00:03	roku	64	1900 8060	Roku/16.0.4 UPnP Roku	unknown	no" \
       "192.168.4.23	aa:bb:cc:00:00:04	beyondtv	64	8008 8009 8443	Linux Chromecast	BeyondTV5 TV (mine, untrusted)	yes" \
-      "192.168.4.26	ae:7f:b2:00:00:05	verde	64	8788		verde node (mine)	yes" \
+      "192.168.4.26	ae:7f:b2:00:00:05	verde	64	8022 8080		verde ssh/web (mine)	yes" \
       "192.168.4.28	5c:3c:27:00:00:06	galaxy-a42	64	62078		Samsung Galaxy A42 (mine)	yes" \
       "192.168.4.170	00:17:88:00:00:07	hue-bridge	64	80 5353	Philips hue	unknown	no" > "$ev"
     shape_engine "$ev"; rc=$?; rm -f "$ev"; return $rc
@@ -2446,7 +2444,7 @@ def build():
         bool(nfc.get('present')),bool(nfc.get('on'))),3 if nfc.get('on') else 2,'on' if nfc.get('on') else 'off')] if nfc else []})
     vl=os.environ.get('VERDE_LAN','192.168.4.26'); vt=os.environ.get('VERDE_TS','100.86.112.88')
     P.append({'key':'verde','name':'Verde','glyph':'●','color':'green','hex':'#33ff77','orbit':6,'moons':[
-      moon('verde node',vl,'LAN %s tailnet %s:8788 server/camera; hub check'% (vl,vt),3,'node'),
+      moon('verde cam',vt,'cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788; hub check',3,'cam-ssh'),
       moon('VerdeCam','camera','camera/compute via node; Portal live view',2,'cam'),
       moon('Verde Guard','guard','Samsung-only lock/unlock; hub lock|unlock|check',2,'guard'),
       moon('power','power','TV-USB 500mA cap; optimizer profile in dashboard',1,'power')]})

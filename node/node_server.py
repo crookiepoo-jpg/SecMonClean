@@ -15,7 +15,8 @@ PARTITION_DIRS=("state","logs","snapshots","events","backups","tmp")
 PARTITION_QUOTA_MB=int(os.environ.get("VERDE_PARTITION_QUOTA_MB","512"))
 PARTITION_LOG_MAX=int(os.environ.get("VERDE_PARTITION_LOG_MAX_BYTES",str(5*1024*1024)))
 SNAP = os.path.join(BASE, "snapshot.jpg")
-PORT = int(os.environ.get("NODE_PORT", "8788"))
+PORT = int(os.environ.get("NODE_PORT", "8788"))  # verde localhost only (tunnel target)
+BIND = os.environ.get("NODE_BIND", "127.0.0.1")
 NODE_STARTED=int(time.time())
 NODE_CHECK_EVERY_SEC=600  # Samsung CHECK anytime; GuardService auto-checks/restarts far faster
 SERVER_VERSION = "2.1.0"  # v1.6.0 power optimizer + self-healing watchdog (server-push, ADB off)  # master script verifies this after restart; old server = fail loud
@@ -1321,7 +1322,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#07100c;border:1px sol
 <h2>VERDE NODE &middot; VPN + NETWORK + VERDECAM</h2>
 <div class=grid>
 <div class=card><div class=k>VPN / Tailnet</div><div class=v id=vpn>checking</div><div>100.86.112.88</div></div>
-<div class=card><div class=k>Network / LAN</div><div class=v id=lan>checking</div><div>192.168.4.26:8788</div></div>
+<div class=card><div class=k>Network / LAN</div><div class=v id=lan>checking</div><div>cam via Tailscale SSH tunnel (Samsung 127.0.0.1:18788)</div></div>
 <div class=card><div class=k>VerdeCam</div><div class=v id=cams>checking</div><div>MJPEG live · BOOST/BALANCED/QUALITY · self-healing</div></div>
 <div class=card><div class=k>Battery</div><div class=v id=batt>-</div><div id=uptime></div></div>
 <div class=card><div class=k>Intrusion alerts</div><div class=v id=sec>-</div><div>Samsung only</div></div>
@@ -1332,7 +1333,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#07100c;border:1px sol
 </div>
 <p><button onclick=all()>Refresh all</button><button onclick=snap()>Snapshot</button>
 <button onclick=show('wifi')>Wi-Fi</button><button onclick=show('events')>Events</button>
-<a class=btn href='http://192.168.4.26:8788/'>LAN GUI</a><a class=btn href='http://100.86.112.88:8788/'>Tailnet GUI</a>
+<span class=btn>GUI via Samsung cam tunnel 127.0.0.1:18788</span>
 <a class=btn href='/logout'>Logout</a></p>
 <img id=cam src='/camera/stream' alt='verde camera live stream'><pre id=out>loading...</pre>
 <script>
@@ -2192,8 +2193,8 @@ def main():
     threading.Thread(target=connection_loop, daemon=True).start()
     threading.Thread(target=power_watchdog_loop, daemon=True).start()
     log_event("start", "port %d ip %s" % (PORT, lan_ip()))
-    print("oldphone-node http://%s:%d/  (token required)" % (lan_ip(), PORT))
-    srv=ThreadingHTTPServer(("0.0.0.0", PORT), Handler); srv.daemon_threads=True; srv.request_queue_size=64; srv.serve_forever()
+    print("oldphone-node %s:%d localhost-only via Samsung cam tunnel (token required)" % (BIND, PORT))
+    srv=ThreadingHTTPServer((BIND, PORT), Handler); srv.daemon_threads=True; srv.request_queue_size=64; srv.serve_forever()
     return 0
 
 if __name__ == "__main__":

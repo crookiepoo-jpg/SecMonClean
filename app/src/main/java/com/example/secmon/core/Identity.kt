@@ -57,7 +57,7 @@ object IdentityLogic {
         Rule(listOf("synology", "qnap", "_smb", "smb", "445"), "NAS/file server", "Linux NAS OS", 76, "port/service:SMB"),
         Rule(listOf("ssh", "8022", "22"), "SSH host", "Linux/Unix likely", 62, "port:SSH"),
         Rule(listOf("adb", "5555"), "Android debug host", "Android", 86, "port:ADB"),
-        Rule(listOf("verde", "hotpepper", "8788"), "Verde node phone", "Android", 94, "node:Verde"),
+        Rule(listOf("verde", "hotpepper", "cam-ssh", "18788"), "Verde server phone", "Android", 94, "cam-tunnel:Verde"),
         Rule(listOf("tailscale", "100."), "Tailnet peer", "Tailscale client OS unknown", 58, "net:Tailscale"),
         Rule(listOf("microsoft"), "Microsoft device", "Windows/Xbox OS", 70, "OUI/company:Microsoft"),
         Rule(listOf("lg"), "LG TV/device", "webOS/Android", 68, "OUI/name:LG"),

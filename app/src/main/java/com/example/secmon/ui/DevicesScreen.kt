@@ -33,8 +33,8 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
         if (seg == "timeline") { TimelineScreen(state); return@Column }
         SectionTitle("Core group")
         Card(Modifier.fillMaxWidth()) {
-            KV("☀ Samsung (parent)", "192.168.4.28 · 100.68.211.98 · mesh proxy :15555/:15556/:15557")
-            KV("Verde .26 (peer)", "192.168.4.26 · 100.86.112.88 · node/camera/guard · " +
+            KV("☀ Samsung (parent)", "192.168.4.28 · 100.68.211.98 · receiver:8787 proxy:15557 bridge:47821")
+            KV("Verde .26 (peer)", "tailnet 100.86.112.88 / verde · ssh:8022 web:8080 cam-ssh:18788 · " +
                 if (state.verdeState.phase == "LIVE") "UP" else state.verdeState.phase)
             KV("TV .23 TCL (peer)", "192.168.4.23 · Cast/receiver · 2 Xbox / 4 TV household")
             KV("Router .1", "192.168.4.1 · eero gateway · UPnP/remote-admin OFF")
@@ -43,7 +43,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
         if (seg == "mesh") {
-            val mesh = IntuitiveLogic.meshHealth(state.meshVerdeNode, state.meshVerdeSsh,
+            val mesh = IntuitiveLogic.meshHealth(state.meshCamTunnel, state.meshVerdeSsh,
                 state.meshTvSsh, state.meshTvAgent, state.meshProxy,
                 state.meshVerdeAdb, state.meshTvAdb)
             SectionTitle("Mesh health")
@@ -61,16 +61,16 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             }
             SectionTitle("Mesh (shield/gate removed)")
             Card(Modifier.fillMaxWidth()) {
-                MeshKv("Verde node :8788", state.meshVerdeNode)
-                if (state.meshVerdeNode != true) FixChip("Fix: connect + server-push status") {
-                    state.verdeConnect(); state.queuePipe("server-push") }
+                MeshKv("Cam tunnel 127.0.0.1:18788 (Tailscale SSH :8022)", state.meshCamTunnel)
+                if (state.meshCamTunnel != true) FixChip("Fix: core cam restart (Tailscale SSH)") {
+                    state.runCam() }
                 MeshKv("Verde ssh :8022 (tailnet)", state.meshVerdeSsh)
                 if (state.meshVerdeSsh != true) FixChip("Fix: mesh upgrade verde") {
                     state.queuePipe("mesh-upgrade") }
-                MeshKv("TV ssh :2222", state.meshTvSsh)
+                MeshKv("TV ssh:8022 / sshd:2222", state.meshTvSsh)
                 if (state.meshTvSsh != true) FixChip("Fix: mesh upgrade TV") {
                     state.queuePipe("mesh-upgrade") }
-                MeshKv("TV receiver :8787", state.meshTvAgent)
+                MeshKv("Samsung receiver :8787", state.meshTvAgent)
                 if (state.meshTvAgent != true) FixChip("Fix: mesh upgrade TV (agent relaunch)") {
                     state.queuePipe("mesh-upgrade") }
                 MeshKv("Mesh proxy :15557", state.meshProxy)

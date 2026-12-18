@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Shell-listener flag (v3.2.0): sniffer flag for all web/apps.
+/** Shell-listener flag (v3.3.0): sniffer flag for all web/apps.
  *  Flags when a web server/app creates/spawns a shell or a listener
  *  (React2Shell-style post-exploitation). Termux shellwatch is the
  *  evidence engine (ss/proc/log/authorized_keys, verde/TV via SSH);
@@ -25,8 +25,8 @@ data class ShellFlag(val sev: String, val device: String, val text: String,
 object ShellWatchLogic {
     // Allowlisted listeners per device (own known services).
     val ALLOW = mapOf(
-        "samsung" to setOf(8022, 8787, 8789, 15555, 15556, 15557, 47821),
-        "verde" to setOf(8022, 8080, 8788),
+        "samsung" to setOf(8022, 8787, 8789, 15555, 15556, 15557, 18788, 47821),
+        "verde" to setOf(8022, 8080),  // cam node localhost-only on verde
         "tv" to setOf(2222, 8022),
     )
     // Classic shell / reverse-shell ports: open = SHELL-LISTENER flag.
@@ -111,7 +111,7 @@ object ShellWatchLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(flags: List<ShellFlag>): String = buildString {
-        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.2.0\",")
+        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.3.0\",")
         append("\"verdict\":\"${verdictOf(flags)}\",\"flags\":[")
         append(flags.joinToString(",") { f ->
             "{\"sev\":\"${f.sev}\",\"device\":\"${f.device}\"," +
