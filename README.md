@@ -1,4 +1,4 @@
-# CORE v3.4.2 — Samsung new-ports, cam via Tailscale SSH only
+# CORE v3.4.3 — Samsung new-ports, cam via Tailscale SSH only
 Cam control/health/stream/restart/watchdog ONLY over Tailscale SSH :8022
 to verde tailnet 100.86.112.88 (MagicDNS verde); Samsung dials only the
 local tunnel end 127.0.0.1:18788. No LAN cam path, no external node
@@ -8,7 +8,7 @@ TV ssh:8022 sshd:2222. Exec: `ports` / `cam` + `core scan|contain|
 connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases).
 Home: Live 3-device digest + Scan|Contain|Connect|Push|Cam|Issues.
 Design v3.4.1: Scan-tab CoreStyle tokens + ScreenHeader on every tab, float widget colours mirror tokens.
-OSINT v3.4.2: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
+OSINT v3.4.3: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
 apps once) — drag/resize/expand/collapse/close/snapshot/modes over other
 apps; home-screen widget Widgets>CORE>Verde Cam Float tap toggles;
 Pin home shortcut in Verde tab; Exec `float` / `float stop`.
@@ -61,9 +61,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v3.4.2.zip
-unzip -o ~/downloads/core-v3.4.2.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.4.2
+ls ~/downloads/core-v3.4.3.zip
+unzip -o ~/downloads/core-v3.4.3.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.4.3
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```

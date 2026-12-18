@@ -59,7 +59,7 @@ import java.net.URL
 import kotlin.math.hypot
 
 /**
- * OSINT map v3.4.2 — real functionality, honest rings.
+ * OSINT map v3.4.3 — real functionality, honest rings.
  * Tap a ring/badge = cluster detail, tap a row = signal case (identity
  * confidence, timeline, case notes, export, investigate actions).
  * Pinch zoom + drag pan + double-tap zoom + +/-/reset buttons.
@@ -180,13 +180,13 @@ fun MapScreen(state: AppState) {
                     },
                     onTap = { tap ->
                         val c = Offset(size.width / 2f, size.height / 2f) + pan
-                        val half = size.minDimension / 2f * scale
+                        val half = minOf(size.width, size.height) / 2f * scale // IntSize in pointerInput: no minDimension
                         val badgeHit = clusters.firstOrNull { cl ->
                             val r = (half * cl.radiusFrac.toFloat()).coerceAtLeast(10f)
                             hypot(tap.x - c.x, tap.y - (c.y - r)) < 44f
                         }
                         val distFrac = if (half > 0f)
-                            hypot(tap.x - c.x, tap.y - c.y) / half else -1.0
+                            hypot(tap.x - c.x, tap.y - c.y).toDouble() / half.toDouble() else -1.0
                         val hit = badgeHit ?: MapLogic.hitCluster(clusters, distFrac.toDouble())
                         if (hit != null) {
                             selCluster = hit.source to hit.band
@@ -593,7 +593,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/3.4.2 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/3.4.3 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0

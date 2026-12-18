@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.4.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.4.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.4.2", (ROOT/"version.txt").read_text().strip() == "3.4.2")
+check("version 3.4.3", (ROOT/"version.txt").read_text().strip() == "3.4.3")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.4.2"]:
+              "shellwatch.json","3.4.3"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.4.2", 'VERSION = "3.4.2"' in issues)
+check("issues version 3.4.3", 'VERSION = "3.4.3"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -512,7 +512,7 @@ check("exec float cmds", all(x in app4 for x in
 check("float unit test", "floatCamLogic" in
       (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("float clipboard issues", "IssuesLogic.build" in fc and "float cam" in fc)
-# v3.4.2 Scan-tab design system applied across all screens (CSS-like tokens)
+# v3.4.3 Scan-tab design system applied across all screens (CSS-like tokens)
 _theme=(ROOT/"app/src/main/java/com/example/secmon/ui/Theme.kt").read_text()
 check("corestyle tokens", all(x in _theme for x in
       ["object CoreStyle","ScreenPadding","CardRadius","Title = 24.sp",
@@ -535,7 +535,7 @@ check("float corestyle colors", all(x in fc for x in
 _wid=(ROOT/"app/src/main/res/layout/widget_verde_cam.xml").read_text()
 check("widget corestyle colors", "#3DFFA8" in _wid and "#0A0A0C" in _wid and "#D3DEE6" in _wid)
 
-# v3.4.2 OSINT map real functionality + investigations
+# v3.4.3 OSINT map real functionality + investigations
 _map2=(ROOT/"app/src/main/java/com/example/secmon/ui/MapScreen.kt").read_text()
 _geo2=(ROOT/"app/src/main/java/com/example/secmon/core/Geo.kt").read_text()
 _osint=(ROOT/"app/src/main/java/com/example/secmon/core/Osint.kt").read_text()
@@ -561,5 +561,9 @@ check("osint unit tests", all(x in (ROOT/"app/src/test/java/com/example/secmon/C
       for x in ["osintMapRealFunctionality","osintCaseInvestigation"]))
 check("map no fake bearings lan not plotted", "spreadAngle" not in _map2
       and "not plotted" in _map2 and "direction unknown" in _map2)
+
+mp2=(ui/"MapScreen.kt").read_text()
+check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
+check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
