@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** OSINT investigation (v3.5.3): case notes, signal timeline, identity
+/** OSINT investigation (v3.5.4): case notes, signal timeline, identity
  *  confidence, export, investigate actions. Pure/testable, no Android deps.
  *  Range/RSSI only — direction is never claimed. Own signals only. */
 object OsintLogic {
@@ -41,7 +41,7 @@ object OsintLogic {
 
     fun caseText(s: Signal, db: Map<String, IdentityRecord>, note: String,
                  events: List<TimelineEvent>, now: Long): String = buildString {
-        append("CORE OSINT CASE v3.5.3\n")
+        append("CORE OSINT CASE v3.5.4\n")
         MapLogic.detailLines(s, now).forEach { append(it).append("\n") }
         append("key ${caseKey(s)}\n")
         identityLines(s, db).forEach { append(it).append("\n") }
@@ -62,7 +62,7 @@ object OsintLogic {
         return buildString {
             append("{").append(q).append("tool").append(q).append(":").append(q)
             append("core-osint-case").append(q).append(",")
-            append(q).append("version").append(q).append(":").append(q).append("3.5.3").append(q).append(",")
+            append(q).append("version").append(q).append(":").append(q).append("3.5.4").append(q).append(",")
             append(q).append("exported").append(q).append(":").append(now).append(",")
             append(q).append("key").append(q).append(":").append(q).append(esc(caseKey(s))).append(q).append(",")
             append(q).append("source").append(q).append(":").append(q).append(s.source).append(q).append(",")

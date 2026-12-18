@@ -54,7 +54,7 @@ object Mx {
     val Honey = Color(0xFFFF2038); val Pink = Color(0xFFFF4D6D); val Matte = Color(0xF20A0A0C)
 }
 
-/** CORE design system (v3.5.3) — CSS-like single source, extracted from the
+/** CORE design system (v3.5.4) — CSS-like single source, extracted from the
  *  Scan tab (Digest), Cody's reference layout: phosphor 24sp header + verdict
  *  Pill, Dim 12sp subtitle, MetricBox row, SectionTitle, carbon Card,
  *  coloured row title / Dim detail / Cyan detected / Amber way-in.
@@ -257,9 +257,11 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     }
 }
 @Composable fun KV(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(k, color = Mx.Dim, fontSize = 12.sp, modifier = Modifier.weight(0.38f))
-        SelectionContainer(Modifier.weight(0.62f)) {
+    // Stacked label+value: weighted Row inside Card Column rendered blank
+    // labels + huge gaps on Devices (v3.5.3 screenshot). Compact, visible.
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(k, color = Mx.Phosphor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        SelectionContainer {
             Text(v, color = Mx.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
         }
     }

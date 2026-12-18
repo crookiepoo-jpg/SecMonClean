@@ -14,6 +14,9 @@ class CoreLogicTest {
         assertTrue(HubDigest.distanceM(-71) in 3.0..5.0)
         assertTrue(HubDigest.distanceM(-130) <= 80.0)
         assertEquals(0.0, HubDigest.distanceM(null), 0.01)
+        // Advert tx power is not RSSI@1m: Platco -78 must not cap at 80m
+        assertTrue(HubDigest.distanceM(-78, 5) in 7.0..11.0)
+        assertTrue(HubDigest.distanceM(-72, 12) in 3.0..6.0)
     }
     @Test fun bleGroupingHidesRotatingTags() {
         val sigs = (1..30).map { ble("ble:AA:BB:CC:DD:EE:%02X".format(it),
@@ -206,7 +209,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.5.3\""))
+        assertTrue(json.contains("\"version\":\"3.5.4\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -481,7 +484,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.3"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.4"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -525,7 +528,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.3"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.4"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -572,14 +575,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.3 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.4 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.5.3 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.5.4 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -614,13 +617,12 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.describe().contains("core scan|contain"))
         // restart+verify: cam tunnel + TV sshd :8022, ADB left running
         val cmd = MeshGuardLogic.RESTART_CMD
-        assertTrue(cmd.contains("core cam restart"))
-        assertTrue(cmd.contains("127.0.0.1") && cmd.contains("18788"))
+        assertTrue(cmd.contains("core repair"))
         assertFalse(cmd.contains("192.168.4.26"))  // no LAN cam path
-        assertTrue(cmd.contains("100.80.21.46") && cmd.contains("8022"))
-        assertTrue(cmd.contains("2222") && cmd.contains("SimpleSSHD"))
-        assertTrue(cmd.contains("VERIFY PASS cam tunnel 127.0.0.1:18788"))
-        assertTrue(cmd.contains("VERIFY PASS TV sshd :8022"))
+        assertFalse(cmd.contains("am start"))  // TV video never interrupted
+        assertTrue(MeshGuardLogic.restartPlan().any { it.contains("18788") })
+        assertTrue(MeshGuardLogic.restartPlan().any { it.contains("8022") })
+        assertTrue(MeshGuardLogic.restartPlan().any { it.contains("8787") })
         assertTrue(cmd.contains("ADB flagged only, left running"))
         assertFalse(cmd.contains("adb_wifi_enabled"))
         assertFalse(cmd.contains("stop adbd"))

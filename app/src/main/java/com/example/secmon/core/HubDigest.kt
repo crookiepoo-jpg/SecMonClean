@@ -18,7 +18,7 @@ object HubDigest {
     /** Path-loss distance. tx defaults -59 dBm @1m; capped sane (HUB bug was 10^9 m). */
     fun distanceM(rssi: Int?, txPower: Int? = null): Double {
         if (rssi == null) return 0.0
-        val tx = (txPower ?: -59).coerceIn(-90, 0)
+        val tx = txPower?.takeIf { it in -90..-40 } ?: -59
         return 10.0.pow((tx - rssi) / 20.0).coerceIn(0.1, 80.0)
     }
     fun distanceLabel(rssi: Int?, txPower: Int? = null): String =
@@ -44,8 +44,15 @@ object HubDigest {
 
     fun bleKind(s: Signal): String =
         s.detail.split("·").getOrNull(1)?.trim()?.ifBlank { "BLE peripheral" } ?: "BLE peripheral"
+    /** Advert "tx power" (e.g. Platco tx 5 dBm) is transmit power, NOT
+     *  RSSI@1m — using it capped every row at ~80.0m (screenshot bug).
+     *  Only a plausible measured-power value (-90..-40) is honoured. */
     fun bleTx(s: Signal): Int? =
         Regex("tx (-?\\d+)").find(s.detail)?.groupValues?.get(1)?.toIntOrNull()
+            ?.takeIf { it in -90..-40 }
+    /** Cody's own Xbox controller — approved/mine, never CRITICAL. */
+    fun isMineBle(s: Signal): Boolean =
+        s.approved || "platco" in (s.label + " " + s.detail).lowercase()
     fun isNamedBle(s: Signal): Boolean {
         val addr = s.id.removePrefix("ble:")
         return s.label.isNotBlank() && !s.label.equals(addr, true) &&
@@ -54,8 +61,8 @@ object HubDigest {
     fun bleSeverity(s: Signal): String {
         val d = (s.label + " " + s.detail).lowercase()
         return when {
-            ("hid" in d || "tracker" in d || "exposure" in d) && !s.approved -> "CRITICAL"
-            !s.approved && (s.rssi ?: -999) >= -60 -> "WARNING"
+            ("hid" in d || "tracker" in d || "exposure" in d) && !isMineBle(s) -> "CRITICAL"
+            !isMineBle(s) && (s.rssi ?: -999) >= -60 -> "WARNING"
             else -> "OK"
         }
     }
@@ -76,11 +83,12 @@ object HubDigest {
         val background = ble - individual.toSet()
         val rows = individual.map { s ->
             DigestRow("BLE", bleLabel(s),
-                "${bleKind(s)} · ${distanceLabel(s.rssi, bleTx(s))}" + if (s.approved) " · mine" else "",
+                "${bleKind(s)} · ${distanceLabel(s.rssi, bleTx(s))}" + if (isMineBle(s)) " · mine" else "",
                 s.rssi, bleSeverity(s),
                 if (bleSeverity(s) == "CRITICAL") "HID pairing / tracker following — reject pairing, locate"
+                else if (isMineBle(s)) "approved/mine — pair only via Android Bluetooth Settings"
                 else "BLE advertisement — identify or approve if yours",
-                "SecMon BLE advertisement scan", s.approved)
+                "SecMon BLE advertisement scan", isMineBle(s))
         }.toMutableList()
         background.groupBy { bleKind(it) }.entries
             .sortedByDescending { it.value.maxOf { s -> s.rssi ?: -999 } }
@@ -185,7 +193,7 @@ object HubDigest {
         return out
     }
 
-    /** v3.5.3 compact row meta: type · detection · way-in hint (one line). */
+    /** v3.5.4 compact row meta: type · detection · way-in hint (one line). */
     fun compactMeta(r: DigestRow): String =
         "${r.section} · detected: ${r.detected} · tap way-in"
 

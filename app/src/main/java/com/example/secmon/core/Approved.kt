@@ -60,6 +60,9 @@ object ApprovedLogic {
     }
 
     fun isApproved(s: Signal, a: ApprovedSet): Boolean {
+        // Known-mine: Platco PR1 is Cody's Xbox controller (approved/mine,
+        // hidden OSINT/Home only, still shown Network/Pentest).
+        if ("platco" in (s.label + " " + s.detail).lowercase()) return true
         val n = a.normalized()
         if (s.id.lowercase() in n.ids) return true
         val mac = macOf(s)

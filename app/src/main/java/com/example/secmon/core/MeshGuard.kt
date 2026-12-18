@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Mesh Security (v3.5.3): detection + containment for the 3-device
+/** Mesh Security (v3.5.4): detection + containment for the 3-device
  *  mesh — Samsung A42 parent, verde server node, BeyondTV5 TV. One
  *  owner (mesh-guard Termux tool + this card), extends connect/mesh,
  *  no competing watchdog, no shield/gate resurrection. Own devices
@@ -104,39 +104,28 @@ object MeshGuardLogic {
     }
 
 
-    /** v3.5.3 Contain/Connect restart + verify. Cam lane is ONE owner
+    /** v3.5.4 Contain/Connect restart + verify. Cam lane is ONE owner
      *  `core cam restart`: control/health/restart/watchdog ONLY over
      *  Tailscale SSH :8022 to verde tailnet 100.86.112.88 (MagicDNS
      *  verde), verified at Samsung tunnel end 127.0.0.1:18788. No LAN
      *  cam path. TV sshd :8022 via SimpleSSHD :2222 tailnet/LAN.
      *  ADB flagged only, left running: no adb-off, ever. */
     val RESTART_CMD: String =
-        "export PATH=\"\$HOME/bin:\$PATH\"; " +
+        "export PATH=\"$HOME/bin:$PATH\"; " +
         "echo 'ADB flagged only, left running'; " +
-        "core cam restart || ~/bin/core cam restart || " +
-        "echo 'WARN core cam restart failed — install core-tools, check Tailscale'; " +
-        "ssh -o BatchMode=yes -o ConnectTimeout=5 -p 2222 100.80.21.46 " +
-        "'am start -n com.termux/.app.TermuxActivity >/dev/null 2>&1; sshd 2>/dev/null; echo TV sshd start sent via SimpleSSHD' " +
-        "2>/dev/null || ssh -o BatchMode=yes -o ConnectTimeout=5 -p 2222 192.168.4.23 " +
-        "'sshd 2>/dev/null; echo TV sshd start sent via SimpleSSHD LAN' " +
-        "|| echo 'WARN TV SimpleSSHD :2222 unreachable — TV Termux sshd :8022 not restarted'; " +
-        "sleep 3; " +
-        "probe() { timeout 3 bash -c \"</dev/tcp/\$1/\$2\" 2>/dev/null; }; " +
-        "if probe 127.0.0.1 18788; then echo 'VERIFY PASS cam tunnel 127.0.0.1:18788 up via Tailscale SSH :8022'; " +
-        "else echo 'VERIFY FAIL WARN cam tunnel 127.0.0.1:18788 down fix: core cam restart'; fi; " +
-        "if probe 100.80.21.46 8022 || probe 192.168.4.23 8022; then echo 'VERIFY PASS TV sshd :8022 up'; " +
-        "else echo 'VERIFY FAIL WARN TV sshd :8022 unreachable fix: core connect'; fi"
+        "core repair || ~/bin/core repair || " +
+        "echo 'WARN core repair failed — install core-tools v1.1.7, check Tailscale'"
     fun restartPlan(): List<String> = listOf(
-        "core cam restart via Tailscale SSH :8022 (verde tailnet, no LAN cam path)",
-        "TV sshd :8022 restart via SimpleSSHD :2222",
-        "verify cam tunnel 127.0.0.1:18788 + TV 100.80.21.46:8022",
+        "core repair: cam tunnel 18788 auto-repair via Tailscale SSH :8022 (no LAN cam path)",
+        "TV sshd :8022 via SimpleSSHD :2222 background (no Activity, video untouched)",
+        "Samsung receiver :8787 + proxy :15557 start/verify",
         "ADB flagged only, left running")
 
     private fun esc(s: String): String = s.replace("\\", "\\\\")
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.5.3\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.5.4\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")

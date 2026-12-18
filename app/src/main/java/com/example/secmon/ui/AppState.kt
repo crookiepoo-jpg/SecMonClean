@@ -164,13 +164,20 @@ class AppState(ctx: Context) {
     private var wanFetchedAt = 0L // v2.6 WAN cache
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    fun verdeConnect(token: String? = null) {
+    fun verdeConnect(token: String? = null, autoRepair: Boolean = true) {
         if (verdeBusy) return; verdeBusy = true
         verdeState = verdeState.copy(phase = "CONNECTING", banner = "Connecting…")
         coreScope.launch {
             verdeState = runCatching { verde.connect(token) }
                 .getOrElse { VerdeState("CONNECT FAILED", "", it.message ?: "failed") }
             verdeBusy = false; store.log("verde", verdeState.phase + " " + verdeState.base)
+            // Cam tunnel 18788 down: auto-repair once (core repair), retry.
+            if (autoRepair && verdeState.phase != "LIVE") {
+                verdeState = verdeState.copy(banner =
+                    "Cam tunnel down — auto-repair queued (core repair), retrying…")
+                enqueueRemedy("core repair || ~/bin/core repair", "Cam auto-repair")
+                delay(15000); verdeConnect(token, autoRepair = false)
+            }
         }
     }
     fun verdeRefresh() { if (!verdeBusy) coreScope.launch {
@@ -435,7 +442,7 @@ class AppState(ctx: Context) {
      *  No LAN cam path, no ADB cam fallback. */
     fun runCam(): String {
         verdeConnect()
-        val out = enqueueRemedy("core cam restart || ~/bin/core cam restart", "Cam restart")
+        val out = enqueueRemedy("core repair || ~/bin/core repair", "Cam auto-repair")
         helperFeedback = "Cam: restart+verify queued · $out"
         return helperFeedback
     }
@@ -735,7 +742,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.5.3 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.5.4 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -1018,7 +1025,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.5.3 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.5.4 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1044,7 +1051,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.5.3 Cam-share SMS link + dashboard: queue Termux
+    /** v3.5.4 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",

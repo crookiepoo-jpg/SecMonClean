@@ -129,7 +129,7 @@ object IdentityLogic {
         return out
     }
 
-    /** Manual label lock (v3.5.3): Cody's label/device/OS/confidence frozen
+    /** Manual label lock (v3.5.4): Cody's label/device/OS/confidence frozen
      *  at 100%, evidence/sightings keep accumulating. Never overwritten. */
     fun lockManual(db: Map<String, IdentityRecord>, s: Signal, label: String,
                    now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
