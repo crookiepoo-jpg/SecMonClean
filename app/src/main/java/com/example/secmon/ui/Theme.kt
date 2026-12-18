@@ -54,7 +54,7 @@ object Mx {
     val Honey = Color(0xFFFF2038); val Pink = Color(0xFFFF4D6D); val Matte = Color(0xF20A0A0C)
 }
 
-/** CORE design system (v3.4.3) — CSS-like single source, extracted from the
+/** CORE design system (v3.5.0) — CSS-like single source, extracted from the
  *  Scan tab (Digest), Cody's reference layout: phosphor 24sp header + verdict
  *  Pill, Dim 12sp subtitle, MetricBox row, SectionTitle, carbon Card,
  *  coloured row title / Dim detail / Cyan detected / Amber way-in.

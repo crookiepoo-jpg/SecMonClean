@@ -206,7 +206,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.4.3\""))
+        assertTrue(json.contains("\"version\":\"3.5.0\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -481,7 +481,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.4.3"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.0"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -525,7 +525,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.4.3"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.0"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -572,14 +572,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.4.3 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.0 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.4.3 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.5.0 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -659,5 +659,29 @@ class CoreLogicTest {
         assertEquals(0, FloatCamLogic.clampX(-50, 600, 1080))
         assertTrue(FloatCamLogic.expandedW(1080) in 1000..1080)
         assertTrue(FloatCamLogic.expandedH(2400) in 1600..1800)
+    }
+
+    @Test fun hashcatLabLogic() {
+        assertEquals(0, HashcatLogic.identify(HashcatLogic.SAFE_HASH).mode)
+        assertEquals("core-lab", HashcatLogic.SAFE_WORD)
+        assertEquals(100, HashcatLogic.identify("a".repeat(40)).mode)
+        assertEquals(1400, HashcatLogic.identify("b".repeat(64)).mode)
+        assertEquals(1700, HashcatLogic.identify("c".repeat(128)).mode)
+        assertEquals(3200, HashcatLogic.identify("\$2b\$12\$abcdefghijklmnopqrstuu").mode)
+        assertEquals(1800, HashcatLogic.identify("\$6\$salt\$hash").mode)
+        assertEquals(-1, HashcatLogic.identify("not-a-hash!").mode)
+        assertTrue(HashcatLogic.describe(HashcatLogic.SAFE_HASH).contains("-m 0"))
+        assertTrue(HashcatLogic.maskValid("?l?l?l?l?d?d"))
+        assertFalse(HashcatLogic.maskValid("plain;rm"))
+        assertTrue(HashcatLogic.wordlistValid("~/downloads/wordlist.txt"))
+        assertFalse(HashcatLogic.wordlistValid("~/x.txt; rm -rf /"))
+        assertEquals("caps hashcat test", HashcatLogic.command("test"))
+        assertEquals("caps hashcat verde", HashcatLogic.command("verde"))
+        assertTrue(HashcatLogic.command("wordlist", HashcatLogic.SAFE_HASH, 0)
+            .contains("--own"))
+        assertTrue(HashcatLogic.command("mask", HashcatLogic.SAFE_HASH, 0)
+            .contains("--mask"))
+        assertTrue(0 in HashcatLogic.ALLOWED_MODES)
+        assertFalse(22000 in HashcatLogic.ALLOWED_MODES)
     }
 }

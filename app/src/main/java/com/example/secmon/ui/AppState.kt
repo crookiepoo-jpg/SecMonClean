@@ -110,6 +110,7 @@ class AppState(ctx: Context) {
     var packetEvents by mutableStateOf<List<com.example.secmon.core.PacketEvent>>(emptyList())
     var packetPaused by mutableStateOf(false)
     var packetFeedback by mutableStateOf("")
+    var hashcatFeedback by mutableStateOf("")
     fun packetLoopTick() {
         val live = signals.filter { it.source == Source.BLE }.take(20)
             .mapIndexed { i, sig -> PacketLabLogic.liveEvent(100000 + i,
@@ -733,7 +734,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.4.3 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.5.0 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -869,7 +870,7 @@ class AppState(ctx: Context) {
     private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
     private fun publishJob(m: String) {
         remedyFeedback = m; execFeedback = m; meshFeedback = m
-        guardFeedback = m; shellFeedback = m; helperFeedback = m
+        guardFeedback = m; shellFeedback = m; helperFeedback = m; hashcatFeedback = m
     }
     fun enqueueRemedy(cmd: String, label: String): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
@@ -1012,6 +1013,33 @@ class AppState(ctx: Context) {
     }
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
+
+    /** v3.5.0 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+     *  watched, clipboard ISSUES. Own hashes/lab only. */
+    fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
+                     wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
+                     mask: String = HashcatLogic.DEFAULT_MASK): String {
+        if (action in listOf("wordlist", "mask")) {
+            if (!HashcatLogic.hashValid(hash) || mode !in HashcatLogic.ALLOWED_MODES) {
+                hashcatFeedback = "PENDING hashcat: paste own lab hash + identified mode first"
+                return hashcatFeedback
+            }
+            if (action == "wordlist" && !HashcatLogic.wordlistValid(wordlist)) {
+                hashcatFeedback = "PENDING hashcat: wordlist path invalid"
+                return hashcatFeedback
+            }
+            if (action == "mask" && !HashcatLogic.maskValid(mask)) {
+                hashcatFeedback = "PENDING hashcat: mask needs ?l ?u ?d ?s ?a (e.g. ?l?l?l?l?d?d)"
+                return hashcatFeedback
+            }
+        }
+        val cmd = HashcatLogic.command(action, hash, mode, wordlist, mask)
+        val out = enqueueRemedy(cmd, "Hashcat $action")
+        hashcatFeedback = out
+        copyIssues("core", cmd, listOf(out))
+        store.log("hashcat", "$action: $out")
+        return out
+    }
     fun queueTool(id: String): String {
         val out = when (id) {
             "scan" -> { updateScanning(true); runLive(); runGuardScan() }
@@ -1021,6 +1049,7 @@ class AppState(ctx: Context) {
             "ftp" -> startFtpCycle(10)
             "bt" -> { classicScan(); packetLoopTick()
                 "bt: classic scan + Packet Lab loop (snoop import in Scan>Packet Lab)" }
+            "hashcat" -> queueHashcat("status")
             "caps" -> enqueueRemedy(
                 com.example.secmon.core.ConsolidatedLogic.command(
                     com.example.secmon.core.ConsolidatedLogic.tool("caps")!!),
@@ -1162,6 +1191,11 @@ class AppState(ctx: Context) {
                     PacketLabLogic.summary(packetEvents) }
                 else -> "usage: core bt [classic|debug|export|packetlab]"
             }
+            cmd == "core hashcat" || cmd == "hashcat" -> queueHashcat("status")
+            cmd.startsWith("core hashcat ") ->
+                runConsole("caps hashcat " + cmd.removePrefix("core hashcat ").trim())
+            cmd.startsWith("hashcat ") ->
+                runConsole("caps hashcat " + cmd.removePrefix("hashcat ").trim())
             cmd == "core caps" -> queueTool("caps")
             cmd.startsWith("core caps ") ->
                 runConsole(cmd.removePrefix("core "))
@@ -1255,6 +1289,14 @@ class AppState(ctx: Context) {
             cmd == "caps docker" || cmd == "docker" -> queueTool("caps-docker")
             cmd == "caps verde" || cmd == "verde host" -> queueTool("caps-verde")
             cmd == "caps docker-alt" || cmd == "docker alt" -> queueTool("caps-docker-alt")
+            cmd == "caps hashcat" || cmd == "caps hashcat status" -> queueHashcat("status")
+            cmd == "caps hashcat install" -> queueHashcat("install")
+            cmd == "caps hashcat benchmark" || cmd == "caps hashcat bench" -> queueHashcat("benchmark")
+            cmd == "caps hashcat test" -> queueHashcat("test")
+            cmd == "caps hashcat verde" -> queueHashcat("verde")
+            cmd == "caps hashcat verde-test" -> queueHashcat("verde-test")
+            cmd.startsWith("caps hashcat identify ") ->
+                HashcatLogic.describe(cmd.removePrefix("caps hashcat identify ").trim())
             cmd == "caps install" -> enqueueRemedy("command -v caps >/dev/null 2>&1 && caps install || echo 'PENDING caps not installed - download toolchain-capabilities-v1.0.1.zip, unzip to ~/downloads, run install.sh'", "Caps install")
             cmd == "tools" -> com.example.secmon.core.ConsolidatedLogic.describe()
             cmd.startsWith("tool ") -> queueTool(cmd.removePrefix("tool ").trim())
@@ -1275,7 +1317,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||
