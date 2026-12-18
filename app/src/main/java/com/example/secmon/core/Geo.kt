@@ -117,7 +117,7 @@ object MapLogic {
     fun nearest(signals: List<Signal>, cap: Int): List<Signal> =
         signals.sortedBy { if (it.estRangeM.isFinite()) it.estRangeM else Double.MAX_VALUE }.take(cap.coerceIn(0, 100))
 
-    // ---- v3.7.0 real map interaction (pure, unit-tested) ----
+    // ---- v3.7.1 real map interaction (pure, unit-tested) ----
     /** Layer toggles: only enabled RF sources ring; LAN is never plotted. */
     fun visibleRf(signals: List<Signal>, wifi: Boolean, ble: Boolean, cell: Boolean): List<Signal> =
         signals.filter { when (it.source) {

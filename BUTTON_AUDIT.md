@@ -1,4 +1,4 @@
-# CORE v3.7.0 button audit — no dead / save-only buttons
+# CORE v3.7.1 button audit — no dead / save-only buttons
 
 Cody report 2026-12-18: "Lots of buttons when I hit them just say save…"
 (cam-share card screenshot). Root causes found and fixed:

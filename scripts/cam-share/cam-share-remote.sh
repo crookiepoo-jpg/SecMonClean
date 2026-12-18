@@ -27,7 +27,7 @@ if [ ! -f "$PAYLOAD" ]; then
   echo "FAIL payload missing $PAYLOAD — unzip CORE zip into ~/downloads/secmon-clean first"
   issues 2 "payload missing"; exit 2
 fi
-# v3.7.0 fast path: ONE ssh hash-check; payload push skipped when
+# v3.7.1 fast path: ONE ssh hash-check; payload push skipped when
 # verde already runs this exact payload. The old 6-ssh-round-trip push
 # on EVERY tap (dashboard/status included) made buttons look dead.
 LOCAL_HASH=$(sha256sum "$PAYLOAD" 2>/dev/null | awk '{print $1}')
@@ -69,31 +69,50 @@ case "$ACTION" in
       *) [ -z "$NUM" ] && NUM="$1"; shift;; esac; done
     OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 2>&1)
     RC=$?
-    echo "$OUT" | redact
-    LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
-    PUB=0; printf '%s' "$OUT" | grep -q 'public-verified=True' && PUB=1
+    # human lines redacted; ONE structured RESULT line carries the real
+    # link to CORE exactly once. v3.7.1 root cause: redacting ALL output
+    # made CORE text/copy ".../s/REDACTED" — gf got no working link.
+    printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
+    RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
+    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
+    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | grep -v '/s/REDACTED' | tail -1)
+    PUB=0; printf '%s' "$OUT" | grep -Eq 'public-verified=(True|true)' && PUB=1
+    ROUTE=$(printf '%s' "$RESULT" | sed -n 's/.*route=\([^ ]*\).*/\1/p'); [ -z "$ROUTE" ] && ROUTE=unknown
+    if [ -n "$LINK" ]; then
+      echo "CAM_SHARE_RESULT public-verified=$([ "$PUB" = 1 ] && echo True || echo False) route=$ROUTE link=$LINK"
+    fi
     if [ -n "$LINK" ] && [ "$PUB" = 1 ]; then
-      if [ -n "$NUM" ]; then
-        BODY="Verde cam (just the camera): $LINK"
-        am start -a android.intent.action.SENDTO -d "smsto:$NUM" --es sms_body "$BODY" >/dev/null 2>&1 \
-          && echo "OK PUBLIC-VERIFIED Messages opened prefilled — tap send" \
-          || echo "WARN Messages intent failed — link on clipboard"
-      fi
+      # CORE (foreground) opens Messages prefilled; Termux-background
+      # am duplicate removed — it raced/replaced the CORE intent.
+      echo "OK PUBLIC-VERIFIED route=$ROUTE — CORE opens Messages prefilled, tap SEND (not sent until you tap)"
       printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
       exit 0
     fi
-    echo "FAIL public HTTPS not verified — link NOT texted (off-LAN viewer could not open it); run Public HTTPS check / Funnel setup, retry"
-    issues 2 "verde text public-not-verified link-not-texted"
+    if [ -n "$LINK" ]; then
+      echo "NOT SENT — public HTTPS not verified route=$ROUTE, link NOT texted (off-LAN viewer could not open it). Tap Public HTTPS check, then Text link again. Copy/Share fallback in CORE card."
+      echo "ISSUES cam-share-remote rc=2 - verde text public-not-verified route=$ROUTE link-not-texted"
+      printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null && echo "link copied to Samsung clipboard LAST (fallback, hidden in CORE)"
+      exit 2
+    fi
+    echo "NOT SENT — no link returned from verde (rc=$RC). Run Public HTTPS check / core repair, then Text link again."
+    issues 2 "verde text no-link rc=$RC route=$ROUTE"
     exit 2 ;;
   create|auto)
     HOURS="${2:-24}"; [ "$ACTION" = "auto" ] && HOURS="${2:-24}"
     OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 2>&1)
     RC=$?
-    echo "$OUT" | redact
-    LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
-    issues "$RC" "verde $ACTION rc=$RC link-hidden"
+    printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
+    RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
+    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
+    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | grep -v '/s/REDACTED' | tail -1)
+    PUB=0; printf '%s' "$OUT" | grep -Eq 'public-verified=(True|true)' && PUB=1
+    ROUTE=$(printf '%s' "$RESULT" | sed -n 's/.*route=\([^ ]*\).*/\1/p'); [ -z "$ROUTE" ] && ROUTE=unknown
+    if [ -n "$LINK" ]; then
+      echo "CAM_SHARE_RESULT public-verified=$([ "$PUB" = 1 ] && echo True || echo False) route=$ROUTE link=$LINK"
+    fi
+    issues "$RC" "verde $ACTION rc=$RC route=$ROUTE link-hidden"
     [ -n "$LINK" ] && printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null \
-      && echo "link copied to Samsung clipboard (hidden in CORE)"
+      && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
   dashboard|status|public|revoke|log|stop|list)
     ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share $ACTION" 2>&1 | redact

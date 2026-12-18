@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""cam-share 1.3.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.4.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
 IP/UA/meta. Public HTTPS via Tailscale Funnel auto-attempt, honest WARN
 if unavailable (viewer then needs setup, never faked public).
 Conceal/guard deferred."""
-import fcntl, hashlib, json, os, secrets, shutil, signal, socket, subprocess
+import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.3.0"
+VER = "1.4.0"
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -243,13 +243,23 @@ def dashboard_lines():
     return out
 
 # ---- funnel / public ----
-def tailscale_bin(): return os.environ.get("CAM_SHARE_TAILSCALE_BIN") or shutil.which("tailscale")
-def verify_public(base):
+def tailscale_bin():
+    cands = [os.environ.get("CAM_SHARE_TAILSCALE_BIN"), shutil.which("tailscale"),
+             os.path.expanduser("~/bin/tailscale"),
+             "/data/data/com.termux/files/usr/bin/tailscale"]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
+    return None
+def verify_public(base, tries=3):
     if os.environ.get("CAM_SHARE_SKIP_PUBLIC_VERIFY") == "1": return True
-    try:
-        with urllib.request.urlopen(base+"/healthz", timeout=6) as r:
-            return r.status == 200 and VER in r.read().decode(errors="replace")
-    except Exception: return False
+    for i in range(max(1, tries)):
+        try:
+            with urllib.request.urlopen(base+"/healthz", timeout=6) as r:
+                if r.status == 200 and VER in r.read().decode(errors="replace"):
+                    return True
+        except Exception: pass
+        if i+1 < tries: time.sleep(2)
+    return False
 def funnel_status(ts):
     dns, on = "", False
     rc, out = run([ts, "status", "--json"], timeout=8)
@@ -266,38 +276,110 @@ def funnel_status(ts):
         if not dns and isinstance(d, dict):
             for k in d.get("Web", {}): dns = k.split(":")[0]; break
     return dns, on
+def tunnel_url_from_log(text):
+    m = re.findall(r"https://[A-Za-z0-9-]+\.(?:lhr\.life|serveo\.net|localhost\.run)", text or "")
+    return m[-1] if m else ""
+def _persist_base(base, route):
+    try:
+        os.makedirs(DIR, exist_ok=True)
+        open(os.path.join(DIR, "base.txt"), "w").write(base+"\n")
+        open(os.path.join(DIR, "route.txt"), "w").write(route+"\n")
+    except Exception: pass
+def ensure_tunnel(notes):
+    """v3.7.1 public fallback when Funnel unavailable (no tailscale CLI
+    in Android Termux = the usual no-text cause): SSH reverse tunnel
+    localhost.run, then serveo. Token+EULA gated; Revoke/stop kills it.
+    Opt out: CAM_SHARE_NO_TUNNEL=1. Route is labelled, never faked."""
+    if os.environ.get("CAM_SHARE_NO_TUNNEL") == "1":
+        notes.append("tunnel fallback disabled CAM_SHARE_NO_TUNNEL=1"); return "", False
+    ssh = shutil.which("ssh")
+    if not ssh:
+        notes.append("WARN no ssh for tunnel fallback"); return "", False
+    # reuse live tunnel if its persisted base still verifies
+    pid = pidfile_pid("tunnel.pid")
+    alive = False
+    if pid:
+        try: os.kill(pid, 0); alive = True
+        except Exception: alive = False
+    if alive:
+        try: base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
+        except Exception: base = ""
+        if base and verify_public(base, tries=2):
+            notes.append("tunnel fallback already UP route=tunnel base-host=%s" %
+                         urllib.parse.urlparse(base).netloc)
+            return base, True
+        kill_pid(pid, notes, "stale tunnel")
+    for host, user in (("localhost.run", "nokey"), ("serveo.net", None)):
+        logname = "tunnel.log"
+        try: open(os.path.join(DIR, logname), "w").close()
+        except Exception: pass
+        target = ("%s@%s" % (user, host)) if user else host
+        pid = spawn([ssh, "-o", "StrictHostKeyChecking=accept-new",
+                     "-o", "ServerAliveInterval=20",
+                     "-o", "ServerAliveCountMax=3",
+                     "-o", "ExitOnForwardFailure=yes",
+                     "-o", "ConnectTimeout=10",
+                     "-R", "80:127.0.0.1:%d" % PORT, target], logname)
+        write_pid("tunnel.pid", pid)
+        base = ""
+        for _ in range(24):  # up to ~24s for assigned URL
+            time.sleep(1)
+            try: txt = open(os.path.join(DIR, logname)).read()
+            except Exception: txt = ""
+            base = tunnel_url_from_log(txt)
+            if base: break
+            try: os.kill(pid, 0)
+            except Exception: break
+        if base and verify_public(base, tries=4):
+            _persist_base(base, "tunnel")
+            notes.append("OK public HTTPS tunnel fallback route=tunnel host=%s "
+                         "base-host=%s public-verified=True (Funnel unavailable; "
+                         "token+EULA gated, Revoke/stop kills tunnel)" %
+                         (host, urllib.parse.urlparse(base).netloc))
+            return base, True
+        notes.append("WARN tunnel %s no verified public URL" % host)
+        kill_pid(pid, notes, "failed tunnel")
+    return "", False
 def auto_public():
+    """Returns (base, public_ok, notes, route). Route order: explicit
+    base -> Tailscale Funnel -> persisted/MagicDNS probe -> verified
+    tunnel fallback -> local (NOT public, never texted)."""
     notes = []
     env_base = os.environ.get("CAM_SHARE_BASE", "").rstrip("/")
-    if not env_base:
-        try: env_base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
-        except Exception: env_base = ""
     if env_base:
         ok = verify_public(env_base)
         notes.append("public base from CAM_SHARE_BASE verified=%s" % ok)
-        return env_base, ok, notes
+        if ok: _persist_base(env_base, "base")
+        return env_base, ok, notes, "base"
     ts = tailscale_bin()
-    if not ts:
-        notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable; link Samsung/tailnet only")
-        notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
-        return "http://127.0.0.1:%d" % PORT, False, notes
-    rc, _ = run([ts, "funnel", "--bg", str(PORT)], timeout=20)
-    if rc != 0: rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)], timeout=20)
-    if rc != 0: rc, _ = run([ts, "funnel", str(PORT)], timeout=20)
-    dns, on = funnel_status(ts)
-    if dns and (on or rc == 0):
-        base = "https://"+dns; ok = verify_public(base)
-        notes.append("tailscale funnel %s base=%s public-verified=%s" % ("ON" if on else "attempted", base, ok))
-        if not ok: notes.append("WARN funnel set but public /healthz unverified — enable Funnel/HTTPS in Tailscale admin")
-        notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
-        return base, ok, notes
-    rc3, _ = run([ts, "serve", "--bg", str(PORT)], timeout=20)
-    if dns and rc3 == 0:
-        notes.append("WARN tailscale serve ON (tailnet only, NOT public) base=https://%s" % dns)
-        return "https://"+dns, False, notes
-    notes.append("WARN tailscale funnel/serve failed — link local only")
-    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
-    return "http://127.0.0.1:%d" % PORT, False, notes
+    if ts:
+        rc, _ = run([ts, "funnel", "--bg", str(PORT)], timeout=20)
+        if rc != 0: rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)], timeout=20)
+        if rc != 0: rc, _ = run([ts, "funnel", str(PORT)], timeout=20)
+        dns, on = funnel_status(ts)
+        if dns and (on or rc == 0):
+            base = "https://"+dns; ok = verify_public(base)
+            notes.append("tailscale funnel %s base=%s public-verified=%s" % ("ON" if on else "attempted", base, ok))
+            if ok:
+                _persist_base(base, "funnel")
+                return base, True, notes, "funnel"
+            notes.append("WARN funnel set but public /healthz unverified — enable Funnel/HTTPS in Tailscale admin")
+    else:
+        notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable")
+    # persisted base / MagicDNS candidate probe (already-configured Funnel)
+    for fname in ("base.txt", "magicdns.txt"):
+        try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
+        except Exception: cand = ""
+        if cand.startswith("https://") and verify_public(cand, tries=2):
+            route = "tunnel" if tunnel_url_from_log(cand) else "funnel"
+            notes.append("OK persisted public base verified route=%s base-host=%s" %
+                         (route, urllib.parse.urlparse(cand).netloc))
+            _persist_base(cand, route)
+            return cand, True, notes, route
+    base, ok = ensure_tunnel(notes)
+    if ok: return base, True, notes, "tunnel"
+    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for verde 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run Public HTTPS check until public-verified=True — do not text local link" % PORT)
+    return "http://127.0.0.1:%d" % PORT, False, notes, "none"
 
 PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>
 <title>Verde Cam — Terms of Service & Privacy Notice</title><style>
@@ -458,13 +540,17 @@ def auto(a, want_text=False):
     for n in extra: print("OK "+n)
     print(("OK " if okw else "WARN ")+note); notes += extra+[note]
     print("[2/4] public link (Tailscale Funnel if CLI available)")
-    base, public_ok, pnotes = auto_public()
+    base, public_ok, pnotes, route = auto_public()
     for n in pnotes: print(n)
     notes += pnotes
     print("[3/4] create cam-only link (expiry %sh, token hashed at rest)" % hours)
     link = create(hours, base=base)
-    notes.append("link created expiry=%sh public-verified=%s base-host=%s" %
-                 (hours, public_ok, urllib.parse.urlparse(base).netloc))
+    notes.append("link created expiry=%sh public-verified=%s route=%s base-host=%s" %
+                 (hours, public_ok, route, urllib.parse.urlparse(base).netloc))
+    # structured result for CORE: real link exactly once (display/logs
+    # redact it); human lines above stay redacted in CORE feedback.
+    print("CAM_SHARE_RESULT public-verified=%s route=%s link=%s" %
+          (public_ok, route, link))
     if (want_text or num) and public_ok:
         print("[4/4] text intent"); text_intent(link, num)
         notes.append("text intent opened prefilled (tap send)")
@@ -477,6 +563,8 @@ def auto(a, want_text=False):
     return 0 if public_ok else 2
 def stop_all():
     notes = []
+    tp = pidfile_pid("tunnel.pid")
+    if tp: kill_pid(tp, notes, "public tunnel")
     for role in ("watchdog", "serve"):
         for pid in find_camshare(role): kill_pid(pid, notes, role)
         pf = pidfile_pid(role+".pid")
@@ -496,10 +584,12 @@ def main(a):
         ok, note, extra = ensure_serve(); print(note)
         if not ok: issues(extra+[note], rc=2); return 2
         ensure_watchdog()
-        base, public_ok, pnotes = auto_public()
+        base, public_ok, pnotes, route = auto_public()
         for n in pnotes: print(n)
-        create(hours, base=base)
-        issues(pnotes+["link created public-verified=%s" % public_ok], rc=0 if public_ok else 2)
+        link = create(hours, base=base)
+        print("CAM_SHARE_RESULT public-verified=%s route=%s link=%s" %
+              (public_ok, route, link))
+        issues(pnotes+["link created public-verified=%s route=%s" % (public_ok, route)], rc=0 if public_ok else 2)
         return 0 if public_ok else 2
     if cmd == "serve":
         if acquire_lock("serve.lock") is None:
@@ -519,9 +609,10 @@ def main(a):
         for l in lines: print(l)
         issues(lines[:3]); return 0
     if cmd == "public":
-        base, ok, notes = auto_public()
+        base, ok, notes, route = auto_public()
         for n in notes: print(n)
-        print("PUBLIC-VERIFIED %s base-host=%s viewer-needs-lan-tailnet=%s" % (ok, urllib.parse.urlparse(base).netloc, "no" if ok else "YES-until-setup"))
+        print("PUBLIC-VERIFIED %s route=%s base-host=%s viewer-needs-lan-tailnet=%s" % (ok, route, urllib.parse.urlparse(base).netloc, "no" if ok else "YES-until-setup"))
+        print("CAM_SHARE_RESULT public-verified=%s route=%s" % (ok, route))
         issues(notes, rc=0 if ok else 2); return 0 if ok else 2
     if cmd == "revoke-device":
         target = a[1] if len(a) > 1 else ""

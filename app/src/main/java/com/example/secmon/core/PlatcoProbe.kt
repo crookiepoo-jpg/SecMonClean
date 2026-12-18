@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Platco PR1 identity probe (v3.7.0): confirm controller / Xbox or not.
+/** Platco PR1 identity probe (v3.7.1): confirm controller / Xbox or not.
  *  Advert alone is NOT proof: Platco PR1 advertises HID 1812 + Device
  *  Info 180a + Battery 180f + appearance remote-control, but its advert
  *  manufacturer company id is not Microsoft. Confirmation needs GATT
@@ -52,7 +52,7 @@ data class PlatcoVerdict(
 }
 
 object PlatcoProbeLogic {
-    const val VERSION = "3.7.0"
+    const val VERSION = "3.7.1"
     const val MICROSOFT_PNP_VENDOR = 0x045E
     val XBOX_MODELS = listOf("1708", "1914", "1915", "1537", "1697",
         "xbox", "elite", "series x", "series s")

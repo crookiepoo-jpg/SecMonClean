@@ -97,13 +97,13 @@ class AppState(ctx: Context) {
     var beaconOn by mutableStateOf(false)
     var tagFeedback by mutableStateOf("")
     var nfcTagText by mutableStateOf("")
-    // v3.7.0 BLE/NFC diagnostics + remedy (always-visible Digest card)
+    // v3.7.1 BLE/NFC diagnostics + remedy (always-visible Digest card)
     var radioFeedback by mutableStateOf("")
     var nfcWritePending by mutableStateOf("")
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
-    // v3.7.0 Platco PR1 read-only GATT identity probe
+    // v3.7.1 Platco PR1 read-only GATT identity probe
     var platcoProbeBusy by mutableStateOf(false)
     var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
@@ -119,7 +119,14 @@ class AppState(ctx: Context) {
     var hashcatFeedback by mutableStateOf("")
     var camShareFeedback by mutableStateOf("")
     var camShareBusy by mutableStateOf(false)
-    // v3.7.0: global action banner (every tab) + toast — button outcome
+    // v3.7.1: number + last link kept in AppState (survive tab switch,
+    // in-memory only, never persisted/shown/logged) for Copy/Share/
+    // Messages-again fallback when the first text attempt fails.
+    var camShareNumber by mutableStateOf("")
+    var camShareLinkReady by mutableStateOf(false)
+    var camShareLinkPublic by mutableStateOf(false)
+    private var lastCamShareLink: String? = null
+    // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
     fun toast(msg: String) { runCatching {
@@ -159,7 +166,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.7.0 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.7.1 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -192,7 +199,7 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.7.0 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.7.1 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
@@ -806,7 +813,7 @@ class AppState(ctx: Context) {
         if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
     }
     fun updateScanning(on: Boolean) {
-        // v3.7.0: Start scan requests missing radio permissions first —
+        // v3.7.1: Start scan requests missing radio permissions first —
         // without Nearby devices/location BLE silently returned 0.
         if (on) requestRadioPerms()
         scanning = on; store.scanOn = on
@@ -830,7 +837,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.7.0 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.7.1 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -968,7 +975,7 @@ class AppState(ctx: Context) {
     var helperFeedback by mutableStateOf("Helper not checked yet — tap Auto-connect")
     private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
     private fun publishJob(m0: String, label: String = "") {
-        // v3.7.0 routed feedback: only the owning card updates, so a
+        // v3.7.1 routed feedback: only the owning card updates, so a
         // concurrent auto-repair/mesh job can no longer overwrite the
         // cam-share/hashcat/deck result Cody is waiting on.
         // cam-share token/link never shown unnecessarily in CORE/logs
@@ -987,7 +994,7 @@ class AppState(ctx: Context) {
     fun enqueueRemedy(cmd: String, label: String,
                       onDone: ((String, Boolean) -> Unit)? = null): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
-        // v3.7.0 duplicate-tap guard: helper is serial; queueing the
+        // v3.7.1 duplicate-tap guard: helper is serial; queueing the
         // same job again buried the first result and made taps look dead.
         val active = bridge.jobs.filter {
             it.state == "queued" || it.state == "running" }
@@ -1022,7 +1029,7 @@ class AppState(ctx: Context) {
                     publishJob(m, label); lastPhase = phase
                 }
                 if (HelperLogic.isTerminal(phase)) {
-                    store.log("remedy", m)
+                    store.log("remedy", CamShareLogic.redact(m))
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
                     toast(HelperLogic.toastLine(label, phase))
@@ -1081,7 +1088,7 @@ class AppState(ctx: Context) {
                 HelperLogic.pairingFile(store.token()))
             true
         }.getOrDefault(false)
-        // v3.7.0: pairing file is the lane; do NOT overwrite clipboard
+        // v3.7.1: pairing file is the lane; do NOT overwrite clipboard
         // (it may hold a cam-share link) unless the file write failed.
         if (!wrote) runCatching {
             val cm = appCtx.getSystemService(
@@ -1181,7 +1188,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.7.0 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.7.1 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1206,9 +1213,82 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.7.0 Cam-share SMS link + dashboard: queue Termux
+    /** v3.7.1 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
+    private fun copyCamLink(link: String) {
+        runCatching {
+            val cm = appCtx.getSystemService(
+                android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "cam-share link", link)) }
+    }
+    /** Open Messages prefilled (CORE foreground). Returns opened.
+     *  CORE cannot send SMS itself — verdict always says tap SEND. */
+    fun openCamShareMessages(number: String = camShareNumber): Boolean {
+        val link = lastCamShareLink
+        if (link == null) {
+            camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
+            toast(camShareFeedback); return false
+        }
+        if (!CamShareLogic.phoneValid(number)) {
+            camShareFeedback = "PENDING enter her number first (digits, optional +), then Messages again"
+            toast(camShareFeedback); return false
+        }
+        camShareNumber = number
+        val sms = android.content.Intent(
+            android.content.Intent.ACTION_SENDTO,
+            android.net.Uri.parse("smsto:" + CamShareLogic.phoneDigits(number)))
+            .putExtra("sms_body", CamShareLogic.smsBody(link))
+            .putExtra(android.content.Intent.EXTRA_TEXT,
+                CamShareLogic.smsBody(link))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { appCtx.startActivity(sms); true }
+            .getOrDefault(false)
+        copyCamLink(link)  // clipboard LAST, fallback if Messages fails
+        camShareFeedback = if (opened)
+            "TEXT READY — Messages opened prefilled: tap SEND (not sent yet) · link also copied as fallback"
+            else "NOT SENT — Messages did not open; link copied — paste into Messages, or tap Share link"
+        actionFeedback = camShareFeedback; toast(camShareFeedback)
+        lastIssues = IssuesLogic.build("core", "cam-share text",
+            listOf(camShareFeedback), if (opened) 0 else 2)
+        return opened
+    }
+    fun copyLastCamShareLink(): String {
+        val link = lastCamShareLink
+        camShareFeedback = if (link == null)
+            "PENDING no cam-share link yet — tap Text link or Create link first"
+            else { copyCamLink(link)
+                "OK link copied (hidden here) — paste into Messages" +
+                if (camShareLinkPublic) "" else
+                    " · WARN public NOT verified, off-LAN viewer may not open it" }
+        actionFeedback = camShareFeedback; toast(camShareFeedback)
+        return camShareFeedback
+    }
+    fun shareLastCamShareLink(): String {
+        val link = lastCamShareLink
+        if (link == null) {
+            camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
+            toast(camShareFeedback); return camShareFeedback
+        }
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT,
+                CamShareLogic.smsBody(link))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val chooser = android.content.Intent.createChooser(send, "Share verde cam link")
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { appCtx.startActivity(chooser); true }
+            .getOrDefault(false)
+        copyCamLink(link)
+        camShareFeedback = if (opened)
+            "SHARE READY — pick Messages/her contact in the share sheet, then tap SEND · link also copied"
+            else "NOT SENT — share sheet did not open; link copied — paste into Messages"
+        actionFeedback = camShareFeedback; toast(camShareFeedback)
+        lastIssues = IssuesLogic.build("core", "cam-share share",
+            listOf(camShareFeedback), if (opened) 0 else 2)
+        return camShareFeedback
+    }
     fun queueCamShare(action: String, number: String = "",
                       hours: Int = CamShareLogic.DEFAULT_HOURS,
                       deviceId: String = ""): String {
@@ -1218,67 +1298,84 @@ class AppState(ctx: Context) {
             toast(camShareFeedback); return camShareFeedback
         }
         if (action == "text" && !CamShareLogic.phoneValid(number)) {
-            camShareFeedback = "PENDING cam-share: enter her number first (digits, optional +)"
+            camShareFeedback = "NOT SENT — enter her number first (digits, optional +), then Text link"
             toast(camShareFeedback); return camShareFeedback
         }
         if (action == "revoke-device" && !CamShareLogic.deviceValid(deviceId)) {
             camShareFeedback = "PENDING cam-share: tap Dashboard first, then Revoke on a device row"
             toast(camShareFeedback); return camShareFeedback
         }
+        if (number.isNotBlank()) camShareNumber = number
         camShareBusy = true
         camShareFeedback = "▶ Cam-share $action running on verde…"
         actionFeedback = camShareFeedback
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.7.0 TEXT LINK fix: CORE (foreground) opens Messages itself
-        // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
-        // Termux-background am sms:?body= was unreliable. Public gate:
-        // never text a local/tailnet link. Clipboard: link LAST, ISSUES
-        // stored only (Copy issues button), never overwriting the link.
+        // v3.7.1: real link arrives ONCE on CAM_SHARE_RESULT (human
+        // lines redacted; /s/REDACTED never accepted). CORE foreground
+        // opens Messages; Copy/Share/Messages-again fallback kept.
+        // Public gate: never text a local/tailnet link. Clipboard:
+        // link LAST, ISSUES stored only, never overwriting the link.
         val out = enqueueRemedy(cmd, "Cam-share $action") { raw, done ->
             camShareBusy = false
             val link = CamShareLogic.extractLink(raw)
             val pub = CamShareLogic.publicVerified(raw)
+            val route = CamShareLogic.publicRoute(raw)
+            if (link != null) {
+                lastCamShareLink = link
+                camShareLinkReady = true; camShareLinkPublic = pub
+            }
+            if (action == "revoke" || action == "stop") {
+                lastCamShareLink = null
+                camShareLinkReady = false; camShareLinkPublic = false
+            }
             when {
-                action == "text" && done && link != null && pub -> {
-                    val sms = android.content.Intent(
-                        android.content.Intent.ACTION_SENDTO,
-                        android.net.Uri.parse("smsto:" + digits))
-                        .putExtra("sms_body", CamShareLogic.smsBody(link))
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    val opened = runCatching { appCtx.startActivity(sms); true }
-                        .getOrDefault(false)
-                    runCatching {
-                        val cm = appCtx.getSystemService(
-                            android.content.ClipboardManager::class.java)
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                            "cam-share link", link)) }
-                    camShareFeedback = if (opened)
-                        "OK PUBLIC-VERIFIED link — Messages opened prefilled, tap send · link also on clipboard (hidden here)"
-                    else "WARN Messages did not open — PUBLIC-VERIFIED link is on clipboard, paste into Messages"
-                    lastIssues = IssuesLogic.build("core", "cam-share text",
-                        listOf(camShareFeedback), if (opened) 0 else 2)
+                action == "text" && link != null && pub -> {
+                    // done may be false if remote rc!=0 despite a
+                    // verified link — link truth wins, still text it.
+                    openCamShareMessages(digits)
+                    camShareFeedback = camShareFeedback +
+                        " · public-verified route=$route"
+                    actionFeedback = camShareFeedback
                 }
                 action == "text" && link != null && !pub -> {
-                    camShareFeedback = "FAIL public HTTPS not verified — link NOT texted (viewer off-LAN could not open it). " +
-                        "Tap Public HTTPS check, finish Funnel setup shown, then TEXT LINK again."
+                    copyCamLink(link)
+                    camShareFeedback = "NOT SENT — public HTTPS not verified (route=$route), " +
+                        "link NOT texted: off-LAN viewer could not open it. " +
+                        "Tap Public HTTPS check, then Text link again. " +
+                        "Link copied + Copy/Share fallback below."
+                    actionFeedback = camShareFeedback; toast(camShareFeedback)
+                    lastIssues = IssuesLogic.build("core", "cam-share text",
+                        listOf(camShareFeedback), 2)
+                }
+                action == "text" && link == null -> {
+                    camShareFeedback = "NOT SENT — no link returned from verde. " +
+                        "Tap Public HTTPS check; if that fails run core repair, then Text link again."
+                    actionFeedback = camShareFeedback; toast(camShareFeedback)
                     copyIssues("core", "cam-share text", listOf(camShareFeedback), 2)
                 }
                 (action == "create" || action == "auto") && link != null -> {
-                    runCatching {
-                        val cm = appCtx.getSystemService(
-                            android.content.ClipboardManager::class.java)
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                            "cam-share link", link)) }
-                    camShareFeedback = (if (pub) "OK PUBLIC-VERIFIED link on clipboard (hidden here)"
-                        else "WARN link on clipboard but public NOT verified — do not text until Public HTTPS check passes") +
+                    copyCamLink(link)
+                    camShareFeedback = (if (pub)
+                        "OK PUBLIC-VERIFIED route=$route link copied (hidden here) — tap Messages again or Share link to send it"
+                        else "WARN link copied but public NOT verified (route=$route) — do not text until Public HTTPS check passes") +
                         " · dashboard/revoke in this card"
+                    actionFeedback = camShareFeedback; toast(camShareFeedback)
                     lastIssues = IssuesLogic.build("core", "cam-share $action",
                         listOf(camShareFeedback), if (pub) 0 else 2)
                 }
+                action == "public" -> {
+                    camShareFeedback = if (pub)
+                        "OK PUBLIC-VERIFIED route=$route — viewer needs no LAN/tailnet. Now tap Text link."
+                        else "FAIL public HTTPS not verified (route=$route) — link would NOT open off-LAN. " +
+                            CamShareLogic.redact(HelperLogic.outputTail(raw, 2))
+                    actionFeedback = camShareFeedback; toast(camShareFeedback)
+                    copyIssues("core", "cam-share public", listOf(camShareFeedback),
+                        if (pub) 0 else 2)
+                }
                 else -> {
                     camShareFeedback = CamShareLogic.redact(
-                        HelperLogic.jobLine("Cam-share $action", "", 
+                        HelperLogic.jobLine("Cam-share $action", "",
                             if (done) "DONE" else "FAILED", null, raw, 0))
                     copyIssues("core", "cam-share $action",
                         listOf(camShareFeedback), if (done) 0 else 2)
@@ -1287,7 +1384,7 @@ class AppState(ctx: Context) {
         }
         if (out.contains("already running")) camShareBusy = false
         camShareFeedback = CamShareLogic.redact(out) +
-            if (action == "text") " · creating public link on verde, Messages opens when ready…"
+            if (action == "text") " · creating public link on verde, Messages opens when ready — then tap SEND"
             else " · link/token hidden in CORE (clipboard/Messages only)"
         lastIssues = IssuesLogic.build("core", "cam-share $action",
             listOf(camShareFeedback))
@@ -1338,7 +1435,7 @@ class AppState(ctx: Context) {
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
     }
 
-    /** Platco PR1 confirm probe (v3.7.0, explicit tap): read-only GATT
+    /** Platco PR1 confirm probe (v3.7.1, explicit tap): read-only GATT
      *  Device Info manufacturer/model/PnP + Battery + HID report-map.
      *  No write/bond/notifications; pairing Settings-only on Cody tap.
      *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
@@ -1447,7 +1544,7 @@ class AppState(ctx: Context) {
         store.log("nfc", text)
         copyIssues("core", "nfc tag", listOf(tagFeedback, radioStatusLine()))
     }
-    /** v3.7.0 radio diagnostics line (BLE + NFC), Digest card + Exec. */
+    /** v3.7.1 radio diagnostics line (BLE + NFC), Digest card + Exec. */
     fun radioStatusLine(): String {
         val missing = scanner.missingRadioPerms()
         val ble = BleFixLogic.statusLine(scanner.btOn(), missing, scanner.locOn(),

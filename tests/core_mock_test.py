@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.7.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.7.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.7.0", (ROOT/"version.txt").read_text().strip() == "3.7.0")
+check("version 3.7.1", (ROOT/"version.txt").read_text().strip() == "3.7.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -223,7 +223,7 @@ check("scan tag card", "TAG SNIFF + BROADCAST" in ss and "toggleBeacon" in ss)
 hub=(ROOT/"scripts/hub/xpipe-hub.sh").read_text()
 check("hub tags fusion", "hub_tags()" in hub and "CORE-TAG" in hub and ".hub-fusion" in hub and "tags|tag)" in hub)
 sc=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
-check("ble continuous scan no throttle", "startBle() // v3.7.0" in sc and "BleFixLogic.SCAN_WAIT_MS" in sc and "keep-throttle-guard" in sc)
+check("ble continuous scan no throttle", "startBle() // v3.7.1" in sc and "BleFixLogic.SCAN_WAIT_MS" in sc and "keep-throttle-guard" in sc)
 check("ble low latency settings", "SCAN_MODE_LOW_LATENCY" in sc and "CALLBACK_TYPE_ALL_MATCHES" in sc and "startScan(null, settings, cb)" in sc)
 check("ble failure surfaced+cleared", "onScanFailed" in sc and "bleCallback = null // next Refresh" in sc and "startScan threw" in sc)
 check("ble bonded in digest", "bonded (no advert yet)" in sc)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.7.0"]:
+              "shellwatch.json","3.7.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.7.0", 'VERSION = "3.7.0"' in issues)
+check("issues version 3.7.1", 'VERSION = "3.7.1"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -576,7 +576,7 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.7.0 cam-share SMS link + dashboard merged into CORE
+# v3.7.1 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -585,16 +585,16 @@ check("camshare logic", all(x in _cs for x in ["CamShareLogic","phoneValid","dev
 check("camshare verde card", all(x in _vs for x in ["Cam-share link","Text link","Create link","Dashboard","Public HTTPS check","Revoke all","Revoke device","Connected / viewing devices","Consented log"]))
 check("camshare queue+exec", all(x in _app for x in ["queueCamShare","camShareFeedback",'"cam-share dashboard"','"cam-share revoke"',"revoke-device","CamShareLogic.redact"]))
 check("camshare tool registry", 'CoreTool("cam-share"' in cons)
-check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.3.0"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
+check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.4.0"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
 _rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
-check("camshare verde compute samsung control", all(x in _rem for x in ["storage+compute on VERDE","control dashboard Samsung","migrate existing shares","cam-share.tmp","Messages opened prefilled"]) and "cam-share-remote.sh" in _cs)
+check("camshare verde compute samsung control", all(x in _rem for x in ["storage+compute on VERDE","control dashboard Samsung","migrate existing shares","cam-share.tmp","CORE opens Messages prefilled"]) and "cam-share-remote.sh" in _cs)
 check("camshare eula gate analytics", all(x in _pay for x in ["EULA acceptance ONLY","Terms of Service","Privacy Notice","I Agree","Decline","eula_accepted","EULA acceptance required"]) and "Allow + View Cam" not in _pay and "Cam Only</button>" not in _pay)
 check("camshare funnel honest", all(x in _pay for x in ["SETUP public HTTPS","PUBLIC-VERIFIED","viewer-needs-lan-tailnet","do not text local link"]))
 check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.7.0 digest wall-text fix
+# v3.7.1 digest wall-text fix
 _ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
 _dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
 check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
@@ -606,7 +606,7 @@ check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
 check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
 
-# v3.7.0 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
+# v3.7.1 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
 _cd=(ROOT/"app/src/main/java/com/example/secmon/core/Cyberdeck.kt").read_text()
 _cds=(ROOT/"app/src/main/java/com/example/secmon/ui/CyberdeckScreen.kt").read_text()
 check("cyberdeck logic", all(x in _cd for x in ["CyberdeckLogic","parsePcap","isPcap","nmapCommand","deckCommand","ScopeGuard.isAuthorized","no credential intercept","payload never decoded","talkers"]))
@@ -618,7 +618,7 @@ check("cyberdeck unit test", "cyberdeckLogic" in (ROOT/"app/src/test/java/com/ex
 check("cyberdeck reuses lanes no dup", all(x in _cds for x in ["PacketLabLogic","HashcatLogic","queueHashcat","importBridgeNmap","packetExport"]))
 check("packetlab+hashcat kept", "PacketLabView" in _ss and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.7.0 cam-share TEXT LINK fix
+# v3.7.1 cam-share TEXT LINK fix
 _app2=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 _cs2=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
@@ -632,7 +632,7 @@ check("textlink smsto payload", '"smsto:"+num' in _pay2 and "sms:?body" not in _
 check("textlink persisted base", "base.txt" in _pay2)
 check("textlink unit asserts", "publicVerified" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
-# v3.7.0 Samsung Bridge helper PENDING fix
+# v3.7.1 Samsung Bridge helper PENDING fix
 hl=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
 check("bridge auto-start cmd", "TERMUX_START_CMD" in hl and "core-helper --start" in hl and "allow-external-apps=true" in hl)
 check("bridge doctor cmd core", 'DOCTOR_CMD = "core bridge doctor"' in hl and "mesh-guard" not in hl)
@@ -645,7 +645,7 @@ check("helper flock heartbeat socket", "flock -n" in helper and "Independent hea
 check("helper boot always", ".termux/boot/core-helper" in helper and "--start" in helper and "47821" in helper)
 check("helper no guard doctor", "mesh-guard" not in helper and "shellwatch" not in helper)
 
-# v3.7.0 Platco PR1 read-only GATT identity probe
+# v3.7.1 Platco PR1 read-only GATT identity probe
 _pp=(ROOT/"app/src/main/java/com/example/secmon/core/PlatcoProbe.kt").read_text()
 _sc2=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
 check("platco probe logic", all(x in _pp for x in ["PlatcoProbeLogic","READ_TARGETS","parsePnpId","parseReportMap","parseBattery","MICROSOFT_PNP_VENDOR = 0x045E","CONFIRMED Xbox controller","Xbox NOT confirmed","Xbox unconfirmed","present (masked, never stored)","no write, no bond"]))
@@ -657,13 +657,13 @@ def platco_score(mfr, model, gamepad):
     xbox=(40 if "microsoft" in mfr else 0)+(30 if model in ("1708","1914","1915") else 0)
     return xbox>=60 and gamepad
 check("platco score mirror", platco_score("microsoft","1914",True) and not platco_score("platco","PR1",True) and not platco_score("","",False))
-# v3.7.0 CI stale unit assertions fixed (helper/ble/issues)
+# v3.7.1 CI stale unit assertions fixed (helper/ble/issues)
 _ut=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("ci ble sandbox assertion current", "no write/clone/spoof/replay" in _ut and "Platco probe = explicit-tap read-only GATT only" in _ut and "no connect/write/clone/spoof/replay" not in _ut)
 check("ci helper assertions current", 'assertEquals("core bridge install; core bridge doctor", HelperLogic.INSTALL_CMD)' in _ut and 'DOCTOR_CMD.contains("~/bin/mesh-guard")' not in _ut and 'INSTALL_CMD.contains("shellwatch-v1.0.1.zip")' not in _ut)
 check("ci issues assertion current", 'INSTALL_CMD.contains("mesh-guard-v1.1.3.zip")' not in _ut and 'assertFalse(HelperLogic.INSTALL_CMD.contains("mesh-guard"))' in _ut)
 
-# v3.7.0 floating status widget (overlay + home widget, carbon/red decor)
+# v3.7.1 floating status widget (overlay + home widget, carbon/red decor)
 _sf=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
 check("status float logic", all(x in _sf for x in ["StatusLogic","ALL CONNECTED","PARTIAL — tap REPAIR","bridgeCamLine","probeAll","REPAIR_CMD","core repair"]))
 check("status float overlay drag resize collapse", all(x in _sf for x in ["TYPE_APPLICATION_OVERLAY","attachDrag","attachResize","toggleCollapse","toggleExpand","REPAIR"]))
@@ -674,12 +674,12 @@ check("status manifest service+widget+links", all(x in _man2 for x in ["StatusFl
 check("status home+exec+repair wiring", "STATUS FLOAT" in home and 'cmd == "status float"' in _app and "saveSnapshot(appCtx, open)" in _app and "core_repair" in main)
 check("status unit test", "statusFloatLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("status cam localhost only", "127.0.0.1" in (ROOT/"app/src/main/java/com/example/secmon/core/Ports.kt").read_text() and "probeHosts" in _sf)
-# v3.7.0 BLE + NFC weak/not-working fix
+# v3.7.1 BLE + NFC weak/not-working fix
 _rf=(ROOT/"app/src/main/java/com/example/secmon/core/RadioFix.kt").read_text()
 _sc3=(ROOT/"app/src/main/java/com/example/secmon/core/Scanner.kt").read_text()
 _main=(ROOT/"app/src/main/java/com/example/secmon/ui/MainActivity.kt").read_text()
 check("ble throttle guard logic", all(x in _rf for x in ["BleFixLogic","MIN_RESTART_MS","keep-throttle-guard","restart-stale","missingPerms","SCAN_WAIT_MS"]))
-check("ble no force restart per refresh", "startBle(forceRestart = true)" not in _sc3 and "startBle() // v3.7.0" in _sc3 and "BleFixLogic.restartDecision" in _sc3)
+check("ble no force restart per refresh", "startBle(forceRestart = true)" not in _sc3 and "startBle() // v3.7.1" in _sc3 and "BleFixLogic.restartDecision" in _sc3)
 check("ble extended phy settings", all(x in _sc3 for x in ["setLegacy(false)","PHY_LE_ALL_SUPPORTED","SCAN_MODE_LOW_LATENCY","MATCH_MODE_AGGRESSIVE"]))
 check("ble classic radio throttle", "classicDue" in _sc3 and "startClassicDiscovery(force: Boolean = false)" in _sc3 and "startClassicDiscovery(force = true)" in _app)
 check("ble start requests perms", all(x in _app for x in ["requestRadioPerms()","fun fixBle","fun boostBle","BLUETOOTH_SCAN","ACCESS_FINE_LOCATION","ACTION_LOCATION_SOURCE_SETTINGS","ACTION_BLUETOOTH_SETTINGS"]))
@@ -689,17 +689,17 @@ check("ble nfc diagnostics card", all(x in _ss for x in ["BLE + NFC — diagnost
 check("ble nfc exec+issues", all(x in _app for x in ['cmd == "ble fix"','cmd == "ble boost"','cmd == "nfc status"','cmd.startsWith("nfc write")','copyIssues("core", "ble fix"','copyIssues("core", "nfc write"']))
 check("ble nfc unit test", "bleNfcWeakFix" in _ut)
 check("nfc live state not stale remember", "live NFC state every recomposition" in _ss)
-# v3.7.0 compile fix ScanScreen Field trailing lambda
+# v3.7.1 compile fix ScanScreen Field trailing lambda
 import re as _re368
 _allkt="\n".join(_p.read_text() for _p in (ROOT/"app/src/main/java").rglob("*.kt"))
 check("no trailing-lambda Field call", not _re368.search(r"\bField\([^)]*\)\s*\{", _allkt) and 'Field("NFC write text (own tag)", nfcWriteText, { nfcWriteText = it })' in _ss)
 
-# v3.7.0 cam-share EULA replaces Approve
+# v3.7.1 cam-share EULA replaces Approve
 _pay3=(ROOT/"scripts/cam-share/cam-share").read_text()
 check("camshare eula elaborate", all(x in _pay3 for x in ["Acceptance of Terms","License Grant","Acceptable Use","Data We Collect","Limitation of Liability","scroll","agree"]) and "Approve" not in _pay3.split("PAGE =")[1].split("class H")[0])
 check("camshare eula wording core", "EULA" in (ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text())
 
-# v3.7.0 buttons say save/queued no action — audit fix
+# v3.7.1 buttons say save/queued no action — audit fix
 _app9=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 _vs9=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _hl9=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
@@ -720,10 +720,26 @@ check("button audit doc", (ROOT/"BUTTON_AUDIT.md").exists() and "cam-share" in (
 check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
 
-# v3.7.0 compile fix AppState.kt:360 unresolved id
+# v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.7.0 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.0" and 'VERSION = "3.7.0"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.1 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.1" and 'VERSION = "3.7.1"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+
+# v3.7.1 gf didn't get text/link
+_cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
+_app371=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_vs371=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
+_rem371=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+_pay371=(ROOT/"scripts/cam-share/cam-share").read_text()
+check("gf redacted link never texted", "never accept a redacted" in _cs371 and "CAM_SHARE_RESULT" in _rem371 and "CAM_SHARE_RESULT" in _pay371 and "grep -v '/s/REDACTED'" in _rem371)
+check("gf formatted phone valid", "formatted numbers" in _cs371 and 'it in "+()-. "' in _cs371)
+check("gf sms fallback copy share", all(x in _app371 for x in ["openCamShareMessages","copyLastCamShareLink","shareLastCamShareLink","TEXT READY","tap SEND","NOT SENT","ACTION_SEND","createChooser"]) and all(x in _vs371 for x in ["Messages again","Copy link","Share link","camShareNumber"]))
+check("gf no duplicate termux am sms", "am start" not in _rem371 and "CORE opens Messages prefilled" in _rem371)
+check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tunnel","localhost.run","serveo.net","CAM_SHARE_NO_TUNNEL","tunnel_url_from_log","route=tunnel","_persist_base"]) and "verified HTTPS tunnel fallback" in _cs371)
+check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
+check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
+check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("version 3.7.1 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.1" and 'VERSION = "3.7.1"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

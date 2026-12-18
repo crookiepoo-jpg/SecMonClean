@@ -1,3 +1,7 @@
+## v3.7.1 — cam-share girlfriend didn't get text/link
+- Root causes: (1) cam-share-remote redacted ALL verde output, so CORE extracted/texted/copied ".../s/REDACTED" — no working link; (2) formatted numbers "(555) 123-4567" were rejected by phoneValid; (3) no tailscale CLI in Android Termux meant Funnel never verified and link was never texted; (4) duplicate Termux-background SMS intent raced CORE's foreground Messages intent.
+- Fix: structured CAM_SHARE_RESULT line carries real link to CORE exactly once (human lines/display/logs/ISSUES redacted, /s/REDACTED never accepted); formatted numbers valid; public route order persisted base -> Tailscale Funnel -> MagicDNS probe -> verified HTTPS tunnel fallback (localhost.run/serveo, token+EULA gated, Revoke/stop kills it, CAM_SHARE_NO_TUNNEL=1 opts out); CORE owns Messages intent; clear TEXT READY (tap SEND) / NOT SENT verdicts; Messages again + Copy link + Share link fallback (last link in-memory only, number survives tab switch); clipboard link LAST, ISSUES stored/copied terminal. Conceal/guard deferred, no capability lost.
+
 ## v3.7.0 — compile fix AppState.kt:360
 - Self-ADB proxy fix log referenced undefined `job.id` (enqueueRemedy returns the queued line, not a job); log now uses that returned line. Mock regression check added. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 ## v3.7.0 — buttons say save/queued, no action (audit fix)

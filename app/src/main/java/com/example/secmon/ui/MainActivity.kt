@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // NFC tag sniff: foreground reader mode, UID + tech list only.
         runCatching {
-            // v3.7.0 NFC reader live: all techs + NDEF text/URI read +
+            // v3.7.1 NFC reader live: all techs + NDEF text/URI read +
             // armed own-tag write. SKIP_NDEF_CHECK off so NDEF is parsed.
             android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
                 { tag -> handleNfcTag(tag) },
@@ -186,7 +186,7 @@ fun SecMonApp(state: AppState) {
                 }
             }
         }
-        // v3.7.0 global action banner: last button job verdict on every
+        // v3.7.1 global action banner: last button job verdict on every
         // tab, so no tap ends at an invisible QUEUED/save line.
         if (state.actionFeedback.isNotBlank())
             Text(state.actionFeedback, color = Mx.Cyan, fontSize = 12.sp,

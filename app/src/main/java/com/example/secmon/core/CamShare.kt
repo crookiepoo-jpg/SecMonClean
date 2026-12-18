@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Cam-share SMS link merged into CORE (v3.7.0): verde cam ONLY widget
+/** Cam-share SMS link merged into CORE (v3.7.1): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
  *  payload v1.3.0 pushed to verde, Bridge-watched, clipboard ISSUES).
@@ -18,8 +18,11 @@ object CamShareLogic {
         "bash ~/downloads/secmon-clean/scripts/cam-share/cam-share-remote.sh "
 
     fun phoneValid(raw: String): Boolean {
+        // v3.7.1: formatted numbers "(555) 123-4567" were REJECTED by
+        // the old shell-char denylist (parens) — a silent no-text.
         val d = raw.filter { it.isDigit() }
-        return d.length in 7..15 && raw.none { it in ";|&\$`\\<>()'\"" }
+        return d.length in 7..15 &&
+            raw.all { it.isDigit() || it in "+()-. " }
     }
     fun phoneDigits(raw: String): String =
         (if (raw.trim().startsWith("+")) "+" else "") + raw.filter { it.isDigit() }
@@ -54,14 +57,26 @@ object CamShareLogic {
                 "$1NUMBER-REDACTED")
     /** Fresh link from verde job output (used once for SMS/clipboard,
      *  never stored/logged/shown). */
-    fun extractLink(output: String): String? =
-        Regex("https?://[^\\s]+/s/[A-Za-z0-9_\\-]+").findAll(output)
-            .lastOrNull()?.value
+    fun extractLink(output: String): String? {
+        // v3.7.1 ROOT CAUSE: remote redacted the link before CORE saw
+        // it, so CORE texted/copied ".../s/REDACTED". Prefer the
+        // structured RESULT line; never accept a redacted token.
+        val result = Regex("CAM_SHARE_RESULT[^\\n]*\\blink=(https?://[^\\s]+/s/[A-Za-z0-9_\\-]+)")
+            .findAll(output).lastOrNull()?.groupValues?.get(1)
+        if (result != null && !result.endsWith("/s/REDACTED")) return result
+        return Regex("https?://[^\\s]+/s/[A-Za-z0-9_\\-]+").findAll(output)
+            .map { it.value }.lastOrNull { !it.endsWith("/s/REDACTED") }
+    }
+    /** Route that made the link public (funnel/tunnel/base/none). */
+    fun publicRoute(output: String): String =
+        Regex("CAM_SHARE_RESULT[^\\n]*\\broute=(\\S+)").findAll(output)
+            .lastOrNull()?.groupValues?.get(1) ?: "unknown"
     /** Public gate: only text when verde verified public HTTPS. */
     fun publicVerified(output: String): Boolean =
         output.contains("public-verified=True") ||
         output.contains("PUBLIC-VERIFIED True") ||
-        output.contains("PUBLIC-VERIFIED=true")
+        output.contains("PUBLIC-VERIFIED=true") ||
+        output.contains("public-verified=true")
     fun smsBody(link: String): String = "Verde cam (just the camera): $link"
 
     data class Device(val id: String, val state: String, val consent: String,
@@ -79,16 +94,17 @@ object CamShareLogic {
         "Cam-share: storage+compute on verde, Samsung control dashboard · cam widget only link (create/text/revoke/status) · " +
         "dashboard connected/viewing devices + access list + revoke " +
         "per device/all · EULA gate in link (no Approve button) · " +
-        "analytics only on EULA acceptance · public HTTPS Funnel auto."
+        "analytics only on EULA acceptance · public HTTPS: Funnel first, " +
+        "verified tunnel fallback · Copy/Share fallback if Messages fails."
     fun consentLine(): String =
         "Viewer must accept the EULA (Terms + Privacy Notice) in the link " +
         "before the cam loads — no Approve button. Acceptance shares basic " +
         "device/browser analytics (location only on browser prompt); " +
         "decline = no cam, nothing stored. No covert tracking."
     fun funnelLine(): String =
-        "Viewer needs no LAN/tailnet once PUBLIC-VERIFIED. If Funnel WARN: " +
-        "link is Samsung/tailnet only — enable Funnel (Tailscale admin " +
-        "allow funnel + tailscale funnel --bg 18888 on a CLI node, or " +
-        "CAM_SHARE_BASE=https://…) then Public HTTPS check. Do not text " +
-        "a local link."
+        "Viewer needs no LAN/tailnet once PUBLIC-VERIFIED. Route order: " +
+        "persisted base → Tailscale Funnel → verified HTTPS tunnel fallback " +
+        "(localhost.run/serveo, token+EULA gated, Revoke kills it). " +
+        "NOT SENT verdict = no public route verified; use Public HTTPS " +
+        "check, then Text link again. Never text a local link."
 }

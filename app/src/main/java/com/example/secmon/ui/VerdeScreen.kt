@@ -31,7 +31,6 @@ fun VerdeScreen(state: AppState) {
     var frameMsg by remember { mutableStateOf("") }
     var camMode by remember { mutableStateOf("balanced") }
     var confirmAction by remember { mutableStateOf<String?>(null) }
-    var shareNumber by remember { mutableStateOf("") }
     var shareHours by remember { mutableStateOf(CamShareLogic.DEFAULT_HOURS) }
     val vs = state.verdeState
     LaunchedEffect(Unit) {
@@ -124,7 +123,7 @@ fun VerdeScreen(state: AppState) {
             Text(CamShareLogic.summary(), color = Mx.Dim, fontSize = 12.sp)
             Text(CamShareLogic.consentLine(), color = Mx.Cyan, fontSize = 12.sp)
             Text(CamShareLogic.funnelLine(), color = Mx.Amber, fontSize = 12.sp)
-            // v3.7.0: verdict ABOVE the buttons — below-fold feedback
+            // v3.7.1: verdict ABOVE the buttons — below-fold feedback
             // made every tap look save/queued-only with no outcome.
             if (state.camShareFeedback.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
@@ -140,8 +139,26 @@ fun VerdeScreen(state: AppState) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            ActionField("Her number", shareNumber, { shareNumber = it },
-                "Text link", { state.queueCamShare("text", shareNumber, shareHours) })
+            ActionField("Her number", state.camShareNumber,
+                { state.camShareNumber = it },
+                "Text link", { state.queueCamShare("text", state.camShareNumber, shareHours) })
+            Spacer(Modifier.height(8.dp))
+            // v3.7.1 fallback delivery: if Messages/text failed, the
+            // last real link is still here (in-memory, hidden).
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Messages again",
+                    { state.openCamShareMessages() }, Modifier.weight(1f))
+                BigButton("Copy link",
+                    { state.copyLastCamShareLink() }, Modifier.weight(1f))
+                BigButton("Share link",
+                    { state.shareLastCamShareLink() }, Modifier.weight(1f))
+            }
+            if (state.camShareLinkReady) {
+                Text(if (state.camShareLinkPublic)
+                    "Last link ready · PUBLIC-VERIFIED · Messages again / Copy / Share"
+                    else "Last link ready · public NOT verified · do not text until Public HTTPS check passes",
+                    color = Mx.Cyan, fontSize = 12.sp)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(if (state.camShareBusy) "Working…" else "Create link", { state.queueCamShare("create", hours = shareHours) },
