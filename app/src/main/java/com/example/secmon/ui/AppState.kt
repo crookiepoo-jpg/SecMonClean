@@ -112,6 +112,7 @@ class AppState(ctx: Context) {
     var packetFeedback by mutableStateOf("")
     var hashcatFeedback by mutableStateOf("")
     var camShareFeedback by mutableStateOf("")
+    var deckFeedback by mutableStateOf("")
     fun packetLoopTick() {
         val live = signals.filter { it.source == Source.BLE }.take(20)
             .mapIndexed { i, sig -> PacketLabLogic.liveEvent(100000 + i,
@@ -144,6 +145,67 @@ class AppState(ctx: Context) {
             if (bytes == null) packetFeedback = "Import FAILED: could not read shared file"
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
+    }
+    /** v3.6.0 Cyberdeck capture import: .pcap (LAN, metadata only)
+     *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
+    fun importCapture(bytes: ByteArray, name: String): String {
+        deckFeedback = when {
+            com.example.secmon.core.CyberdeckLogic.isPcap(bytes) -> {
+                val parsed = com.example.secmon.core.CyberdeckLogic
+                    .parsePcap(bytes)
+                packetEvents = (parsed + packetEvents.filter {
+                    it.proto == "live" }).takeLast(2000)
+                "Imported $name: ${parsed.size} packets · " +
+                    com.example.secmon.core.CyberdeckLogic.summary(parsed) +
+                    " · headers/metadata only, payload not decoded"
+            }
+            PacketLabLogic.isBtsnoop(bytes) -> importPacketLab(bytes, name)
+            else -> "Import FAILED: $name is neither .pcap nor " +
+                "btsnoop_hci.log — capture own LAN (deck capture) or " +
+                "enable HCI snoop, then retry"
+        }
+        store.log("cyberdeck", deckFeedback)
+        autoCopyIssues("cyberdeck", "import", listOf(deckFeedback))
+        if (deckFeedback.startsWith("Imported")) packetExport()
+        return deckFeedback
+    }
+    fun importCaptureUri(uri: android.net.Uri) {
+        coreScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { appCtx.contentResolver.openInputStream(uri)
+                    ?.use { it.readBytes() } }.getOrNull() }
+            if (bytes == null)
+                deckFeedback = "Import FAILED: could not read shared file"
+            else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
+        }
+    }
+    /** v3.6.0 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+     *  Bridge-queued + watched, clipboard ISSUES. */
+    fun queueDeck(action: String, arg: String = ""): String {
+        val cmd = com.example.secmon.core.CyberdeckLogic
+            .deckCommand(action, arg)
+        val out = enqueueRemedy(cmd, "Cyberdeck $action")
+        deckFeedback = out
+        copyIssues("core", cmd, listOf(out))
+        store.log("cyberdeck", "$action: queued")
+        return out
+    }
+    fun queueDeckNmap(profile: String, scope: String): String {
+        val cmd = com.example.secmon.core.CyberdeckLogic
+            .nmapCommand(profile, scope)
+        if (cmd == null) {
+            deckFeedback = "REFUSED nmap: $scope outside own " +
+                "LAN/tailnet scope — never probed"
+            copyIssues("core", "deck nmap $profile", listOf(deckFeedback))
+            return deckFeedback
+        }
+        val out = enqueueRemedy(
+            "command -v nmap >/dev/null || pkg install -y nmap; $cmd",
+            "Cyberdeck nmap $profile")
+        deckFeedback = "$out · then Import bridge nmap"
+        copyIssues("core", cmd, listOf(deckFeedback))
+        store.log("cyberdeck", "nmap $profile $scope queued")
+        return deckFeedback
     }
     fun packetExport(): String {
         val dir = File(Environment.getExternalStoragePublicDirectory(
@@ -742,7 +804,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.5.6 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.0 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -881,6 +943,7 @@ class AppState(ctx: Context) {
         val m = CamShareLogic.redact(m0)
         remedyFeedback = m; execFeedback = m; meshFeedback = m
         guardFeedback = m; shellFeedback = m; helperFeedback = m; hashcatFeedback = m
+        deckFeedback = m
         camShareFeedback = m
     }
     fun enqueueRemedy(cmd: String, label: String): String {
@@ -1025,7 +1088,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.5.6 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.0 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1051,7 +1114,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.5.6 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.0 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
@@ -1084,6 +1147,7 @@ class AppState(ctx: Context) {
                 "bt: classic scan + Packet Lab loop (snoop import in Scan>Packet Lab)" }
             "hashcat" -> queueHashcat("status")
             "cam-share" -> queueCamShare("dashboard")
+            "cyberdeck" -> queueDeck("status")
             "caps" -> enqueueRemedy(
                 com.example.secmon.core.ConsolidatedLogic.command(
                     com.example.secmon.core.ConsolidatedLogic.tool("caps")!!),
@@ -1280,6 +1344,21 @@ class AppState(ctx: Context) {
             cmd == "bt classic" || cmd == "classic scan" || cmd == "bt scan" -> classicScan()
             cmd == "bt debug" || cmd == "ble debug" || cmd == "nrf" -> btDebug().take(1800)
             cmd == "bt export" -> scanner.classicExportJson().take(1200)
+            cmd == "deck" || cmd == "cyberdeck" ||
+                cmd == "core deck" || cmd == "deck status" ->
+                queueDeck("status")
+            cmd.startsWith("deck capture") ->
+                queueDeck("capture", cmd.removePrefix("deck capture").trim())
+            cmd.startsWith("deck nmap") -> queueDeckNmap(
+                cmd.removePrefix("deck nmap").trim()
+                    .ifBlank { "services" }, "192.168.4.0/24")
+            cmd == "deck install" -> queueDeck("install")
+            cmd == "deck hashcat" -> queueHashcat("status")
+            cmd == "deck summary" ->
+                com.example.secmon.core.CyberdeckLogic.deckSummary(
+                    packetEvents.size,
+                    ShellWatchLogic.summary(shellFlags, shellScanned),
+                    HashcatLogic.summary())
             cmd == "packetlab" || cmd == "packetlab status" ->
                 PacketLabLogic.summary(packetEvents) + "\n" + PacketLabLogic.cveVerdict(packetEvents)
             cmd == "packetlab loop" -> { packetPaused = false; packetLoopTick()
@@ -1366,7 +1445,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

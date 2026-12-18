@@ -1,0 +1,218 @@
+package com.example.secmon.core
+
+/** Virtual Cyberdeck (v3.6.0): ONE section combining Wireshark/Packet
+ *  Lab + LAN packet capture analysis + Nmap + Hashcat. Own LAN/tailnet
+ *  only (ScopeGuard), read-only capture analysis, headers/metadata only
+ *  — payloads are never decoded, no intercepting other people's
+ *  credentials, no deauth/MITM/injection. Unrooted Android cannot
+ *  promiscuous-sniff the LAN from CORE; honest lanes are: import a
+ *  pcap/btsnoop capture here (parsed on-device), or Termux `deck`
+ *  (core-tools) which uses tshark/tcpdump only where the OS permits
+ *  and otherwise reports metadata truth (ARP/connections/nmap). */
+object CyberdeckLogic {
+    const val VERSION = "3.6.0"
+    val MODULES = listOf("capture", "nmap", "hashcat", "packetlab")
+    val FILTERS = listOf("all", "tcp", "udp", "dns", "mdns", "ssdp",
+        "arp", "icmp", "tls", "http-meta")
+    const val RULES =
+        "Cyberdeck rules: own LAN/tailnet only · read-only capture " +
+        "analysis · headers/metadata only, payload never decoded · " +
+        "no credential intercept · no MITM/deauth/injection · " +
+        "hashcat own-lab hashes only."
+    const val CAPTURE_GUIDE =
+        "LAN capture, honest lanes: (1) Import .pcap here — parsed " +
+        "on-device, metadata only. (2) Termux `deck capture 30` — " +
+        "tshark/tcpdump if Android permits (usually needs root/VPN " +
+        "capture app on unrooted), else ARP/connection metadata + " +
+        "exact PENDING. (3) Bluetooth: Packet Lab btsnoop import. " +
+        "CORE never fakes a capture it did not take."
+
+    /** Nmap profiles, own scope only. Returns null outside scope. */
+    fun nmapCommand(profile: String, scope: String): String? {
+        val s = scope.trim().substringBefore(" ")
+        val host = s.substringBefore("/")
+        if (!ScopeGuard.isAuthorized(host)) return null
+        if (s.contains("/") && s.substringAfter("/") !in
+            listOf("24", "25", "26", "27", "28", "29", "30", "31", "32"))
+            return null
+        return when (profile) {
+            "discover" -> "nmap -sn -T4 $s"
+            "services" -> "nmap -sV --top-ports 100 -T4 $s"
+            "udp" -> "nmap -sU --top-ports 20 -T4 $s"
+            "os" -> "nmap -O --osscan-limit -T4 $s"
+            else -> "nmap -sV --top-ports 100 -T4 $s"
+        }
+    }
+    val NMAP_PROFILES = listOf("discover", "services", "udp", "os")
+
+    /** Termux `deck` lane command (core-tools v1.1.9+). */
+    fun deckCommand(action: String, arg: String = ""): String = when (action) {
+        "status" -> "deck status"
+        "capture" -> "deck capture " + (arg.toIntOrNull()
+            ?.coerceIn(5, 300)?.toString() ?: "30")
+        "analyze" -> "deck analyze " +
+            if (arg.isBlank()) "~/downloads/capture.pcap"
+            else "'" + arg.replace("'", "") + "'"
+        "nmap" -> "deck nmap " + arg.ifBlank { "services" }
+        "hashcat" -> "deck hashcat"
+        "install" -> "deck install"
+        else -> "deck status"
+    }
+
+    // ---- pcap (classic libpcap) metadata parser, headers only ----
+    fun isPcap(b: ByteArray): Boolean {
+        if (b.size < 24) return false
+        val m = listOf(b[0], b[1], b[2], b[3]).map { it.toInt() and 0xFF }
+        return m == listOf(0xd4, 0xc3, 0xb2, 0xa1) ||   // LE usec
+            m == listOf(0xa1, 0xb2, 0xc3, 0xd4) ||       // BE usec
+            m == listOf(0x4d, 0x3c, 0xb2, 0xa1) ||       // LE nsec
+            m == listOf(0xa1, 0xb2, 0x3c, 0x4d)          // BE nsec
+    }
+    private fun le(b: ByteArray): Boolean =
+        (b[0].toInt() and 0xFF) == 0xd4 || (b[0].toInt() and 0xFF) == 0x4d
+    private fun u32(b: ByteArray, o: Int, le: Boolean): Long =
+        if (le) (0..3).fold(0L) { a, i -> a or ((b[o + i].toLong() and 0xFF) shl (8 * i)) }
+        else (0..3).fold(0L) { a, i -> (a shl 8) or (b[o + i].toLong() and 0xFF) }
+    private fun u16be(b: ByteArray, o: Int): Int =
+        ((b[o].toInt() and 0xFF) shl 8) or (b[o + 1].toInt() and 0xFF)
+    private fun ip(b: ByteArray, o: Int): String =
+        (0..3).joinToString(".") { (b[o + it].toInt() and 0xFF).toString() }
+    private fun mac(b: ByteArray, o: Int): String =
+        (0..5).joinToString(":") { "%02x".format(b[o + it]) }
+
+    fun serviceName(port: Int): String = when (port) {
+        53 -> "dns"; 5353 -> "mdns"; 1900 -> "ssdp"; 80, 8080 -> "http-meta"
+        443, 8443 -> "tls"; 22 -> "ssh"; 2222 -> "ssh"; 8022 -> "ssh"
+        21 -> "ftp"; 23 -> "telnet"; 554 -> "rtsp"; 8008, 8009 -> "cast"
+        5555 -> "adb"; 8787, 18788 -> "core-cam"; 47821 -> "bridge"
+        else -> ""
+    }
+
+    /** Parse pcap bytes into PacketEvents (proto = tcp/udp/dns/...).
+     *  Ethernet + raw-IP linktypes; IPv4 headers only; payload bytes
+     *  are counted, never decoded or stored. */
+    fun parsePcap(bytes: ByteArray, maxEvents: Int = 2000): List<PacketEvent> {
+        if (!isPcap(bytes)) return emptyList()
+        val le = le(bytes)
+        val link = u32(bytes, 20, le).toInt()
+        val out = mutableListOf<PacketEvent>()
+        var o = 24; var seq = 0
+        while (o + 16 <= bytes.size && out.size < maxEvents) {
+            val tsSec = u32(bytes, o, le); val tsFrac = u32(bytes, o + 4, le)
+            val incl = u32(bytes, o + 8, le).toInt()
+            if (incl < 0 || o + 16 + incl > bytes.size) break
+            val pkt = bytes.copyOfRange(o + 16, o + 16 + incl)
+            seq++
+            val tsMs = tsSec * 1000 + tsFrac / 1000
+            out += decodeFrame(seq, tsMs, pkt, link)
+            o += 16 + incl
+        }
+        return out
+    }
+
+    fun decodeFrame(seq: Int, tsMs: Long, pkt: ByteArray,
+                    link: Int = 1): PacketEvent {
+        var off = 0; var ethertype = 0x0800
+        var srcMac = ""; var dstMac = ""
+        if (link == 1) { // Ethernet
+            if (pkt.size < 14) return PacketEvent(seq, tsMs, "RX", "eth",
+                "short frame", "${pkt.size}B")
+            dstMac = mac(pkt, 0); srcMac = mac(pkt, 6)
+            ethertype = u16be(pkt, 12); off = 14
+            if (ethertype == 0x8100 && pkt.size >= 18) { // VLAN tag
+                ethertype = u16be(pkt, 16); off = 18
+            }
+        } else if (link == 113 && pkt.size >= 16) { // Linux cooked
+            ethertype = u16be(pkt, 14); off = 16
+        }
+        return when (ethertype) {
+            0x0806 -> { // ARP
+                val op = if (pkt.size >= off + 8) u16be(pkt, off + 6) else 0
+                val spa = if (pkt.size >= off + 28) ip(pkt, off + 14) else "?"
+                val tpa = if (pkt.size >= off + 28) ip(pkt, off + 24) else "?"
+                PacketEvent(seq, tsMs, "RX", "arp",
+                    if (op == 1) "who-has" else if (op == 2) "is-at" else "op$op",
+                    "$spa -> $tpa", "ARP $srcMac -> $dstMac", "", spa)
+            }
+            0x0800 -> decodeIpv4(seq, tsMs, pkt, off)
+            0x86DD -> PacketEvent(seq, tsMs, "RX", "ipv6", "IPv6 frame",
+                "${pkt.size}B (headers not decoded)", "$srcMac -> $dstMac")
+            else -> PacketEvent(seq, tsMs, "RX", "eth",
+                "ethertype 0x%04x".format(ethertype), "${pkt.size}B",
+                "$srcMac -> $dstMac")
+        }
+    }
+
+    private fun decodeIpv4(seq: Int, tsMs: Long, pkt: ByteArray,
+                           off: Int): PacketEvent {
+        if (pkt.size < off + 20) return PacketEvent(seq, tsMs, "RX", "ip",
+            "short IPv4", "${pkt.size}B")
+        val ihl = (pkt[off].toInt() and 0x0F) * 4
+        val protoNum = pkt[off + 9].toInt() and 0xFF
+        val src = ip(pkt, off + 12); val dst = ip(pkt, off + 16)
+        val total = u16be(pkt, off + 2)
+        val l4 = off + ihl
+        return when (protoNum) {
+            1 -> PacketEvent(seq, tsMs, "RX", "icmp",
+                "type ${if (pkt.size > l4) pkt[l4].toInt() and 0xFF else -1}",
+                "$src -> $dst ${total}B", "ICMP header only", "", src)
+            6, 17 -> {
+                if (pkt.size < l4 + 4) return PacketEvent(seq, tsMs, "RX",
+                    if (protoNum == 6) "tcp" else "udp", "short L4",
+                    "$src -> $dst", "", "", src)
+                val sport = u16be(pkt, l4); val dport = u16be(pkt, l4 + 2)
+                val svc = serviceName(dport).ifBlank { serviceName(sport) }
+                val proto = svc.ifBlank { if (protoNum == 6) "tcp" else "udp" }
+                val flags = if (protoNum == 6 && pkt.size >= l4 + 14) {
+                    val f = pkt[l4 + 13].toInt() and 0xFF
+                    listOf(0x02 to "SYN", 0x10 to "ACK", 0x01 to "FIN",
+                        0x04 to "RST", 0x08 to "PSH")
+                        .filter { f and it.first != 0 }
+                        .joinToString(",") { it.second }
+                } else ""
+                val payload = maxOf(0, total - ihl -
+                    if (protoNum == 6 && pkt.size >= l4 + 13)
+                        ((pkt[l4 + 12].toInt() and 0xF0) shr 4) * 4 else 8)
+                PacketEvent(seq, tsMs, "RX", proto,
+                    (if (protoNum == 6) "TCP" else "UDP") +
+                        if (flags.isNotBlank()) " $flags" else "",
+                    "$src:$sport -> $dst:$dport ${total}B payload=${payload}B (not decoded)",
+                    "headers/metadata only — payload never decoded", "", src)
+            }
+            else -> PacketEvent(seq, tsMs, "RX", "ip", "proto $protoNum",
+                "$src -> $dst ${total}B", "", "", src)
+        }
+    }
+
+    fun filter(events: List<PacketEvent>, chip: String,
+               text: String): List<PacketEvent> =
+        events.filter { e ->
+            (chip == "all" || e.proto == chip ||
+                (chip == "tcp" && e.type.startsWith("TCP")) ||
+                (chip == "udp" && e.type.startsWith("UDP"))) &&
+            (text.isBlank() || e.line.contains(text, true) ||
+                e.address.contains(text, true))
+        }
+
+    /** Talker summary: counts only, own-LAN labels, no payload. */
+    fun talkers(events: List<PacketEvent>, top: Int = 8): List<String> =
+        events.filter { it.address.isNotBlank() }
+            .groupingBy { it.address }.eachCount().entries
+            .sortedByDescending { it.value }.take(top)
+            .map { "${it.key} · ${it.value} pkts" +
+                if (ScopeGuard.isAuthorized(it.key)) " · own scope"
+                else " · external (metadata only)" }
+
+    fun summary(events: List<PacketEvent>): String {
+        val byProto = events.groupBy { it.proto }.entries
+            .sortedByDescending { it.value.size }
+            .joinToString(" ") { "${it.key}=${it.value.size}" }
+        return "cyberdeck capture events=${events.size} $byProto"
+    }
+
+    fun deckSummary(packetCount: Int, shellSummary: String,
+                    hashcatSummary: String): String =
+        "CYBERDECK · capture/packetlab events=$packetCount · " +
+        "nmap own-scope profiles ${NMAP_PROFILES.joinToString("|")} · " +
+        "$hashcatSummary · shell-listener: $shellSummary"
+}

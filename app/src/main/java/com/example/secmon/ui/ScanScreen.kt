@@ -81,7 +81,8 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("digest" to "Digest", "contain" to "Contain",
+            listOf("digest" to "Digest", "cyberdeck" to "Cyberdeck",
+                "contain" to "Contain",
                 "packet" to "Packet Lab", "map" to "OSINT",
                 "network" to "Network", "pentest" to "Pentest").forEach { (id, label) ->
                 Chip(label, seg == id) { seg = id }
@@ -93,6 +94,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
                 "network" -> NetworkScreen(state)
                 "pentest" -> PentestScreen(state)
                 "packet" -> PacketLabView(state)
+                "cyberdeck" -> CyberdeckView(state)
                 "contain" -> ContainView(state)
                 else -> DigestView(state)
             }
@@ -104,7 +106,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    // v3.5.6 one-screen digest: detail tools collapsed behind tap,
+    // v3.6.0 one-screen digest: detail tools collapsed behind tap,
     // BLE section open by default, every other section a summary row.
     var showTagTools by remember { mutableStateOf(false) }
     var showSandbox by remember { mutableStateOf(false) }

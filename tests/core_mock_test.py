@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.5.6 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.6.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.5.6", (ROOT/"version.txt").read_text().strip() == "3.5.6")
+check("version 3.6.0", (ROOT/"version.txt").read_text().strip() == "3.6.0")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -194,7 +194,7 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("9 core + 32 legacy tools", len(ids)==41)
+check("9 core + 33 legacy tools", len(ids)==42)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.5.6"]:
+              "shellwatch.json","3.6.0"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.5.6", 'VERSION = "3.5.6"' in issues)
+check("issues version 3.6.0", 'VERSION = "3.6.0"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -449,7 +449,7 @@ check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLine
 check("contain detail merged cards", all(x in scan3 for x in ["ContainView","Mesh Security","Caps doctor","Fix proxy","Health — tap Fix","Attention","SAFE MODE","Setup wizard","Vault","APK Analyzer","Optimize verde"]))
 check("core family cmds", all(x in appstate for x in ['"core scan"','"core contain"','"core connect"','"core push"','"core ftp"','"core bt"','"core caps"','"core issues"','"core doctor"',"fun runConnect","fun runPush"]))
 check("old aliases kept", all(x in appstate for x in ['"mesh-guard contain"','"shellwatch contain"','"caps doctor"','"ftp cycle"','"packetlab loop"','"tool "','pipe "','bridge doctor"','"verde connect"']))
-check("legacy tools alias-kept", cons.count('CoreTool("')==41 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
+check("legacy tools alias-kept", cons.count('CoreTool("')==42 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
 mg3=(ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text()
 check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","core repair","18788","8022","2222","SimpleSSHD","8787","15557"]) and "am start" not in mg3 and "192.168.4.26" not in mg3.split("RESTART_CMD")[1].split("restartPlan")[0])
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
@@ -576,7 +576,7 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.5.6 cam-share SMS link + dashboard merged into CORE
+# v3.6.0 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -594,7 +594,7 @@ check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.5.6 digest wall-text fix
+# v3.6.0 digest wall-text fix
 _ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
 _dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
 check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
@@ -605,5 +605,18 @@ check("nrf advert behind tap", "showAdvert" in _dv and "Show nRF advert detail" 
 check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
 check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
+
+# v3.6.0 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
+_cd=(ROOT/"app/src/main/java/com/example/secmon/core/Cyberdeck.kt").read_text()
+_cds=(ROOT/"app/src/main/java/com/example/secmon/ui/CyberdeckScreen.kt").read_text()
+check("cyberdeck logic", all(x in _cd for x in ["CyberdeckLogic","parsePcap","isPcap","nmapCommand","deckCommand","ScopeGuard.isAuthorized","no credential intercept","payload never decoded","talkers"]))
+check("cyberdeck screen modules", all(x in _cds for x in ["CYBERDECK","LAN capture","Import pcap / snoop","Capture 30s","Nmap — own scope only","Hashcat — own lab only","Deck status","Top talkers"]))
+check("cyberdeck scan segment", '"cyberdeck" to "Cyberdeck"' in _ss and "CyberdeckView(state)" in _ss)
+check("cyberdeck queue+exec", all(x in _app for x in ["queueDeck","queueDeckNmap","importCapture","deckFeedback",'"cyberdeck" -> queueDeck','cmd == "deck"',"REFUSED nmap"]))
+check("cyberdeck tool registry", 'CoreTool("cyberdeck"' in cons and "core-tools-v1.1.9.zip" in cons)
+check("cyberdeck unit test", "cyberdeckLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("cyberdeck reuses lanes no dup", all(x in _cds for x in ["PacketLabLogic","HashcatLogic","queueHashcat","importBridgeNmap","packetExport"]))
+check("packetlab+hashcat kept", "PacketLabView" in _ss and 'CoreTool("caps-hashcat"' in cons)
+
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

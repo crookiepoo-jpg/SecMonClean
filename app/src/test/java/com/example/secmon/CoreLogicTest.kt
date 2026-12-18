@@ -214,7 +214,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.5.6\""))
+        assertTrue(json.contains("\"version\":\"3.6.0\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -318,7 +318,7 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.legacyTool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.anyTool("mesh-fix-verde") == null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -344,7 +344,7 @@ class CoreLogicTest {
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
         assertTrue(ConsolidatedLogic.legacyTool("hub-tags") != null)
         assertTrue(ConsolidatedLogic.legacyTool("caps-doctor") != null)
         assertTrue(ConsolidatedLogic.legacyTool("caps-docker") != null)
@@ -468,7 +468,7 @@ class CoreLogicTest {
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
         assertTrue(ConsolidatedLogic.legacyTool("ftp-scan") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun meshGuardDetectionContainment() {
@@ -489,10 +489,10 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.6"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.0"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun shellListenerFlag() {
@@ -533,10 +533,10 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.6"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.0"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun helperLifecycleAutoConnect() {
@@ -580,14 +580,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.6 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.0 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.5.6 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.6.0 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -614,7 +614,7 @@ class CoreLogicTest {
         assertEquals(listOf("scan","contain","connect","push","ftp","bt",
             "caps","issues","doctor"), ConsolidatedLogic.FAMILY)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
         assertTrue(ConsolidatedLogic.TOOLS.all { it.group == "CORE" })
         // every legacy id still resolves as an alias
         assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
@@ -729,5 +729,67 @@ class CoreLogicTest {
         assertEquals("BLE · detected: SecMon BLE advertisement scan · tap way-in",
             HubDigest.compactMeta(r))
         assertTrue(r.wayIn.isNotBlank())
+    }
+
+    @Test fun cyberdeckLogic() {
+        // scope: own LAN/tailnet only, outside refused
+        assertEquals("nmap -sV --top-ports 100 -T4 192.168.4.0/24",
+            CyberdeckLogic.nmapCommand("services", "192.168.4.0/24"))
+        assertEquals("nmap -sn -T4 100.86.112.88",
+            CyberdeckLogic.nmapCommand("discover", "100.86.112.88"))
+        assertNull(CyberdeckLogic.nmapCommand("services", "8.8.8.0/24"))
+        assertNull(CyberdeckLogic.nmapCommand("services", "192.168.4.0/16"))
+        assertEquals("deck capture 30", CyberdeckLogic.deckCommand("capture", "30"))
+        assertEquals("deck status", CyberdeckLogic.deckCommand("bogus"))
+        // synthetic pcap: 1 DNS/UDP + 1 ARP, headers only
+        fun frame(ethertype: Int, payload: ByteArray): ByteArray {
+            val f = ByteArray(14 + payload.size)
+            for (i in 0..5) { f[i] = 0xAA.toByte(); f[6 + i] = 0xBB.toByte() }
+            f[12] = (ethertype shr 8).toByte(); f[13] = ethertype.toByte()
+            payload.copyInto(f, 14); return f
+        }
+        fun ipv4(proto: Int, src: IntArray, dst: IntArray,
+                 l4: ByteArray): ByteArray {
+            val total = 20 + l4.size
+            val b = ByteArray(total)
+            b[0] = 0x45; b[2] = (total shr 8).toByte(); b[3] = total.toByte()
+            b[9] = proto.toByte()
+            src.forEachIndexed { i, v -> b[12 + i] = v.toByte() }
+            dst.forEachIndexed { i, v -> b[16 + i] = v.toByte() }
+            l4.copyInto(b, 20); return b
+        }
+        val udp = ByteArray(8 + 4)
+        udp[0] = 0xC0.toByte(); udp[1] = 0x00; udp[3] = 53
+        val dns = frame(0x0800, ipv4(17, intArrayOf(192,168,4,28),
+            intArrayOf(192,168,4,1), udp))
+        val arpBody = ByteArray(28)
+        arpBody[7] = 1
+        intArrayOf(192,168,4,28).forEachIndexed { i, v -> arpBody[14+i] = v.toByte() }
+        intArrayOf(192,168,4,1).forEachIndexed { i, v -> arpBody[24+i] = v.toByte() }
+        val arp = frame(0x0806, arpBody)
+        fun rec(f: ByteArray): ByteArray {
+            val r = ByteArray(16 + f.size)
+            r[8] = f.size.toByte(); r[12] = f.size.toByte()
+            f.copyInto(r, 16); return r
+        }
+        val hdr = ByteArray(24)
+        hdr[0] = 0xd4.toByte(); hdr[1] = 0xc3.toByte()
+        hdr[2] = 0xb2.toByte(); hdr[3] = 0xa1.toByte(); hdr[20] = 1
+        val pcap = hdr + rec(dns) + rec(arp)
+        assertTrue(CyberdeckLogic.isPcap(pcap))
+        assertFalse(CyberdeckLogic.isPcap("nope".toByteArray()))
+        val ev = CyberdeckLogic.parsePcap(pcap)
+        assertEquals(2, ev.size)
+        assertEquals("dns", ev[0].proto)
+        assertTrue(ev[0].summary.contains("192.168.4.28"))
+        assertTrue(ev[0].summary.contains("not decoded"))
+        assertEquals("arp", ev[1].proto)
+        assertEquals(1, CyberdeckLogic.filter(ev, "dns", "").size)
+        assertEquals(2, CyberdeckLogic.filter(ev, "all", "192.168").size)
+        assertTrue(CyberdeckLogic.talkers(ev).any { it.contains("own scope") })
+        assertTrue(CyberdeckLogic.summary(ev).contains("dns=1"))
+        assertTrue(CyberdeckLogic.RULES.contains("no credential intercept"))
+        assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertTrue(ConsolidatedLogic.legacyTool("cyberdeck") != null)
     }
 }

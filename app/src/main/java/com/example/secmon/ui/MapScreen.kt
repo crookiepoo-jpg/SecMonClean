@@ -59,7 +59,7 @@ import java.net.URL
 import kotlin.math.hypot
 
 /**
- * OSINT map v3.5.6 — real functionality, honest rings.
+ * OSINT map v3.6.0 — real functionality, honest rings.
  * Tap a ring/badge = cluster detail, tap a row = signal case (identity
  * confidence, timeline, case notes, export, investigate actions).
  * Pinch zoom + drag pan + double-tap zoom + +/-/reset buttons.
@@ -593,7 +593,7 @@ private fun downloadTile(url: String): Bitmap? {
         conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000; conn.readTimeout = 4000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "CORE/3.5.6 (Android)")
+        conn.setRequestProperty("User-Agent", "CORE/3.6.0 (Android)")
         if (conn.responseCode !in 200..299) null else conn.inputStream.use { input ->
             val bytes = java.io.ByteArrayOutputStream().also { out ->
                 val buf = ByteArray(8192); var total = 0
