@@ -206,7 +206,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.5.0\""))
+        assertTrue(json.contains("\"version\":\"3.5.1\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -481,7 +481,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.0"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.1"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -525,7 +525,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.0"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.1"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -572,14 +572,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.0 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.1 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.5.0 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.5.1 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -683,5 +683,36 @@ class CoreLogicTest {
             .contains("--mask"))
         assertTrue(0 in HashcatLogic.ALLOWED_MODES)
         assertFalse(22000 in HashcatLogic.ALLOWED_MODES)
+    }
+
+    @Test fun camShareLogic() {
+        assertTrue(CamShareLogic.phoneValid("+1 555 123 4567"))
+        assertFalse(CamShareLogic.phoneValid("555;rm -rf"))
+        assertFalse(CamShareLogic.phoneValid("123"))
+        assertEquals("+15551234567", CamShareLogic.phoneDigits("+1 (555) 123-4567"))
+        assertTrue(CamShareLogic.hoursValid(24))
+        assertFalse(CamShareLogic.hoursValid(999))
+        assertTrue(CamShareLogic.deviceValid("061773a05a70"))
+        assertFalse(CamShareLogic.deviceValid("xyz"))
+        assertTrue(CamShareLogic.command("dashboard").endsWith("cam-share-remote.sh dashboard"))
+        assertTrue(CamShareLogic.command("text", "+15551234567", 24)
+            .contains("cam-share-remote.sh text +15551234567 --hours 24"))
+        assertTrue(CamShareLogic.command("revoke-device", deviceId = "061773a05a70")
+            .endsWith("cam-share-remote.sh revoke-device 061773a05a70"))
+        assertTrue(CamShareLogic.command("auto").contains("scripts/cam-share/cam-share"))
+        val red = CamShareLogic.redact("link http://x/s/AbC123_-tokenXYZ done")
+        assertFalse(red.contains("AbC123"))
+        assertTrue(red.contains("/s/REDACTED"))
+        val devs = CamShareLogic.parseDevices(
+            "DEVICE id=061773a05a70 state=VIEWING consent=allow views=1 snapshots=2 last=0s-ago share=abc\n" +
+            "DEVICE id=53a72a23a3cb state=IDLE consent=cam-only views=1 snapshots=0 last=99s-ago share=abc")
+        assertEquals(2, devs.size)
+        assertEquals("VIEWING", devs[0].state)
+        assertEquals("cam-only", devs[1].consent)
+        assertTrue(CamShareLogic.consentLine().contains("explicit"))
+        assertTrue(CamShareLogic.consentLine().contains("No covert"))
+        assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
+        assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
+        assertTrue(CamShareLogic.summary().contains("revoke"))
     }
 }

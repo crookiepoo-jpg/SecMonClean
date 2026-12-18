@@ -1,0 +1,533 @@
+#!/usr/bin/env python3
+"""cam-share 1.2.0 - verde cam ONLY share link, storage+compute on verde,
+Samsung control dashboard only. Widget only.
+Dashboard: connected/viewing devices, access list, revoke per device/all.
+Consented metadata analytics ONLY on explicit Allow; Cam Only stores no
+IP/UA/meta. Public HTTPS via Tailscale Funnel auto-attempt, honest WARN
+if unavailable (viewer then needs setup, never faked public).
+Conceal/guard deferred."""
+import fcntl, hashlib, json, os, secrets, shutil, signal, socket, subprocess
+import sys, time, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VER = "1.2.0"
+HOME = os.path.expanduser("~")
+DIR = os.path.join(HOME, ".cam-share")
+STORE = os.path.join(DIR, "shares.json")
+LOG = os.path.join(DIR, "consent.log")
+SESS = os.path.join(DIR, "sessions.json")
+PORT = int(os.environ.get("CAM_SHARE_PORT", "18888"))
+CAM = os.environ.get("CAM_SHARE_CAM", "http://127.0.0.1:8788")  # verde node localhost (storage+compute on verde)
+SELF = os.path.abspath(globals().get("__file__") or os.path.join(HOME, "bin", "cam-share"))
+
+def load():
+    try: return json.load(open(STORE))
+    except Exception: return {}
+def save(d):
+    os.makedirs(DIR, exist_ok=True)
+    with open(STORE, "w") as f: json.dump(d, f, indent=1)
+    try: os.chmod(STORE, 0o600)
+    except Exception: pass
+def h(t): return hashlib.sha256(t.encode()).hexdigest()
+def issues(lines, rc=0):
+    import re as _re
+    lines = [_re.sub(r"/s/[A-Za-z0-9_\-]{8,}", "/s/REDACTED", l) for l in lines if l]
+    txt = "ISSUES cam-share v%s rc=%s\n" % (VER, rc) + "\n".join("- "+l for l in lines)
+    try:
+        p = subprocess.run(["termux-clipboard-set"], input=txt, text=True, timeout=5)
+        if p.returncode == 0:
+            print("[ISSUES copied to clipboard — paste to Bodhi]"); return
+    except Exception: pass
+    try:
+        d = os.path.expanduser("~/downloads"); os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "issues.txt"), "w").write(txt+"\n")
+        print("[ISSUES copied to ~/downloads/issues.txt — paste to Bodhi]")
+    except Exception: pass
+def run(cmd, timeout=10):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "")+(p.stderr or "")
+    except Exception as e: return 1, str(e)
+
+# ---- process ownership / stale cleanup ----
+def proc_cmdline(pid):
+    try:
+        return open("/proc/%d/cmdline" % pid, "rb").read().replace(b"\0", b" ").decode(errors="replace")
+    except Exception: return ""
+def is_camshare(pid, role=None):
+    c = proc_cmdline(pid)
+    if "cam-share" not in c: return False
+    return role is None or (" "+role) in c or c.rstrip().endswith(role)
+def find_camshare(role=None):
+    out = []
+    try: pids = [int(x) for x in os.listdir("/proc") if x.isdigit()]
+    except Exception: pids = []
+    for pid in pids:
+        if pid != os.getpid() and is_camshare(pid, role): out.append(pid)
+    return sorted(out)
+def pidfile_pid(name):
+    try: return int(open(os.path.join(DIR, name)).read().strip())
+    except Exception: return None
+def kill_pid(pid, notes, label):
+    if pid == os.getpid(): return
+    try: os.kill(pid, signal.SIGTERM)
+    except Exception: return
+    for _ in range(20):
+        try: os.kill(pid, 0); time.sleep(0.1)
+        except Exception: break
+    else:
+        try: os.kill(pid, signal.SIGKILL)
+        except Exception: pass
+    notes.append("killed stale %s pid=%d" % (label, pid))
+def port_open(port=PORT):
+    # bind-test is reliable even when a foreign listener's backlog is full
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", port)); return False
+    except OSError:
+        return True
+    finally: s.close()
+def health(timeout=2):
+    """True only if OUR current version answers /healthz."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/healthz" % PORT, timeout=timeout) as r:
+            return r.status == 200 and ("cam-share "+VER) in r.read().decode(errors="replace")
+    except Exception: return False
+def spawn(args, logname):
+    os.makedirs(DIR, exist_ok=True)
+    out = open(os.path.join(DIR, logname), "ab")
+    p = subprocess.Popen(args, stdout=out, stderr=out, stdin=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    return p.pid
+def write_pid(name, pid):
+    os.makedirs(DIR, exist_ok=True)
+    open(os.path.join(DIR, name), "w").write(str(pid))
+
+def ensure_serve():
+    """One owner: reuse only current-version healthy serve; kill stale
+    cam-share serve/watchdog duplicates + any cam-share port squatter."""
+    notes = []
+    if health():
+        # still reap duplicate stale serves/watchdogs beyond pidfile owner
+        keep = pidfile_pid("serve.pid")
+        for pid in find_camshare("serve"):
+            if pid != keep: kill_pid(pid, notes, "duplicate serve")
+        return True, "serve already UP 127.0.0.1:%d v%s" % (PORT, VER), notes
+    # unhealthy: kill every cam-share serve (stale version / wedged / no healthz)
+    for pid in find_camshare("serve"): kill_pid(pid, notes, "stale serve")
+    pf = pidfile_pid("serve.pid")
+    if pf and is_camshare(pf): kill_pid(pf, notes, "stale serve")
+    for _ in range(30):
+        if not port_open(): break
+        time.sleep(0.2)
+    if port_open():
+        return False, ("FAIL port %d still occupied by non-cam-share process — "
+                       "free it, then cam-share auto" % PORT), notes
+    wl = shutil.which("termux-wake-lock")
+    if wl: run([wl], timeout=5)
+    pid = spawn([sys.executable, SELF, "serve"], "serve.log")
+    write_pid("serve.pid", pid)
+    for _ in range(50):
+        if health(): return True, "serve UP 127.0.0.1:%d pid=%d v%s background" % (PORT, pid, VER), notes
+        if not is_camshare(pid) and proc_cmdline(pid) == "":
+            break
+        time.sleep(0.2)
+    tail = ""
+    try: tail = open(os.path.join(DIR, "serve.log")).read()[-300:].strip().replace("\n", " | ")
+    except Exception: pass
+    return False, "FAIL serve no /healthz v%s pid=%d log: %s" % (VER, pid, tail or "empty"), notes
+
+def ensure_watchdog():
+    notes = []
+    keep = pidfile_pid("watchdog.pid")
+    alive = [p for p in find_camshare("watchdog")]
+    if keep in alive:
+        for pid in alive:
+            if pid != keep: kill_pid(pid, notes, "duplicate watchdog")
+        return True, "watchdog already UP pid=%d (one owner)" % keep, notes
+    for pid in alive: kill_pid(pid, notes, "stale watchdog")
+    pid = spawn([sys.executable, SELF, "watchdog"], "watchdog.log")
+    write_pid("watchdog.pid", pid)
+    time.sleep(0.4)
+    ok = is_camshare(pid, "watchdog")
+    return ok, "watchdog UP pid=%d (one owner, restarts serve)" % pid, notes
+
+def acquire_lock(name):
+    """Hold flock for process lifetime; return fd or None if another owner."""
+    os.makedirs(DIR, exist_ok=True)
+    fd = os.open(os.path.join(DIR, name), os.O_CREAT | os.O_RDWR, 0o600)
+    try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except Exception: os.close(fd); return None
+    return fd
+
+def watchdog_loop():
+    if acquire_lock("watchdog.lock") is None:
+        print("watchdog already owned — exiting duplicate", flush=True); return 0
+    write_pid("watchdog.pid", os.getpid())
+    while True:
+        try:
+            if not health(): ensure_serve()
+        except Exception: pass
+        time.sleep(15)
+
+
+# ---- viewer sessions / dashboard (consent-first) ----
+def load_sess():
+    try: return json.load(open(SESS))
+    except Exception: return {}
+def save_sess(d):
+    os.makedirs(DIR, exist_ok=True)
+    with open(SESS, "w") as f: json.dump(d, f, indent=1)
+    try: os.chmod(SESS, 0o600)
+    except Exception: pass
+def sess_id(sid): return h(sid)[:12]
+def touch_session(sid, share_tok, kind):
+    """Functional access record only: anonymous id, times, counts.
+    No IP/UA/meta here — that is stored ONLY on explicit Allow."""
+    d = load_sess(); k = h(sid); now = int(time.time())
+    r = d.get(k) or {"id": sess_id(sid), "share": h(share_tok)[:12],
+                     "first": now, "views": 0, "snapshots": 0,
+                     "consent": "pending", "revoked": False}
+    r["last"] = now
+    if kind == "view": r["views"] = r.get("views", 0) + 1
+    if kind == "snapshot": r["snapshots"] = r.get("snapshots", 0) + 1
+    d[k] = r; save_sess(d); return r
+def session_revoked(sid):
+    if not sid: return False
+    r = load_sess().get(h(sid))
+    return bool(r and r.get("revoked"))
+def ua_label(ua):
+    ua = ua or ""
+    os_ = ("Android" if "Android" in ua else "iPhone/iOS" if "iPhone" in ua or "iPad" in ua
+           else "Windows" if "Windows" in ua else "Mac" if "Macintosh" in ua
+           else "Linux" if "Linux" in ua else "unknown-os")
+    br = ("Chrome" if "Chrome/" in ua and "Edg/" not in ua else "Edge" if "Edg/" in ua
+          else "Firefox" if "Firefox/" in ua else "Safari" if "Safari/" in ua
+          else "unknown-browser")
+    return os_, br
+def dashboard_lines():
+    now = int(time.time()); shares = load(); sess = load_sess()
+    active = [v for v in shares.values() if not v.get("revoked") and v.get("exp",0) > now]
+    viewing = [r for r in sess.values() if not r.get("revoked") and now - r.get("last",0) <= 15]
+    connected = [r for r in sess.values() if not r.get("revoked") and now - r.get("last",0) <= 300]
+    out = ["CAM-SHARE DASHBOARD v%s serve=%s watchdog=%s" % (VER, "UP" if health() else "down", "UP" if find_camshare("watchdog") else "down"),
+           "links active=%d total=%d · devices connected(5m)=%d viewing(now)=%d total=%d" % (len(active), len(shares), len(connected), len(viewing), len(sess)),
+           "consent: analytics ONLY on explicit Allow · Cam Only = no IP/UA/meta stored"]
+    out.append("[access list]")
+    if not shares: out.append("ACCESS none — create a link first")
+    for k, v in sorted(shares.items(), key=lambda kv: -kv[1].get("created",0)):
+        devs = sum(1 for r in sess.values() if r.get("share") == k[:12])
+        state = "REVOKED" if v.get("revoked") else ("EXPIRED" if v.get("exp",0) <= now else "ACTIVE")
+        out.append("ACCESS id=%s label=%s state=%s exp=%s devices=%d" % (k[:12], v.get("label","?"), state, v.get("exp"), devs))
+    out.append("[devices]")
+    if not sess: out.append("DEVICE none yet — nobody has opened the link")
+    for r in sorted(sess.values(), key=lambda r: -r.get("last",0)):
+        age = now - r.get("last",0)
+        state = "REVOKED" if r.get("revoked") else ("VIEWING" if age <= 15 else "CONNECTED" if age <= 300 else "IDLE")
+        out.append("DEVICE id=%s state=%s consent=%s views=%d snapshots=%d last=%ds-ago share=%s" % (
+            r.get("id"), state, r.get("consent","pending"), r.get("views",0), r.get("snapshots",0), age, r.get("share")))
+        m = r.get("meta") or {}
+        if r.get("consent") == "allow" and m:
+            os_, br = ua_label(m.get("ua",""))
+            bits = ["os="+os_, "browser="+br]
+            if m.get("screen"): bits.append("screen=%sx%s" % tuple(m["screen"][:2]))
+            if m.get("tz"): bits.append("tz="+str(m["tz"]))
+            if m.get("lang"): bits.append("lang="+str(m["lang"]))
+            if m.get("conn"): bits.append("conn="+str(m["conn"]))
+            b = m.get("battery") or {}
+            if b.get("level") is not None: bits.append("battery=%d%%" % round(b["level"]*100))
+            if m.get("ip"): bits.append("ip="+str(m["ip"]))
+            g = m.get("geo") or {}
+            if g.get("lat") is not None: bits.append("geo=%.4f,%.4f" % (g["lat"], g["lon"]))
+            out.append("ANALYTICS id=%s %s" % (r.get("id"), " ".join(bits)))
+    return out
+
+# ---- funnel / public ----
+def tailscale_bin(): return os.environ.get("CAM_SHARE_TAILSCALE_BIN") or shutil.which("tailscale")
+def verify_public(base):
+    if os.environ.get("CAM_SHARE_SKIP_PUBLIC_VERIFY") == "1": return True
+    try:
+        with urllib.request.urlopen(base+"/healthz", timeout=6) as r:
+            return r.status == 200 and VER in r.read().decode(errors="replace")
+    except Exception: return False
+def funnel_status(ts):
+    dns, on = "", False
+    rc, out = run([ts, "status", "--json"], timeout=8)
+    if rc == 0:
+        try: dns = (json.loads(out).get("Self") or {}).get("DNSName", "").rstrip(".")
+        except Exception: pass
+    for args in (["funnel", "status", "--json"], ["serve", "status", "--json"]):
+        rc, out = run([ts]+args, timeout=8)
+        if rc != 0: continue
+        try: d = json.loads(out)
+        except Exception: continue
+        blob = json.dumps(d)
+        if ("AllowFunnel" in blob and "true" in blob.lower()) or d.get("Funnel"): on = True
+        if not dns and isinstance(d, dict):
+            for k in d.get("Web", {}): dns = k.split(":")[0]; break
+    return dns, on
+def auto_public():
+    notes = []
+    env_base = os.environ.get("CAM_SHARE_BASE", "").rstrip("/")
+    if env_base:
+        ok = verify_public(env_base)
+        notes.append("public base from CAM_SHARE_BASE verified=%s" % ok)
+        return env_base, ok, notes
+    ts = tailscale_bin()
+    if not ts:
+        notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable; link Samsung/tailnet only")
+        notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
+        return "http://127.0.0.1:%d" % PORT, False, notes
+    rc, _ = run([ts, "funnel", "--bg", str(PORT)], timeout=20)
+    if rc != 0: rc, _ = run([ts, "funnel", str(PORT)], timeout=20)
+    dns, on = funnel_status(ts)
+    if dns and (on or rc == 0):
+        base = "https://"+dns; ok = verify_public(base)
+        notes.append("tailscale funnel %s base=%s public-verified=%s" % ("ON" if on else "attempted", base, ok))
+        if not ok: notes.append("WARN funnel set but public /healthz unverified — enable Funnel/HTTPS in Tailscale admin")
+        notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
+        return base, ok, notes
+    rc3, _ = run([ts, "serve", "--bg", str(PORT)], timeout=20)
+    if dns and rc3 == 0:
+        notes.append("WARN tailscale serve ON (tailnet only, NOT public) base=https://%s" % dns)
+        return "https://"+dns, False, notes
+    notes.append("WARN tailscale funnel/serve failed — link local only")
+    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
+    return "http://127.0.0.1:%d" % PORT, False, notes
+
+PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>
+<title>Verde Cam</title><style>body{margin:0;background:#0a0a0c;color:#fff;font-family:system-ui}
+.w{max-width:520px;margin:auto;padding:12px}.card{background:#111;border:1px solid #e0112b;border-radius:16px;padding:12px}
+img{width:100%;border-radius:12px;background:#000;aspect-ratio:4/3;object-fit:cover}
+button{background:#e0112b;color:#fff;border:0;border-radius:12px;padding:12px 16px;font-weight:700}
+.g{background:#222}.muted{color:#d3dee6;font-size:13px;line-height:1.5}</style>
+<div class=w><div class=card><h2 style='color:#3dffa8;margin:4px 0'>VERDE CAM</h2>
+<div id=consent><p class=muted>Shared camera only. Before viewing, choose:</p>
+<p class=muted><b>Allow</b> shares basic device/browser info (browser, screen, timezone, language, connection, battery if offered, location <b>only</b> if you approve the browser prompt) with the sender. <b>Cam only</b> shares nothing.</p>
+<button onclick="go(true)">Allow + View Cam</button> <button class=g onclick="go(false)">Cam Only</button></div>
+<div id=view style='display:none'><img id=im alt='verde cam'><p class=muted id=st>live snapshot</p>
+<button onclick="snap()">Refresh</button> <button class=g onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Expand</button></div>
+</div></div><script>
+const tok=location.pathname.split('/')[2];
+function snap(){const i=document.getElementById('im');i.src='/s/'+tok+'/snapshot.jpg?t='+Date.now();
+ i.onerror=()=>document.getElementById('st').textContent='cam offline — retrying';}
+async function go(allow){document.getElementById('consent').style.display='none';
+ document.getElementById('view').style.display='block';snap();setInterval(snap,2500);
+ if(!allow){fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:false})});return}let d={consent:true,ua:navigator.userAgent,lang:navigator.language,
+ tz:Intl.DateTimeFormat().resolvedOptions().timeZone,screen:[screen.width,screen.height],
+ dpr:devicePixelRatio,conn:(navigator.connection||{}).effectiveType||null};
+ try{let b=await navigator.getBattery();d.battery={level:b.level,charging:b.charging}}catch(e){}
+ const send=()=>fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+ if(navigator.geolocation){navigator.geolocation.getCurrentPosition(p=>{d.geo={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};send()},send,{timeout:5000})}else send();}
+</script>"""
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def sid(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            part = part.strip()
+            if part.startswith("csid="): return part[5:]
+        return ""
+    def send_page(self, sid):
+        body = PAGE.encode()
+        self.send_response(200); self.send_header("Content-Type", "text/html")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", "csid=%s; Path=/; Max-Age=2592000; SameSite=Lax" % sid)
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def valid(self, tok):
+        s = load().get(h(tok))
+        return bool(s and not s.get("revoked") and s.get("exp", 0) > time.time())
+    def send(self, code, body, ctype="text/plain"):
+        if isinstance(body, str): body = body.encode()
+        self.send_response(code); self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        p = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+        if p == ["healthz"]: self.send(200, "ok cam-share "+VER); return
+        if len(p) >= 2 and p[0] == "s" and self.valid(p[1]):
+            sid = self.sid() or secrets.token_urlsafe(18)
+            if session_revoked(sid): self.send(404, "device revoked"); return
+            if len(p) == 2:
+                touch_session(sid, p[1], "view"); self.send_page(sid); return
+            if p[2] == "snapshot.jpg":
+                touch_session(sid, p[1], "snapshot")
+                for ep in ("/snapshot.jpg", "/snapshot", "/camera/snapshot", "/camera.jpg"):
+                    try:
+                        data = urllib.request.urlopen(CAM+ep, timeout=4).read()
+                        if data: self.send(200, data, "image/jpeg"); return
+                    except Exception: pass
+                self.send(502, "cam offline"); return
+        self.send(404, "link expired or revoked")
+    def do_POST(self):
+        p = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+        if len(p) == 3 and p[0] == "s" and p[2] == "consent" and self.valid(p[1]):
+            try: d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except Exception: d = {}
+            sid = self.sid()
+            if sid and not session_revoked(sid):
+                r = touch_session(sid, p[1], "consent")
+                d2 = load_sess(); rec_s = d2.get(h(sid)) or r
+                if d.get("consent") is True:
+                    # explicit Allow ONLY: consented metadata analytics
+                    meta = {k: d.get(k) for k in ("ua","lang","tz","screen","dpr","conn","battery","geo") if d.get(k) is not None}
+                    meta["ip"] = self.client_address[0]
+                    rec_s["consent"] = "allow"; rec_s["meta"] = meta
+                    os.makedirs(DIR, exist_ok=True)
+                    rec = {"ts": int(time.time()), "share": h(p[1])[:12],
+                           "device": sess_id(sid), "ip": self.client_address[0], "data": d}
+                    with open(LOG, "a") as f: f.write(json.dumps(rec)+"\n")
+                else:
+                    rec_s["consent"] = "cam-only"; rec_s.pop("meta", None)
+                d2[h(sid)] = rec_s; save_sess(d2)
+            self.send(200, "ok"); return
+        self.send(404, "not found")
+
+def create(hours=24, base=None):
+    tok = secrets.token_urlsafe(24); d = load()
+    d[h(tok)] = {"label": "girlfriend", "exp": int(time.time()+hours*3600),
+                 "revoked": False, "created": int(time.time())}
+    save(d)
+    link = "%s/s/%s" % ((base or "http://127.0.0.1:%d" % PORT), tok)
+    print("OK cam-share link (cam widget only, expires %sh):" % hours); print(link)
+    try:
+        subprocess.run(["termux-clipboard-set"], input=link, text=True, timeout=5)
+        print("link copied to clipboard")
+    except Exception: pass
+    return link
+def text_intent(link, num=""):
+    uri = "sms:%s?body=%s" % (num, urllib.parse.quote("Verde cam (just the camera): "+link))
+    am = os.environ.get("CAM_SHARE_AM_BIN") or shutil.which("am") or "am"
+    rc, _ = run([am, "start", "-a", "android.intent.action.SENDTO", "-d", uri], timeout=8)
+    print("OK Messages opened prefilled — tap send" if rc == 0
+          else "WARN Messages intent failed — link on clipboard")
+    return rc == 0
+def parse_opts(a):
+    hours, rest, i = 24, [], 0
+    while i < len(a):
+        if a[i] == "--hours" and i+1 < len(a): hours = int(a[i+1]); i += 2
+        elif a[i].startswith("--hours="): hours = int(a[i].split("=", 1)[1]); i += 1
+        else: rest.append(a[i]); i += 1
+    return hours, (rest[0] if rest else "")
+def auto(a, want_text=False):
+    hours, num = parse_opts(a); notes = []
+    print("[1/4] background serve + watchdog (stale cleanup, one owner)")
+    ok, note, extra = ensure_serve()
+    for n in extra: print("OK "+n)
+    print(("OK " if ok else "")+note); notes += extra+[note]
+    if not ok: issues(notes, rc=2); return 2
+    okw, note, extra = ensure_watchdog()
+    for n in extra: print("OK "+n)
+    print(("OK " if okw else "WARN ")+note); notes += extra+[note]
+    print("[2/4] public link (Tailscale Funnel if CLI available)")
+    base, public_ok, pnotes = auto_public()
+    for n in pnotes: print(n)
+    notes += pnotes
+    print("[3/4] create cam-only link (expiry %sh, token hashed at rest)" % hours)
+    link = create(hours, base=base)
+    notes.append("link created expiry=%sh public-verified=%s base-host=%s" %
+                 (hours, public_ok, urllib.parse.urlparse(base).netloc))
+    if want_text or num:
+        print("[4/4] text intent"); text_intent(link, num)
+        notes.append("text intent opened prefilled (tap send)")
+    else:
+        print("[4/4] done — text it: cam-share text <number> · revoke: cam-share revoke")
+    issues(notes, rc=0 if public_ok else 2)
+    return 0 if public_ok else 2
+def stop_all():
+    notes = []
+    for role in ("watchdog", "serve"):
+        for pid in find_camshare(role): kill_pid(pid, notes, role)
+        pf = pidfile_pid(role+".pid")
+        if pf and is_camshare(pf): kill_pid(pf, notes, role)
+    ts = tailscale_bin()
+    if ts:
+        rc, _ = run([ts, "funnel", "--https=443", "off"], timeout=10)
+        notes.append("tailscale funnel off rc=%d" % rc)
+    for n in notes: print(n)
+    issues(notes); return 0
+def main(a):
+    cmd = a[0] if a else "status"
+    if cmd == "auto": return auto(a[1:])
+    if cmd == "text": return auto(a[1:], want_text=True)
+    if cmd == "create":
+        hours, _ = parse_opts(a[1:])
+        ok, note, extra = ensure_serve(); print(note)
+        if not ok: issues(extra+[note], rc=2); return 2
+        ensure_watchdog()
+        base, public_ok, pnotes = auto_public()
+        for n in pnotes: print(n)
+        create(hours, base=base)
+        issues(pnotes+["link created public-verified=%s" % public_ok], rc=0 if public_ok else 2)
+        return 0 if public_ok else 2
+    if cmd == "serve":
+        if acquire_lock("serve.lock") is None:
+            print("serve already owned — exiting duplicate", flush=True); return 0
+        write_pid("serve.pid", os.getpid())
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+        print("cam-share %s serving 127.0.0.1:%d -> cam %s (widget only)" % (VER, PORT, CAM), flush=True)
+        srv.serve_forever(); return 0
+    if cmd == "start":
+        ok, note, extra = ensure_serve(); print(note)
+        okw, note2, extra2 = ensure_watchdog(); print(note2)
+        issues(extra+extra2+[note, note2], rc=0 if ok else 2); return 0 if ok else 2
+    if cmd == "watchdog": return watchdog_loop()
+    if cmd == "stop": return stop_all()
+    if cmd == "dashboard":
+        lines = dashboard_lines()
+        for l in lines: print(l)
+        issues(lines[:3]); return 0
+    if cmd == "public":
+        base, ok, notes = auto_public()
+        for n in notes: print(n)
+        print("PUBLIC-VERIFIED %s base-host=%s viewer-needs-lan-tailnet=%s" % (ok, urllib.parse.urlparse(base).netloc, "no" if ok else "YES-until-setup"))
+        issues(notes, rc=0 if ok else 2); return 0 if ok else 2
+    if cmd == "revoke-device":
+        target = a[1] if len(a) > 1 else ""
+        d = load_sess(); n = 0
+        for r in d.values():
+            if r.get("id") == target and not r.get("revoked"):
+                r["revoked"] = True; n += 1
+        save_sess(d)
+        print("OK revoked device %s (%d) — that device now 404" % (target, n) if n
+              else "WARN device %s not found/already revoked" % target)
+        issues(["revoke-device %s n=%d" % (target, n)], rc=0 if n else 2)
+        return 0 if n else 2
+    if cmd == "revoke":
+        d = load(); n = 0
+        for v in d.values():
+            if not v.get("revoked"): v["revoked"] = True; n += 1
+        save(d)
+        sd = load_sess(); m = 0
+        for r in sd.values():
+            if not r.get("revoked"): r["revoked"] = True; m += 1
+        save_sess(sd)
+        print("OK revoked %d share(s) + %d device(s) — links now 404" % (n, m))
+        issues(["revoked shares=%d devices=%d" % (n, m)]); return 0
+    if cmd == "list":
+        for k, v in load().items():
+            print(k[:12], v.get("label"), "exp", v.get("exp"), "revoked", v.get("revoked"))
+        return 0
+    if cmd == "log":
+        try: print(open(LOG).read()[-4000:])
+        except Exception: print("no consented data logged yet")
+        return 0
+    if cmd == "status":
+        active = sum(1 for v in load().values()
+                     if not v.get("revoked") and v.get("exp", 0) > time.time())
+        print("cam-share %s serve=%s watchdog=%s active-links=%d" %
+              (VER, "UP" if health() else "down",
+               find_camshare("watchdog") or "down", active))
+        now = int(time.time())
+        viewing = sum(1 for r in load_sess().values() if not r.get("revoked") and now-r.get("last",0) <= 15)
+        print("viewing-now=%d devices-total=%d · dashboard: cam-share dashboard" % (viewing, len(load_sess())))
+        print("cam via Samsung tunnel %s · widget only · no CORE access" % CAM)
+        print("auto: cam-share auto [number] [--hours N] · text: cam-share text <number>")
+        return 0
+    print("cam-share %s auto|text <number>|create|start|stop|status|dashboard|public|list|revoke|revoke-device <id>|log" % VER)
+    return 0
+if __name__ == "__main__":
+    try: sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt: print("\ncam-share stopped"); sys.exit(130)

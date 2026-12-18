@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.example.secmon.core.CamShareLogic
 import com.example.secmon.core.FloatCam
 import com.example.secmon.core.VerdeLogic
 import kotlinx.coroutines.delay
@@ -30,6 +31,8 @@ fun VerdeScreen(state: AppState) {
     var frameMsg by remember { mutableStateOf("") }
     var camMode by remember { mutableStateOf("balanced") }
     var confirmAction by remember { mutableStateOf<String?>(null) }
+    var shareNumber by remember { mutableStateOf("") }
+    var shareHours by remember { mutableStateOf(CamShareLogic.DEFAULT_HOURS) }
     val vs = state.verdeState
     LaunchedEffect(Unit) {
         if (vs.phase == "IDLE") state.verdeConnect()
@@ -112,6 +115,64 @@ fun VerdeScreen(state: AppState) {
                     floatMsg = "Long-press home screen → Widgets → CORE → Verde Cam Float. " +
                         "Tap widget toggles float; it stays on home screen."
                 }, Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text("Cam-share link — SMS widget only + dashboard", color = Mx.Phosphor,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(CamShareLogic.summary(), color = Mx.Dim, fontSize = 12.sp)
+            Text(CamShareLogic.consentLine(), color = Mx.Cyan, fontSize = 12.sp)
+            Text(CamShareLogic.funnelLine(), color = Mx.Amber, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CamShareLogic.HOUR_CHOICES.forEach { h ->
+                    Chip("${h}h", shareHours == h) { shareHours = h }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ActionField("Her number", shareNumber, { shareNumber = it },
+                "TEXT LINK", { state.queueCamShare("text", shareNumber, shareHours) })
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Create link", { state.queueCamShare("create", hours = shareHours) },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Dashboard", { state.queueCamShare("dashboard") },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Status", { state.queueCamShare("status") }, Modifier.weight(1f))
+                BigButton("Public HTTPS check", { state.queueCamShare("public") },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Consented log", { state.queueCamShare("log") }, Modifier.weight(1f))
+                BigButton(if (confirmAction == "share-revoke") "TAP AGAIN: REVOKE ALL"
+                    else "Revoke all", {
+                    if (confirmAction == "share-revoke") { confirmAction = null
+                        state.queueCamShare("revoke")
+                    } else confirmAction = "share-revoke"
+                }, Modifier.weight(1f), color = Mx.Bad)
+            }
+            if (state.camShareFeedback.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(state.camShareFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            }
+            val devices = CamShareLogic.parseDevices(state.camShareFeedback)
+            if (devices.isNotEmpty()) {
+                SectionTitle("Connected / viewing devices")
+                devices.forEach { d ->
+                    Text(d.line, color = if (d.state == "VIEWING") Mx.Phosphor
+                        else Mx.Text, fontSize = 11.sp)
+                    if (d.state != "REVOKED") {
+                        BigButton("Revoke device ${d.id}",
+                            { state.queueCamShare("revoke-device", deviceId = d.id) },
+                            Modifier.fillMaxWidth(), color = Mx.Bad)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
             }
         }
         if (vs.phase == "NEED TOKEN" || vs.phase == "CONNECT FAILED") {

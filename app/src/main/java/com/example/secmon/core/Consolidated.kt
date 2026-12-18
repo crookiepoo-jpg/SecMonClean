@@ -47,6 +47,7 @@ object ConsolidatedLogic {
         CoreTool("caps-docker", "Toolchain", "Docker status", "CLI/compose/daemon truth; unrooted = remote host or proot lane", "caps", "docker", "toolchain-capabilities-v1.0.1.zip"),
         CoreTool("caps-verde", "Toolchain", "Verde host check", "ssh verde Go/Node/proot versions; Docker READY only if docker info proves daemon", "caps", "verde", "toolchain-capabilities-v1.0.1.zip"),
         CoreTool("caps-docker-alt", "Toolchain", "Docker alternatives", "Ranked: udocker, proot-distro, GitHub Actions, QEMU, Linux node later", "caps", "docker-alt", "toolchain-capabilities-v1.0.1.zip"),
+        CoreTool("cam-share", "Verde", "Cam-share link dashboard", "Verde cam widget-only SMS link: create/text/revoke/status, connected/viewing devices, access list, revoke per device/all; analytics explicit Allow only; Funnel public HTTPS honest; detail in Verde tab", "cam-share", "dashboard", "cam-share-v1.0.2.zip"),
         CoreTool("caps-hashcat", "Toolchain", "Hashcat lab", "Own-hash/lab only: identify, benchmark, safe test, wordlist/mask, verde check; detail in Pentest HASHCAT", "caps", "hashcat status", "core-tools-v1.1.6.zip"),
     )
     /** The one visible family (v3.3.0). bin/args = Termux lane where

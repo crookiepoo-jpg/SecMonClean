@@ -111,6 +111,7 @@ class AppState(ctx: Context) {
     var packetPaused by mutableStateOf(false)
     var packetFeedback by mutableStateOf("")
     var hashcatFeedback by mutableStateOf("")
+    var camShareFeedback by mutableStateOf("")
     fun packetLoopTick() {
         val live = signals.filter { it.source == Source.BLE }.take(20)
             .mapIndexed { i, sig -> PacketLabLogic.liveEvent(100000 + i,
@@ -734,7 +735,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.5.0 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.5.1 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -868,9 +869,12 @@ class AppState(ctx: Context) {
     // QUEUED->RUNNING->DONE/FAILED/STALE with output tail + timeout.
     var helperFeedback by mutableStateOf("Helper not checked yet — tap Auto-connect")
     private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
-    private fun publishJob(m: String) {
+    private fun publishJob(m0: String) {
+        // cam-share token/link never shown unnecessarily in CORE/logs
+        val m = CamShareLogic.redact(m0)
         remedyFeedback = m; execFeedback = m; meshFeedback = m
         guardFeedback = m; shellFeedback = m; helperFeedback = m; hashcatFeedback = m
+        camShareFeedback = m
     }
     fun enqueueRemedy(cmd: String, label: String): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
@@ -1014,7 +1018,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.5.0 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.5.1 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1040,6 +1044,28 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
+    /** v3.5.1 Cam-share SMS link + dashboard: queue Termux
+     *  `cam-share` via Bridge, watched, clipboard ISSUES (token
+     *  redacted). Widget only, consent-first analytics, Funnel honest. */
+    fun queueCamShare(action: String, number: String = "",
+                      hours: Int = CamShareLogic.DEFAULT_HOURS,
+                      deviceId: String = ""): String {
+        if (action == "text" && !CamShareLogic.phoneValid(number)) {
+            camShareFeedback = "PENDING cam-share: enter her number first (digits, optional +)"
+            return camShareFeedback
+        }
+        if (action == "revoke-device" && !CamShareLogic.deviceValid(deviceId)) {
+            camShareFeedback = "PENDING cam-share: tap Dashboard first, then Revoke on a device row"
+            return camShareFeedback
+        }
+        val cmd = CamShareLogic.command(action, number, hours, deviceId)
+        val out = enqueueRemedy(cmd, "Cam-share $action")
+        camShareFeedback = CamShareLogic.redact(out) +
+            " · link/token hidden in CORE (clipboard/Messages only)"
+        copyIssues("core", "cam-share $action", listOf(camShareFeedback))
+        store.log("cam-share", "$action: queued")
+        return camShareFeedback
+    }
     fun queueTool(id: String): String {
         val out = when (id) {
             "scan" -> { updateScanning(true); runLive(); runGuardScan() }
@@ -1050,6 +1076,7 @@ class AppState(ctx: Context) {
             "bt" -> { classicScan(); packetLoopTick()
                 "bt: classic scan + Packet Lab loop (snoop import in Scan>Packet Lab)" }
             "hashcat" -> queueHashcat("status")
+            "cam-share" -> queueCamShare("dashboard")
             "caps" -> enqueueRemedy(
                 com.example.secmon.core.ConsolidatedLogic.command(
                     com.example.secmon.core.ConsolidatedLogic.tool("caps")!!),
@@ -1202,6 +1229,21 @@ class AppState(ctx: Context) {
             cmd == "core issues" -> copyLastIssues()
             cmd == "core doctor" -> bridgeDoctor()
             cmd == "core cam" || cmd == "cam" -> runCam()
+            cmd == "cam-share" || cmd == "core cam-share" || cmd == "share" ->
+                queueCamShare("dashboard")
+            cmd == "cam-share auto" -> queueCamShare("auto")
+            cmd == "cam-share create" -> queueCamShare("create")
+            cmd.startsWith("cam-share text ") ->
+                queueCamShare("text", cmd.removePrefix("cam-share text ").trim())
+            cmd == "cam-share status" -> queueCamShare("status")
+            cmd == "cam-share dashboard" -> queueCamShare("dashboard")
+            cmd == "cam-share public" -> queueCamShare("public")
+            cmd == "cam-share revoke" -> queueCamShare("revoke")
+            cmd.startsWith("cam-share revoke-device ") ->
+                queueCamShare("revoke-device", deviceId =
+                    cmd.removePrefix("cam-share revoke-device ").trim())
+            cmd == "cam-share log" -> queueCamShare("log")
+            cmd == "cam-share stop" -> queueCamShare("stop")
             cmd == "float" || cmd == "cam float" || cmd == "core float" ->
                 com.example.secmon.core.FloatCam.start(appCtx)
             cmd == "float stop" || cmd == "cam float stop" ->
@@ -1317,7 +1359,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

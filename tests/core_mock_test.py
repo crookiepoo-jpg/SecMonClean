@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.4.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.5.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.4.3", (ROOT/"version.txt").read_text().strip() == "3.4.3")
+check("version 3.5.1", (ROOT/"version.txt").read_text().strip() == "3.5.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -184,7 +184,7 @@ check("carbon red theme kept", "carbon" in theme.lower() and "E0112B" in theme.u
 # v2.4.0 consolidation + recognition
 cons=(ROOT/"app/src/main/java/com/example/secmon/core/Consolidated.kt").read_text()
 ids=re.findall(r'CoreTool\("([a-z0-9-]+)"',cons)
-check("9 core + 30 legacy tools", len(ids)==39)
+check("9 core + 32 legacy tools", len(ids)==41)
 check("tool ids unique (dedupe)", len(set(ids))==len(ids))
 labels=re.findall(r'CoreTool\("[a-z0-9-]+", "[^"]+", "([^"]+)"',cons)
 check("tool labels unique (dedupe)", len(set(labels))==len(labels))
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.4.3"]:
+              "shellwatch.json","3.5.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.4.3", 'VERSION = "3.4.3"' in issues)
+check("issues version 3.5.1", 'VERSION = "3.5.1"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -439,7 +439,7 @@ check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLine
 check("contain detail merged cards", all(x in scan3 for x in ["ContainView","Mesh Security","Caps doctor","Fix proxy","Health — tap Fix","Attention","SAFE MODE","Setup wizard","Vault","APK Analyzer","Optimize verde"]))
 check("core family cmds", all(x in appstate for x in ['"core scan"','"core contain"','"core connect"','"core push"','"core ftp"','"core bt"','"core caps"','"core issues"','"core doctor"',"fun runConnect","fun runPush"]))
 check("old aliases kept", all(x in appstate for x in ['"mesh-guard contain"','"shellwatch contain"','"caps doctor"','"ftp cycle"','"packetlab loop"','"tool "','pipe "','bridge doctor"','"verde connect"']))
-check("legacy tools alias-kept", cons.count('CoreTool("')==39 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
+check("legacy tools alias-kept", cons.count('CoreTool("')==41 and "LEGACY_TOOLS" in cons and "anyTool" in cons)
 mg3=(ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text()
 check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","core cam restart","127.0.0.1","18788","100.80.21.46","8022","2222","SimpleSSHD","VERIFY PASS","VERIFY FAIL"]) and "192.168.4.26" not in mg3.split("RESTART_CMD")[1])
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
@@ -565,5 +565,23 @@ check("map no fake bearings lan not plotted", "spreadAngle" not in _map2
 mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
+
+# v3.5.1 cam-share SMS link + dashboard merged into CORE
+_cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
+_vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
+_app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_pay=(ROOT/"scripts/cam-share/cam-share").read_text()
+check("camshare logic", all(x in _cs for x in ["CamShareLogic","phoneValid","deviceValid","parseDevices","redact","PUBLIC-VERIFIED","No covert"]))
+check("camshare verde card", all(x in _vs for x in ["Cam-share link","TEXT LINK","Create link","Dashboard","Public HTTPS check","Revoke all","Revoke device","Connected / viewing devices","Consented log"]))
+check("camshare queue+exec", all(x in _app for x in ["queueCamShare","camShareFeedback",'"cam-share dashboard"','"cam-share revoke"',"revoke-device","CamShareLogic.redact"]))
+check("camshare tool registry", 'CoreTool("cam-share"' in cons)
+check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.2.0"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
+_rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+check("camshare verde compute samsung control", all(x in _rem for x in ["storage+compute on VERDE","control dashboard Samsung","migrate existing shares","cam-share.tmp","Messages opened prefilled"]) and "cam-share-remote.sh" in _cs)
+check("camshare consent only analytics", all(x in _pay for x in ["explicit Allow ONLY","cam-only","consent:false","no IP/UA/meta"]))
+check("camshare funnel honest", all(x in _pay for x in ["SETUP public HTTPS","PUBLIC-VERIFIED","viewer-needs-lan-tailnet","do not text local link"]))
+check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
+check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
