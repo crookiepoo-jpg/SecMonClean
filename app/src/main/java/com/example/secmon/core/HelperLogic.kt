@@ -1,13 +1,13 @@
 package com.example.secmon.core
 
-/** Bridge helper lifecycle (v3.6.8, current on all devices): QUEUED -> RUNNING ->
+/** Bridge helper lifecycle (v3.6.9, current on all devices): QUEUED -> RUNNING ->
  *  DONE/FAILED with timeouts, stale-job recovery and output tail on
  *  the card. Fixes the dead "watching for helper…" state: every job
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.6.8"
+    const val BRIDGE_VERSION = "3.6.9"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val HELPER_CMD = "core bridge repair"
@@ -39,6 +39,34 @@ object HelperLogic {
 
     fun isTerminal(phase: String): Boolean =
         phase in setOf("DONE", "FAILED", "STALE")
+
+    /** v3.6.9 button audit: feedback routes to the card that owns the
+     *  button only. The old publish-to-every-field let any concurrent
+     *  job (auto-repair, mesh) overwrite cam-share/hashcat/deck results
+     *  every second, so taps looked save/queued-only with no outcome. */
+    fun feedbackRoute(label: String): String = when {
+        label.startsWith("Cam-share") -> "camshare"
+        label.startsWith("Hashcat") -> "hashcat"
+        label.startsWith("Cyberdeck") -> "deck"
+        label.startsWith("Mesh contain") -> "guard"
+        label.startsWith("Shell-listener") -> "shell"
+        label.startsWith("Connect") || label.startsWith("Cam ") ||
+            label.startsWith("Helper") -> "helper"
+        else -> "general"
+    }
+    /** Visible toast for every button job: start + terminal verdict.
+     *  No button may end at a silent QUEUED/save line below the fold. */
+    fun toastLine(label: String, phase: String): String = when (phase) {
+        "QUEUED", "RUNNING" -> "▶ $label running in Termux…"
+        "DONE" -> "✓ $label done — result on card + ISSUES copied"
+        "STALE" -> "⚠ $label: helper not polling — tap Auto-connect, retry"
+        else -> "✗ $label failed — reason on card + ISSUES copied"
+    }
+    /** Duplicate-tap guard: same label already queued/running = do not
+     *  queue a second serial job behind it (helper runs one at a time;
+     *  pile-ups made every later tap look dead). */
+    fun alreadyRunning(label: String, activeLabels: List<String>): Boolean =
+        label in activeLabels
 
     fun outputTail(output: String, lines: Int = 3): String =
         output.trim().lines().filter { it.isNotBlank() }

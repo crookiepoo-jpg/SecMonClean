@@ -106,7 +106,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    // v3.6.8 one-screen digest: detail tools collapsed behind tap,
+    // v3.6.9 one-screen digest: detail tools collapsed behind tap,
     // BLE section open by default, every other section a summary row.
     var showTagTools by remember { mutableStateOf(false) }
     var showSandbox by remember { mutableStateOf(false) }
@@ -114,7 +114,7 @@ fun DigestView(state: AppState) {
     var showAdvert by remember { mutableStateOf(false) }
     var openSections by remember { mutableStateOf(setOf("BLE")) }
     val ctx = LocalContext.current
-    // v3.6.8: live NFC state every recomposition (remember{} went stale).
+    // v3.6.9: live NFC state every recomposition (remember{} went stale).
     val nfcState = run {
         val a = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
         when { a == null -> "NFC not present"; a.isEnabled -> "NFC on"; else -> "NFC off" }
@@ -152,7 +152,7 @@ fun DigestView(state: AppState) {
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
-        // v3.6.8 BLE + NFC diagnostics — always visible, remedy buttons
+        // v3.6.9 BLE + NFC diagnostics — always visible, remedy buttons
         // (was buried in collapsed detail; weak/0 read as broken).
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth()) {

@@ -124,6 +124,15 @@ fun VerdeScreen(state: AppState) {
             Text(CamShareLogic.summary(), color = Mx.Dim, fontSize = 12.sp)
             Text(CamShareLogic.consentLine(), color = Mx.Cyan, fontSize = 12.sp)
             Text(CamShareLogic.funnelLine(), color = Mx.Amber, fontSize = 12.sp)
+            // v3.6.9: verdict ABOVE the buttons — below-fold feedback
+            // made every tap look save/queued-only with no outcome.
+            if (state.camShareFeedback.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(if (state.camShareBusy) "▶ " + state.camShareFeedback
+                    else state.camShareFeedback,
+                    color = Mx.Cyan, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CamShareLogic.HOUR_CHOICES.forEach { h ->
@@ -135,9 +144,9 @@ fun VerdeScreen(state: AppState) {
                 "Text link", { state.queueCamShare("text", shareNumber, shareHours) })
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Create link", { state.queueCamShare("create", hours = shareHours) },
+                BigButton(if (state.camShareBusy) "Working…" else "Create link", { state.queueCamShare("create", hours = shareHours) },
                     Modifier.weight(1f), filled = true)
-                BigButton("Dashboard", { state.queueCamShare("dashboard") },
+                BigButton(if (state.camShareBusy) "Working…" else "Dashboard", { state.queueCamShare("dashboard") },
                     Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
@@ -155,10 +164,6 @@ fun VerdeScreen(state: AppState) {
                         state.queueCamShare("revoke")
                     } else confirmAction = "share-revoke"
                 }, Modifier.weight(1f), color = Mx.Bad)
-            }
-            if (state.camShareFeedback.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(state.camShareFeedback, color = Mx.Cyan, fontSize = 12.sp)
             }
             val devices = CamShareLogic.parseDevices(state.camShareFeedback)
             if (devices.isNotEmpty()) {

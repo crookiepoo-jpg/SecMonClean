@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // NFC tag sniff: foreground reader mode, UID + tech list only.
         runCatching {
-            // v3.6.8 NFC reader live: all techs + NDEF text/URI read +
+            // v3.6.9 NFC reader live: all techs + NDEF text/URI read +
             // armed own-tag write. SKIP_NDEF_CHECK off so NDEF is parsed.
             android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
                 { tag -> handleNfcTag(tag) },
@@ -186,6 +186,15 @@ fun SecMonApp(state: AppState) {
                 }
             }
         }
+        // v3.6.9 global action banner: last button job verdict on every
+        // tab, so no tap ends at an invisible QUEUED/save line.
+        if (state.actionFeedback.isNotBlank())
+            Text(state.actionFeedback, color = Mx.Cyan, fontSize = 12.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+                    .carbonWeave(Mx.Panel, 20f)
+                    .padding(horizontal = 14.dp, vertical = 8.dp))
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
         Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->

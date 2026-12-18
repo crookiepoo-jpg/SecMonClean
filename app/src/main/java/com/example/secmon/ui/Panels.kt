@@ -154,9 +154,10 @@ private fun ApkPanel(state: AppState) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Chip("Run jadx via Bridge", false) {
-                    val job = state.bridge.enqueue(
-                        "mkdir -p ~/jadx-out && jadx -d ~/jadx-out/${app.pkg} '${app.apkPath}' 2>&1 | tail -20")
-                    msg = "jadx queued ${job.id} — helper must be polling; output in Console"
+                    msg = state.enqueueRemedy(
+                        "mkdir -p ~/jadx-out && jadx -d ~/jadx-out/${app.pkg} '${app.apkPath}' 2>&1 | tail -20",
+                        "jadx ${app.pkg}") +
+                        " — DONE/FAILED verdict + ISSUES when finished"
                     state.store.log("apk", "jadx ${app.pkg}")
                 }
             }

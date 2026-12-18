@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Hashcat lab lane (v3.6.8): OWN hashes / lab only.
+/** Hashcat lab lane (v3.6.9): OWN hashes / lab only.
  *  Identify locally, run via Termux `caps hashcat` (core-tools lane,
  *  Bridge-queued, watched). No credential theft, no cracking other
  *  people's hashes, no network-capture modes. Wordlist/mask runs are

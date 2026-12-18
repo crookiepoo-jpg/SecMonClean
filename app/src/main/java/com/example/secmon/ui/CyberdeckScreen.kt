@@ -19,7 +19,7 @@ import com.example.secmon.core.HashcatLogic
 import com.example.secmon.core.PacketLabLogic
 import com.example.secmon.core.ShellWatchLogic
 
-/** v3.6.8 Virtual Cyberdeck: ONE section — Wireshark/Packet Lab +
+/** v3.6.9 Virtual Cyberdeck: ONE section — Wireshark/Packet Lab +
  *  LAN capture analysis + Nmap + Hashcat. Own LAN/tailnet only,
  *  read-only, headers/metadata only, no credential intercept.
  *  Reuses Packet Lab events, Pentest nmap lane, Hashcat lab lane —

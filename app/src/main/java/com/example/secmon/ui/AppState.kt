@@ -97,13 +97,13 @@ class AppState(ctx: Context) {
     var beaconOn by mutableStateOf(false)
     var tagFeedback by mutableStateOf("")
     var nfcTagText by mutableStateOf("")
-    // v3.6.8 BLE/NFC diagnostics + remedy (always-visible Digest card)
+    // v3.6.9 BLE/NFC diagnostics + remedy (always-visible Digest card)
     var radioFeedback by mutableStateOf("")
     var nfcWritePending by mutableStateOf("")
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
-    // v3.6.8 Platco PR1 read-only GATT identity probe
+    // v3.6.9 Platco PR1 read-only GATT identity probe
     var platcoProbeBusy by mutableStateOf(false)
     var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
@@ -118,6 +118,13 @@ class AppState(ctx: Context) {
     var packetFeedback by mutableStateOf("")
     var hashcatFeedback by mutableStateOf("")
     var camShareFeedback by mutableStateOf("")
+    var camShareBusy by mutableStateOf(false)
+    // v3.6.9: global action banner (every tab) + toast — button outcome
+    // is visible where Cody tapped, never only below the fold.
+    var actionFeedback by mutableStateOf("")
+    fun toast(msg: String) { runCatching {
+        android.widget.Toast.makeText(appCtx, msg.take(180),
+            android.widget.Toast.LENGTH_LONG).show() } }
     var deckFeedback by mutableStateOf("")
     fun packetLoopTick() {
         val live = signals.filter { it.source == Source.BLE }.take(20)
@@ -152,7 +159,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.6.8 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.6.9 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -185,14 +192,13 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.6.8 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.6.9 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
             .deckCommand(action, arg)
         val out = enqueueRemedy(cmd, "Cyberdeck $action")
         deckFeedback = out
-        copyIssues("core", cmd, listOf(out))
         store.log("cyberdeck", "$action: queued")
         return out
     }
@@ -209,7 +215,6 @@ class AppState(ctx: Context) {
             "command -v nmap >/dev/null || pkg install -y nmap; $cmd",
             "Cyberdeck nmap $profile")
         deckFeedback = "$out · then Import bridge nmap"
-        copyIssues("core", cmd, listOf(deckFeedback))
         store.log("cyberdeck", "nmap $profile $scope queued")
         return deckFeedback
     }
@@ -233,7 +238,10 @@ class AppState(ctx: Context) {
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     fun verdeConnect(token: String? = null, autoRepair: Boolean = true) {
-        if (verdeBusy) return; verdeBusy = true
+        if (verdeBusy) { verdeState = verdeState.copy(banner =
+            "Verde busy — current connect/command still running, wait for verdict")
+            toast("Verde busy — wait for verdict"); return }
+        verdeBusy = true
         verdeState = verdeState.copy(phase = "CONNECTING", banner = "Connecting…")
         coreScope.launch {
             verdeState = runCatching { verde.connect(token) }
@@ -248,16 +256,23 @@ class AppState(ctx: Context) {
             }
         }
     }
-    fun verdeRefresh() { if (!verdeBusy) coreScope.launch {
+    fun verdeRefresh() { if (verdeBusy) { toast("Verde busy — refresh after verdict"); return }
+        coreScope.launch {
         verdeState = runCatching { verde.refresh(verdeState) }.getOrDefault(verdeState) } }
     fun verdeCommand(label: String, path: String, json: String? = null, tokenHeader: Boolean = false) {
-        if (verdeBusy) return; verdeBusy = true
+        if (verdeBusy) { verdeState = verdeState.copy(banner =
+            "$label not sent — Verde busy, wait for verdict then tap again")
+            toast("$label not sent — Verde busy"); return }
+        verdeBusy = true; toast("▶ $label sending to verde…")
         verdeState = verdeState.copy(banner = "$label…")
         coreScope.launch {
             val r = runCatching { verde.command(path, json, tokenHeader) }.getOrNull()
             verdeState = verdeState.copy(banner =
                 if (r == null) "$label FAILED — no route" else "$label HTTP ${r.code} ${r.body.take(120)}")
             verdeBusy = false; store.log("verde", "$label HTTP ${r?.code}")
+            actionFeedback = verdeState.banner; toast(verdeState.banner)
+            copyIssues("core", "verde $label", listOf(verdeState.banner),
+                if (r != null && r.code in 200..299) 0 else 2)
             verdeRefresh()
         }
     }
@@ -339,8 +354,8 @@ class AppState(ctx: Context) {
             }.getOrDefault(false)
             if (directCleared) proxyDirty = false
         }
-        val job = bridge.enqueue(SelfAdbLogic.remedyCommand())
-        val out = SelfAdbLogic.queuedLine(job.id, directCleared)
+        val out0 = enqueueRemedy(SelfAdbLogic.remedyCommand(), "Proxy fix (self-ADB)")
+        val out = SelfAdbLogic.queuedLine("watched", directCleared) + " · " + out0
         selfFixFeedback = out; execFeedback = out
         store.log("selfadb", "proxyDirty=$proxyDirty direct=$directCleared job=${job.id}")
         coreScope.launch { delay(8000)
@@ -791,7 +806,7 @@ class AppState(ctx: Context) {
         if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
     }
     fun updateScanning(on: Boolean) {
-        // v3.6.8: Start scan requests missing radio permissions first —
+        // v3.6.9: Start scan requests missing radio permissions first —
         // without Nearby devices/location BLE silently returned 0.
         if (on) requestRadioPerms()
         scanning = on; store.scanOn = on
@@ -815,7 +830,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.6.8 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.9 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -887,7 +902,8 @@ class AppState(ctx: Context) {
     /** One-tap pentest (v1.3): the Run button itself is the own-LAN scope
      *  confirmation — label says so. No separate confirm tap to hunt for. */
     fun runPentest() {
-        if (pentestRunning) return
+        if (pentestRunning) { pentestPhase = "pentest already running — $pentestPhase"
+            toast("Pentest already running"); return }
         pentestScopeConfirmed = true
         pentestRunning = true; pentestPhase = "starting…"; pentestProgress = 0.02
         pentestStartedAt = System.currentTimeMillis()
@@ -924,9 +940,11 @@ class AppState(ctx: Context) {
     }
     fun queueDeepScan(): String {
         val cmd = pentestDeepScanCmd()
-        val job = bridge.enqueue("command -v nmap >/dev/null || pkg install -y nmap; $cmd")
-        store.log("pentest", "deep scan queued ${job.id}: $cmd")
-        return "queued ${job.id}: $cmd — helper must be polling, then Import bridge output"
+        val out = enqueueRemedy(
+            "command -v nmap >/dev/null || pkg install -y nmap; $cmd",
+            "Deep scan (nmap)")
+        store.log("pentest", "deep scan: $out")
+        return "$out — when DONE tap Import bridge nmap output"
     }
     fun importBridgeNmap(): String {
         val done = bridge.jobs.lastOrNull { it.state == "done" && it.output.contains("Nmap scan report") }
@@ -949,22 +967,45 @@ class AppState(ctx: Context) {
     // QUEUED->RUNNING->DONE/FAILED/STALE with output tail + timeout.
     var helperFeedback by mutableStateOf("Helper not checked yet — tap Auto-connect")
     private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
-    private fun publishJob(m0: String) {
+    private fun publishJob(m0: String, label: String = "") {
+        // v3.6.9 routed feedback: only the owning card updates, so a
+        // concurrent auto-repair/mesh job can no longer overwrite the
+        // cam-share/hashcat/deck result Cody is waiting on.
         // cam-share token/link never shown unnecessarily in CORE/logs
         val m = CamShareLogic.redact(m0)
-        remedyFeedback = m; execFeedback = m; meshFeedback = m
-        guardFeedback = m; shellFeedback = m; helperFeedback = m; hashcatFeedback = m
-        deckFeedback = m
-        camShareFeedback = m
+        actionFeedback = m; remedyFeedback = m; execFeedback = m
+        when (HelperLogic.feedbackRoute(label)) {
+            "camshare" -> camShareFeedback = m
+            "hashcat" -> hashcatFeedback = m
+            "deck" -> deckFeedback = m
+            "guard" -> { guardFeedback = m; meshFeedback = m }
+            "shell" -> shellFeedback = m
+            "helper" -> { helperFeedback = m; meshFeedback = m }
+            else -> meshFeedback = m
+        }
     }
     fun enqueueRemedy(cmd: String, label: String,
                       onDone: ((String, Boolean) -> Unit)? = null): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
-        if (!HelperLogic.helperAlive(bridge.helperLastSeen,
-                System.currentTimeMillis())) autoConnectBridge()
+        // v3.6.9 duplicate-tap guard: helper is serial; queueing the
+        // same job again buried the first result and made taps look dead.
+        val active = bridge.jobs.filter {
+            it.state == "queued" || it.state == "running" }
+        if (HelperLogic.alreadyRunning(label, active.map { it.label })) {
+            val dup = active.first { it.label == label }
+            val line = HelperLogic.jobLine(label, dup.id,
+                HelperLogic.phase(dup.state, dup.queuedAt, dup.startedAt,
+                    System.currentTimeMillis()), dup.exit, dup.output,
+                (System.currentTimeMillis() - dup.queuedAt) / 1000) +
+                " · already running — not queued twice"
+            publishJob(line, label); toast("▶ $label already running…")
+            return line
+        }
         val job = bridge.enqueue(cmd, label)
         val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
-        publishJob(out)
+        publishJob(out, label); toast(HelperLogic.toastLine(label, "QUEUED"))
+        if (!HelperLogic.helperAlive(bridge.helperLastSeen,
+                System.currentTimeMillis())) autoConnectBridge()
         remedyWatchers[job.id]?.cancel()
         remedyWatchers[job.id] = coreScope.launch {
             var lastPhase = ""
@@ -978,12 +1019,17 @@ class AppState(ctx: Context) {
                 val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
                     j.output, waited)
                 if (phase != lastPhase || phase == "QUEUED" || phase == "RUNNING") {
-                    publishJob(m); lastPhase = phase
+                    publishJob(m, label); lastPhase = phase
                 }
                 if (HelperLogic.isTerminal(phase)) {
                     store.log("remedy", m)
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
+                    toast(HelperLogic.toastLine(label, phase))
+                    // Terminal ISSUES (verify), never a QUEUED/save copy.
+                    // onDone owners (cam-share link-last) copy their own.
+                    if (onDone == null) copyIssues("core", label, listOf(m),
+                        if (phase == "DONE") 0 else 2)
                     onDone?.invoke(j.output, phase == "DONE")
                     break
                 }
@@ -1016,7 +1062,15 @@ class AppState(ctx: Context) {
             appCtx.startForegroundService(i) else appCtx.startService(i)
         true
     }.getOrDefault(false)
+    private var autoConnectAt = 0L
     fun autoConnectBridge(rotate: Boolean = false): String {
+        val nowMs = System.currentTimeMillis()
+        if (!rotate && nowMs - autoConnectAt < 20_000 &&
+            HelperLogic.helperAlive(bridge.helperLastSeen, nowMs))
+            return helperFeedback
+        if (!rotate && nowMs - autoConnectAt < 20_000 && autoConnectAt > 0)
+            return "Auto-connect already in flight — waiting heartbeat 47821…"
+        autoConnectAt = nowMs
         if (rotate) store.rotateToken()
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
         val dir = File(Environment.getExternalStoragePublicDirectory(
@@ -1027,7 +1081,9 @@ class AppState(ctx: Context) {
                 HelperLogic.pairingFile(store.token()))
             true
         }.getOrDefault(false)
-        runCatching {
+        // v3.6.9: pairing file is the lane; do NOT overwrite clipboard
+        // (it may hold a cam-share link) unless the file write failed.
+        if (!wrote) runCatching {
             val cm = appCtx.getSystemService(
                 android.content.ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText(
@@ -1041,7 +1097,7 @@ class AppState(ctx: Context) {
             "waiting heartbeat 47821…"
             else "PENDING Auto-connect: cannot write pairing file — " +
             "grant storage, or run: " + HelperLogic.INSTALL_CMD
-        publishJob(m); store.log("helper", "auto-connect rotate=$rotate wrote=$wrote")
+        publishJob(m, "Helper auto-connect"); store.log("helper", "auto-connect rotate=$rotate wrote=$wrote")
         coreScope.launch {
             var waited = 0
             while (waited < 60) {
@@ -1050,14 +1106,15 @@ class AppState(ctx: Context) {
                     HelperLogic.helperAlive(bridge.helperLastSeen,
                         System.currentTimeMillis())) {
                     publishJob("CONNECTED CORE<->Termux helper · " +
-                        bridge.status())
+                        bridge.status(), "Helper auto-connect")
                     store.log("helper", "CONNECTED heartbeat ${waited}s")
                     return@launch
                 }
             }
             publishJob("PENDING helper not polling after 60s — one command " +
                 "in Termux: " + HelperLogic.HELPER_CMD +
-                " · doctor: " + HelperLogic.DOCTOR_CMD)
+                " · doctor: " + HelperLogic.DOCTOR_CMD, "Helper auto-connect")
+            toast("⚠ Helper not polling — run: " + HelperLogic.HELPER_CMD)
             store.log("helper", "PENDING no heartbeat 60s")
         }
         return m
@@ -1124,7 +1181,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.6.8 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.9 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1146,32 +1203,40 @@ class AppState(ctx: Context) {
         val cmd = HashcatLogic.command(action, hash, mode, wordlist, mask)
         val out = enqueueRemedy(cmd, "Hashcat $action")
         hashcatFeedback = out
-        copyIssues("core", cmd, listOf(out))
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.6.8 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.9 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
                       hours: Int = CamShareLogic.DEFAULT_HOURS,
                       deviceId: String = ""): String {
+        if (camShareBusy) {
+            camShareFeedback = "▶ Cam-share already running — wait for " +
+                "the verdict above the buttons, then tap again (not queued twice)"
+            toast(camShareFeedback); return camShareFeedback
+        }
         if (action == "text" && !CamShareLogic.phoneValid(number)) {
             camShareFeedback = "PENDING cam-share: enter her number first (digits, optional +)"
-            return camShareFeedback
+            toast(camShareFeedback); return camShareFeedback
         }
         if (action == "revoke-device" && !CamShareLogic.deviceValid(deviceId)) {
             camShareFeedback = "PENDING cam-share: tap Dashboard first, then Revoke on a device row"
-            return camShareFeedback
+            toast(camShareFeedback); return camShareFeedback
         }
+        camShareBusy = true
+        camShareFeedback = "▶ Cam-share $action running on verde…"
+        actionFeedback = camShareFeedback
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.6.8 TEXT LINK fix: CORE (foreground) opens Messages itself
+        // v3.6.9 TEXT LINK fix: CORE (foreground) opens Messages itself
         // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
         // Termux-background am sms:?body= was unreliable. Public gate:
         // never text a local/tailnet link. Clipboard: link LAST, ISSUES
         // stored only (Copy issues button), never overwriting the link.
         val out = enqueueRemedy(cmd, "Cam-share $action") { raw, done ->
+            camShareBusy = false
             val link = CamShareLogic.extractLink(raw)
             val pub = CamShareLogic.publicVerified(raw)
             when {
@@ -1220,6 +1285,7 @@ class AppState(ctx: Context) {
                 }
             }
         }
+        if (out.contains("already running")) camShareBusy = false
         camShareFeedback = CamShareLogic.redact(out) +
             if (action == "text") " · creating public link on verde, Messages opens when ready…"
             else " · link/token hidden in CORE (clipboard/Messages only)"
@@ -1272,7 +1338,7 @@ class AppState(ctx: Context) {
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
     }
 
-    /** Platco PR1 confirm probe (v3.6.8, explicit tap): read-only GATT
+    /** Platco PR1 confirm probe (v3.6.9, explicit tap): read-only GATT
      *  Device Info manufacturer/model/PnP + Battery + HID report-map.
      *  No write/bond/notifications; pairing Settings-only on Cody tap.
      *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
@@ -1381,7 +1447,7 @@ class AppState(ctx: Context) {
         store.log("nfc", text)
         copyIssues("core", "nfc tag", listOf(tagFeedback, radioStatusLine()))
     }
-    /** v3.6.8 radio diagnostics line (BLE + NFC), Digest card + Exec. */
+    /** v3.6.9 radio diagnostics line (BLE + NFC), Digest card + Exec. */
     fun radioStatusLine(): String {
         val missing = scanner.missingRadioPerms()
         val ble = BleFixLogic.statusLine(scanner.btOn(), missing, scanner.locOn(),
@@ -1704,8 +1770,9 @@ class AppState(ctx: Context) {
             cmd == "helper doctor" -> helperDoctor()
             cmd == "issues" -> copyLastIssues()
             cmd == "helper copy" -> copyHelperCommand()
-            cmd == "shell ping" -> bridge.enqueue("echo pong").let { "queued ${it.id} (helper must be polling)" }
-            cmd.startsWith("shell run ") -> bridge.enqueue(cmd.removePrefix("shell run ")).let { "queued ${it.id}" }
+            cmd == "shell ping" -> enqueueRemedy("echo pong", "Shell ping")
+            cmd.startsWith("shell run ") -> enqueueRemedy(
+                cmd.removePrefix("shell run "), "Shell run")
             cmd == "shell cancel" -> bridge.cancel(null)
             cmd == "token rotate" -> autoConnectBridge(rotate = true)
             cmd == "scan status" -> statuses.joinToString("\n") { "${it.name}: ${it.state} — ${it.detail}" }.ifBlank { "no scan yet" }

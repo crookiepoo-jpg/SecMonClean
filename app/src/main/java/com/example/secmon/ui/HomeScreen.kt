@@ -13,7 +13,7 @@ import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 import kotlinx.coroutines.delay
 
-/** CORE v3.6.8 Home: ONE screen, no scroll. Live 3-device digest +
+/** CORE v3.6.9 Home: ONE screen, no scroll. Live 3-device digest +
  *  five buttons + Cam. Every capability stays reachable once, in
  *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
@@ -26,7 +26,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         while (true) { delay(15000); state.runLive() }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenHeader("CORE", "v3.6.8 · Samsung · verde · TV · own LAN/tailnet only")
+        ScreenHeader("CORE", "v3.6.9 · Samsung · verde · TV · own LAN/tailnet only")
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,
@@ -63,12 +63,16 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         BigButton("GUI OPS CENTER", {
-            // core-gui web dashboard (gui web in Termux); TUI: gui
-            try {
-                ctx.startActivity(android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse("http://127.0.0.1:8790/")))
-            } catch (e: Exception) { state.copyLastIssues() }
+            // v3.6.9: start gui web in Termux first (watched), then open;
+            // opening a dead localhost page was a dead button.
+            state.enqueueRemedy(
+                "command -v gui >/dev/null && (gui web 8790 >/dev/null 2>&1 & echo gui-web-starting) || echo 'PENDING core-gui not installed — unzip core-gui zip, run install, retry'",
+                "GUI ops center")
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed({ runCatching {
+                    ctx.startActivity(android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("http://127.0.0.1:8790/"))) } }, 2500)
         }, Modifier.fillMaxWidth(), color = Mx.Cyan)
         Spacer(Modifier.weight(1f))
         BigButton("Scan", {
@@ -76,7 +80,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             go("scan")
         }, Modifier.fillMaxWidth(), filled = true)
         Spacer(Modifier.height(8.dp))
-        BigButton("Contain", { go("scan:contain") },
+        BigButton("Contain", { state.runGuardContain(); go("scan:contain") },
             Modifier.fillMaxWidth(), color = Mx.Amber)
         Spacer(Modifier.height(8.dp))
         BigButton("Connect", { state.runConnect() }, Modifier.fillMaxWidth())

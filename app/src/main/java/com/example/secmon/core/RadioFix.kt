@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** BLE + NFC weak/not-working fix (v3.6.8): pure diagnostics/remedy logic.
+/** BLE + NFC weak/not-working fix (v3.6.9): pure diagnostics/remedy logic.
  *  Root causes fixed: (1) every Refresh force-restarted the BLE scan —
  *  Android throttles >5 scan starts/30s (SCAN_FAILED code 6) and returns
  *  zero results, so raw BLE read 0; one continuous low-latency scan is
@@ -12,7 +12,7 @@ package com.example.secmon.core
  *  writer, no remedy. Now: always-visible diagnostics + remedy buttons,
  *  foreground reader mode with NDEF text/URI read + own-tag write. */
 object BleFixLogic {
-    const val VERSION = "3.6.8"
+    const val VERSION = "3.6.9"
     /** Android scan-start throttle: >5 starts / 30s per app = code 6. */
     const val MIN_RESTART_MS = 8_000L
     const val STALE_MS = 45_000L
@@ -61,7 +61,7 @@ object BleFixLogic {
 }
 
 object NfcLogic {
-    const val VERSION = "3.6.8"
+    const val VERSION = "3.6.9"
     fun statusLine(present: Boolean, on: Boolean, lastTag: String,
                    writePending: String): String = when {
         !present -> "NFC not present on this device — status only, no tag reads"
