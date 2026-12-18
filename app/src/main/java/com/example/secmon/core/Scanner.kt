@@ -381,7 +381,7 @@ class Scanner(private val ctx: Context) {
         synchronized(bleDevices) { bleDevices[address] ?: bleDevices.values
             .firstOrNull { it.address.equals(address, true) } }
 
-    /** Platco PR1 identity probe (v3.6.3, explicit tap only): READ-ONLY
+    /** Platco PR1 identity probe (v3.6.5, explicit tap only): READ-ONLY
      *  GATT reads (Device Info manufacturer/model/PnP, Battery, HID
      *  info/report-map, Generic Access name/appearance). Never writes,
      *  never bonds/pairs, never enables notifications. Bonding demanded

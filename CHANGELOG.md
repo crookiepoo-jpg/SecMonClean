@@ -1,29 +1,35 @@
-## 3.6.3
+## 3.6.5
+- CI unit-test fixes helperLifecycleAutoConnect (CoreLogicTest.kt:575), bleSandboxDashboardBeaconTest (:370), issuesClipboardAndBridgeDoctor (:596): stale assertions updated to current intended behavior — BLE sandbox is read-only adverts with explicit-tap Platco read-only GATT probe only (no write/clone/spoof/replay), Bridge doctor/install are `core bridge doctor` / `core bridge install; core bridge doctor` with no mesh-guard/shellwatch lane (conceal/guard deferred). Mock regression checks added. Clipboard ISSUES preserved, no capability lost.
+
+## 3.6.5
+- Cam-share link: Approve/Allow + Cam Only removed; elaborate EULA (Terms of Service + Privacy Notice, Meta/Google-style sections, scroll-to-end + checkbox + I Agree/Decline) gates the cam widget server-side (snapshot 403 until accepted). Analytics only on EULA acceptance; decline = no cam, nothing stored. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
+
+## 3.6.5
 - Platco PR1 identity probe: Scan > Digest > BLE SANDBOX DASHBOARD detail > Probe Platco (Exec `platco probe`) — explicit-tap READ-ONLY GATT reads Device Info manufacturer/model/firmware/hardware/software/PnP ID + Battery + HID info/report-map usage + Generic Access name/appearance; controller vs Xbox confidence scored separately (advert HID 1812 + appearance remote alone = likely controller, Xbox unconfirmed; Microsoft manufacturer/PnP 0x045E + Xbox model + gamepad report-map = CONFIRMED Xbox; non-Microsoft gamepad = controller confirmed, Xbox NOT confirmed). No write/bond/notifications ever; bonding demanded = PENDING pair in Android Settings on Cody tap only; serial masked/never stored; verdict persisted + clipboard ISSUES. Conceal/guard deferred, no capability lost.
 
-## 3.6.3
+## 3.6.5
 - Samsung Bridge helper PENDING fix: Auto-connect now starts Termux helper watchdog itself via RUN_COMMAND background (no typing), helper flock one-owner + independent 5s heartbeat + robust socket send (bridge-down no longer kills helper), Boot autostart always installed, doctor drops deferred guard tools. Bridge 47821 CONNECTED Samsung first. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 
-## 3.6.3
+## 3.6.5
 - Cam-share TEXT LINK fix: CORE foreground Messages intent (smsto:+sms_body) on verde job completion, public-HTTPS gate (never text local link), link clipboard last / ISSUES stored only, number+token redacted, remote mkdir+arg parse, persisted CAM_SHARE_BASE base.txt.
 
-## 3.6.3
+## 3.6.5
 - Virtual Cyberdeck section (Scan > Cyberdeck): Wireshark/Packet Lab + LAN packet capture analysis + Nmap + Hashcat combined. Import .pcap (on-device metadata-only parser: Ethernet/ARP/IPv4/TCP/UDP/DNS/mDNS/SSDP/TLS/HTTP-meta, payload counted never decoded) or btsnoop in one picker; filters + top talkers; Termux `deck` lane (core-tools v1.1.9) status/install/capture/analyze/nmap/hashcat; Nmap profiles discover/services/udp/os own LAN/tailnet scope only (outside REFUSED); Hashcat safe test/status/benchmark/verde + identify, wordlist/mask stays Pentest own-lab gate. Exec deck|cyberdeck|core deck; All-projects cyberdeck tool (legacy 33). Own LAN/tailnet only, read-only, no credential intercept/MITM/deauth. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 
-## 3.6.3
+## 3.6.5
 - CI unit-test fix bleGroupingHidesRotatingTags (CoreLogicTest.kt:28): stale assertion expected Platco PR1 CRITICAL; Platco is Cody's Xbox controller, approved/mine, never CRITICAL since v3.5.4. Test now asserts Platco OK/mine/approved and unknown HID still CRITICAL. Mock regression check added. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 
-## 3.6.3
+## 3.6.5
 - CI compile fix MeshGuard.kt:114: shell $HOME/$PATH in RESTART_CMD escaped as Kotlin literal (\$HOME/bin:\$PATH), mock+unit regression checks. core repair unchanged. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 
-## 3.6.3
+## 3.6.5
 - Screenshot fixes: BLE distance (advert tx power ignored, Platco -78 ~8.9m not 80m), Platco PR1 approved/mine never CRITICAL, Devices KV stacked visible, cam tunnel 18788 auto-repair (core repair + retry), Connect restart = core repair (TV sshd background, no Activity/video interrupt, receiver/proxy included). Conceal/guard deferred.
 
-## v3.6.3 — Digest wall-text fix: one-screen digest first (BLE open, other sections summary rows tap-expand, compact type/detected/tap way-in meta, label/detail truncated), Tag/BLE-sandbox/Classic-BT tools collapsed behind tap detail, nRF advert raw AD behind Show nRF advert detail tap, raw BLE behind chip. No capability lost, Scan CoreStyle, conceal/guard deferred, clipboard ISSUES preserved.
+## v3.6.5 — Digest wall-text fix: one-screen digest first (BLE open, other sections summary rows tap-expand, compact type/detected/tap way-in meta, label/detail truncated), Tag/BLE-sandbox/Classic-BT tools collapsed behind tap detail, nRF advert raw AD behind Show nRF advert detail tap, raw BLE behind chip. No capability lost, Scan CoreStyle, conceal/guard deferred, clipboard ISSUES preserved.
 
-## v3.6.3 — CI unit-test fix: legacy tool count 32 (cam-share + caps-hashcat added, no capability lost), cam-share consent line explicit Allow wording. Conceal/guard deferred, clipboard ISSUES preserved.
+## v3.6.5 — CI unit-test fix: legacy tool count 32 (cam-share + caps-hashcat added, no capability lost), cam-share consent line explicit Allow wording. Conceal/guard deferred, clipboard ISSUES preserved.
 
-## v3.6.3 — Cam-share SMS link merged into CORE: Verde tab create/text/revoke/status + dashboard (connected/viewing devices, access list, revoke per device/all, consented metadata analytics explicit Allow only, Cam Only stores no IP/UA/meta, no covert tracking); bundled cam-share v1.2.0 payload (scripts/cam-share) with storage+compute on verde and Samsung control dashboard via cam-share-remote.sh queued via Bridge, public HTTPS Tailscale Funnel auto-attempt with honest setup WARN (viewer needs no LAN/tailnet once public-verified), token/link redacted in CORE feedback/ISSUES; Exec cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop; All-projects cam-share tool. Widget only, no CORE access. Scan CoreStyle, OSINT map, floating verde cam, Hashcat kept, cam tunnel 127.0.0.1:18788 only, conceal/guard deferred, clipboard ISSUES preserved, updates in place, no capability lost.
+## v3.6.5 — Cam-share SMS link merged into CORE: Verde tab create/text/revoke/status + dashboard (connected/viewing devices, access list, revoke per device/all, consented metadata analytics explicit Allow only, Cam Only stores no IP/UA/meta, no covert tracking); bundled cam-share v1.2.0 payload (scripts/cam-share) with storage+compute on verde and Samsung control dashboard via cam-share-remote.sh queued via Bridge, public HTTPS Tailscale Funnel auto-attempt with honest setup WARN (viewer needs no LAN/tailnet once public-verified), token/link redacted in CORE feedback/ISSUES; Exec cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop; All-projects cam-share tool. Widget only, no CORE access. Scan CoreStyle, OSINT map, floating verde cam, Hashcat kept, cam tunnel 127.0.0.1:18788 only, conceal/guard deferred, clipboard ISSUES preserved, updates in place, no capability lost.
 
 ## v3.5.0 — Hashcat lab lane: Pentest HASHCAT section (local hash identify MD5/NTLM/SHA1/224/256/384/512/bcrypt/crypt prefixes + mode/confidence, status/install, benchmark, safe test md5(core-lab), wordlist/mask own-lab only, verde remote check) queued via Bridge to Termux `caps hashcat` (core-tools v1.1.6); Exec caps hashcat|hashcat|core hashcat; All-projects caps-hashcat tool. Own hashes/lab only, no capture modes, no credential theft. Scan CoreStyle, OSINT map, floating verde cam kept, cam tunnel 127.0.0.1:18788 only, conceal/guard deferred, clipboard ISSUES preserved, updates in place, no capability lost.
 

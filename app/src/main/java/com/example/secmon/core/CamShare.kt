@@ -1,12 +1,13 @@
 package com.example.secmon.core
 
-/** Cam-share SMS link merged into CORE (v3.6.3): verde cam ONLY widget
+/** Cam-share SMS link merged into CORE (v3.6.5): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
- *  payload v1.2.0 pushed to verde, Bridge-watched, clipboard ISSUES).
+ *  payload v1.3.0 pushed to verde, Bridge-watched, clipboard ISSUES).
  *  Dashboard: connected/viewing devices, access list, revoke per
- *  device/all. Consented metadata analytics ONLY on explicit Allow;
- *  Cam Only stores no IP/UA/meta — no covert tracking. Public HTTPS
+ *  device/all. Viewer must accept an elaborate EULA (Terms + Privacy, no
+ *  Approve/Allow button) before the cam loads; analytics ONLY on EULA
+ *  acceptance, decline = no cam and no IP/UA/meta stored. Public HTTPS
  *  via Tailscale Funnel auto-attempt; honest WARN + setup if Funnel
  *  unavailable (viewer needs no LAN/tailnet once public-verified).
  *  Token never shown in CORE feedback/issues (redacted). */
@@ -77,12 +78,13 @@ object CamShareLogic {
     fun summary(): String =
         "Cam-share: storage+compute on verde, Samsung control dashboard · cam widget only link (create/text/revoke/status) · " +
         "dashboard connected/viewing devices + access list + revoke " +
-        "per device/all · analytics only on explicit Allow (Cam Only = " +
-        "nothing stored) · public HTTPS Funnel auto, honest setup WARN."
+        "per device/all · EULA gate in link (no Approve button) · " +
+        "analytics only on EULA acceptance · public HTTPS Funnel auto."
     fun consentLine(): String =
-        "Viewer chooses: explicit Allow = basic device/browser analytics shared " +
-        "(location only on browser prompt) · Cam Only = nothing stored. " +
-        "No covert tracking."
+        "Viewer must accept the EULA (Terms + Privacy Notice) in the link " +
+        "before the cam loads — no Approve button. Acceptance shares basic " +
+        "device/browser analytics (location only on browser prompt); " +
+        "decline = no cam, nothing stored. No covert tracking."
     fun funnelLine(): String =
         "Viewer needs no LAN/tailnet once PUBLIC-VERIFIED. If Funnel WARN: " +
         "link is Samsung/tailnet only — enable Funnel (Tailscale admin " +

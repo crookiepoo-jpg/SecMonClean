@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""cam-share 1.2.1 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.3.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
-Consented metadata analytics ONLY on explicit Allow; Cam Only stores no
+EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
 IP/UA/meta. Public HTTPS via Tailscale Funnel auto-attempt, honest WARN
 if unavailable (viewer then needs setup, never faked public).
 Conceal/guard deferred."""
@@ -10,7 +10,7 @@ import fcntl, hashlib, json, os, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.2.1"
+VER = "1.3.0"
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -183,7 +183,7 @@ def save_sess(d):
 def sess_id(sid): return h(sid)[:12]
 def touch_session(sid, share_tok, kind):
     """Functional access record only: anonymous id, times, counts.
-    No IP/UA/meta here — that is stored ONLY on explicit Allow."""
+    No IP/UA/meta here — that is stored ONLY after EULA acceptance."""
     d = load_sess(); k = h(sid); now = int(time.time())
     r = d.get(k) or {"id": sess_id(sid), "share": h(share_tok)[:12],
                      "first": now, "views": 0, "snapshots": 0,
@@ -212,7 +212,7 @@ def dashboard_lines():
     connected = [r for r in sess.values() if not r.get("revoked") and now - r.get("last",0) <= 300]
     out = ["CAM-SHARE DASHBOARD v%s serve=%s watchdog=%s" % (VER, "UP" if health() else "down", "UP" if find_camshare("watchdog") else "down"),
            "links active=%d total=%d · devices connected(5m)=%d viewing(now)=%d total=%d" % (len(active), len(shares), len(connected), len(viewing), len(sess)),
-           "consent: analytics ONLY on explicit Allow · Cam Only = no IP/UA/meta stored"]
+           "consent: EULA acceptance required before cam · analytics ONLY on EULA accept · decline = no cam, no IP/UA/meta stored"]
     out.append("[access list]")
     if not shares: out.append("ACCESS none — create a link first")
     for k, v in sorted(shares.items(), key=lambda kv: -kv[1].get("created",0)):
@@ -227,7 +227,7 @@ def dashboard_lines():
         out.append("DEVICE id=%s state=%s consent=%s views=%d snapshots=%d last=%ds-ago share=%s" % (
             r.get("id"), state, r.get("consent","pending"), r.get("views",0), r.get("snapshots",0), age, r.get("share")))
         m = r.get("meta") or {}
-        if r.get("consent") == "allow" and m:
+        if r.get("consent") in ("allow","eula") and m:
             os_, br = ua_label(m.get("ua",""))
             bits = ["os="+os_, "browser="+br]
             if m.get("screen"): bits.append("screen=%sx%s" % tuple(m["screen"][:2]))
@@ -300,30 +300,58 @@ def auto_public():
     return "http://127.0.0.1:%d" % PORT, False, notes
 
 PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>
-<title>Verde Cam</title><style>body{margin:0;background:#0a0a0c;color:#fff;font-family:system-ui}
-.w{max-width:520px;margin:auto;padding:12px}.card{background:#111;border:1px solid #e0112b;border-radius:16px;padding:12px}
+<title>Verde Cam — Terms of Service & Privacy Notice</title><style>
+body{margin:0;background:#0a0a0c;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.w{max-width:560px;margin:auto;padding:12px}.card{background:#111;border:1px solid #e0112b;border-radius:16px;padding:16px}
 img{width:100%;border-radius:12px;background:#000;aspect-ratio:4/3;object-fit:cover}
-button{background:#e0112b;color:#fff;border:0;border-radius:12px;padding:12px 16px;font-weight:700}
-.g{background:#222}.muted{color:#d3dee6;font-size:13px;line-height:1.5}</style>
+button{background:#e0112b;color:#fff;border:0;border-radius:12px;padding:13px 18px;font-weight:700;font-size:15px}
+button:disabled{background:#3a3a40;color:#9aa3ab}.g{background:#222;color:#fff}
+.muted{color:#d3dee6;font-size:13px;line-height:1.55}.eula{height:46vh;overflow-y:auto;background:#0d0d10;
+border:1px solid #333;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;color:#e8eef2}
+.eula h3{color:#3dffa8;font-size:13px;margin:14px 0 4px}.eula p{margin:0 0 8px}
+label{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;margin:12px 0}
+input[type=checkbox]{width:20px;height:20px;accent-color:#e0112b;flex:none}</style>
 <div class=w><div class=card><h2 style='color:#3dffa8;margin:4px 0'>VERDE CAM</h2>
-<div id=consent><p class=muted>Shared camera only. Before viewing, choose:</p>
-<p class=muted><b>Allow</b> shares basic device/browser info (browser, screen, timezone, language, connection, battery if offered, location <b>only</b> if you approve the browser prompt) with the sender. <b>Cam only</b> shares nothing.</p>
-<button onclick="go(true)">Allow + View Cam</button> <button class=g onclick="go(false)">Cam Only</button></div>
+<div id=consent><p class=muted><b>Terms of Service &amp; Privacy Notice</b> · Effective 2026-12-18 · Version 1.0<br>
+Please read and accept to view the shared camera. Scroll to the end, check the box, then continue.</p>
+<div class=eula id=eula><h3>1. Acceptance of Terms</h3><p>By tapping “I Agree — Continue” you accept this End User License Agreement and Privacy Notice (collectively, the “Terms”) between you and the person who sent you this link (the “Sender”). If you do not agree, tap Decline and do not use the Service. Continued viewing after acceptance constitutes ongoing agreement.</p><h3>2. The Service</h3><p>The Service provides temporary, view-only access to a single shared camera widget (“Verde Cam”). It does not provide access to the Sender’s phone, network, accounts, files, or any control functions. Access is provided as-is, may be interrupted, and may be revoked or expire at any time without notice.</p><h3>3. License Grant</h3><p>The Sender grants you a limited, personal, non-transferable, non-exclusive, revocable license to view the camera feed through this link for private, non-commercial purposes only. No other rights are granted, expressly or by implication.</p><h3>4. Link Security</h3><p>This link is a private credential intended solely for its recipient. You agree not to share, forward, publish, sell, or disclose the link or any token contained in it. You are responsible for activity occurring through your session. The Sender may expire the link, revoke your device, or revoke all devices at any time.</p><h3>5. Acceptable Use</h3><p>You agree not to: record, screenshot for redistribution, restream, or publicly display the feed; attempt to access other devices, cameras, networks, or data; probe, scan, or interfere with the Service; circumvent expiry, revocation, or access controls; or use the Service for any unlawful purpose.</p><h3>6. Privacy Notice — Data We Collect</h3><p>When you accept these Terms, the Service collects and stores on the Sender’s camera node: your IP address; browser and device information (user agent, operating system and device type as reported by your browser); screen size and pixel ratio; language and time zone; connection type; battery level and charging state if your browser provides it; the date, time, duration, and number of your viewing sessions and snapshot requests; and a session identifier stored in a cookie on your device.</p><h3>7. Location Information</h3><p>Precise location is collected only if your browser or device separately prompts you and you grant that permission. If you decline the location prompt, no location is collected, and you may still view the camera after accepting these Terms.</p><h3>8. How Data Is Used</h3><p>Collected data is used to operate and secure the Service, identify and manage connected and viewing devices, provide the Sender a dashboard of access and analytics, detect misuse, enforce revocation, and maintain service reliability. Data is made available to the Sender. It is not sold. It is not used for advertising.</p><h3>9. Retention and Your Choices</h3><p>Session and analytics records are retained on the Sender’s equipment until the Sender deletes or revokes them. Declining these Terms prevents camera access and no analytics record is created. You may stop using the Service at any time; to request deletion of your session data, contact the Sender.</p><h3>10. Cookies and Similar Technologies</h3><p>The Service uses a single first-party session cookie to recognize your device session, enforce revocation, and display viewing status on the Sender’s dashboard. Blocking cookies may prevent the Service from working.</p><h3>11. Content and Privacy of Others</h3><p>The camera may capture images of people, property, and surroundings. You agree to respect the privacy of anyone shown and not to use, disclose, or distribute images except as permitted by law and the Sender.</p><h3>12. Availability and Changes</h3><p>The Sender may modify, suspend, or discontinue the Service, these Terms, or your access at any time. Material changes to these Terms will be presented through the Service; continued use after changes are presented constitutes acceptance.</p><h3>13. Disclaimer of Warranties</h3><p>THE SERVICE IS PROVIDED “AS IS” AND “AS AVAILABLE,” WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. The Sender does not warrant uninterrupted, secure, or error-free operation.</p><h3>14. Limitation of Liability</h3><p>TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE SENDER IS NOT LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF DATA, ARISING FROM YOUR USE OF OR INABILITY TO USE THE SERVICE.</p><h3>15. Termination</h3><p>Your license terminates automatically when the link expires, when the Sender revokes access, or if you breach these Terms. Sections concerning privacy, acceptable use, disclaimers, and liability survive termination.</p><h3>16. General</h3><p>If any provision of these Terms is held unenforceable, the remaining provisions remain in effect. These Terms are the entire agreement between you and the Sender regarding the Service. Questions about these Terms or your data should be directed to the Sender.</p><p><b>End of Terms.</b></p></div>
+<label><input type=checkbox id=agree disabled onchange="document.getElementById('ok').disabled=!this.checked">
+<span>I have read and agree to the Terms of Service &amp; Privacy Notice, including the collection and use of device, browser, session, and analytics data described above.</span></label>
+<button id=ok disabled onclick="go()">I Agree — Continue</button>
+<button class=g onclick="decline()">Decline</button>
+<p class=muted id=hint>Scroll to the end of the Terms to enable agreement.</p></div>
 <div id=view style='display:none'><img id=im alt='verde cam'><p class=muted id=st>live snapshot</p>
 <button onclick="snap()">Refresh</button> <button class=g onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Expand</button></div>
 </div></div><script>
 const tok=location.pathname.split('/')[2];
+const box=document.getElementById('eula');
+function chk(){if(box.scrollTop+box.clientHeight>=box.scrollHeight-24){
+ document.getElementById('agree').disabled=false;
+ document.getElementById('hint').textContent='You may now check the box and continue.'}}
+box.addEventListener('scroll',chk);chk();
 function snap(){const i=document.getElementById('im');i.src='/s/'+tok+'/snapshot.jpg?t='+Date.now();
  i.onerror=()=>document.getElementById('st').textContent='cam offline — retrying';}
-async function go(allow){document.getElementById('consent').style.display='none';
- document.getElementById('view').style.display='block';snap();setInterval(snap,2500);
- if(!allow){fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:false})});return}let d={consent:true,ua:navigator.userAgent,lang:navigator.language,
+function decline(){document.getElementById('consent').innerHTML=
+ '<p class=muted>You declined the Terms. Camera access was not granted and no analytics data was collected.</p>';
+ fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({consent:'declined'})});}
+async function go(){if(!document.getElementById('agree').checked)return;
+ let d={consent:'eula',eula_version:'1.0',ua:navigator.userAgent,lang:navigator.language,
  tz:Intl.DateTimeFormat().resolvedOptions().timeZone,screen:[screen.width,screen.height],
  dpr:devicePixelRatio,conn:(navigator.connection||{}).effectiveType||null};
  try{let b=await navigator.getBattery();d.battery={level:b.level,charging:b.charging}}catch(e){}
- const send=()=>fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
- if(navigator.geolocation){navigator.geolocation.getCurrentPosition(p=>{d.geo={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};send()},send,{timeout:5000})}else send();}
+ const send=()=>fetch('/s/'+tok+'/consent',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(d)}).then(()=>{document.getElementById('consent').style.display='none';
+  document.getElementById('view').style.display='block';snap();setInterval(snap,2500);});
+ if(navigator.geolocation){navigator.geolocation.getCurrentPosition(
+  p=>{d.geo={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};send()},
+  send,{timeout:5000})}else send();}
 </script>"""
+
+def eula_accepted(sid):
+    if not sid: return False
+    r = load_sess().get(h(sid)) or {}
+    return r.get("consent") in ("eula", "allow") and not r.get("revoked")
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -357,6 +385,8 @@ class H(BaseHTTPRequestHandler):
             if len(p) == 2:
                 touch_session(sid, p[1], "view"); self.send_page(sid); return
             if p[2] == "snapshot.jpg":
+                if not eula_accepted(sid):
+                    self.send(403, "EULA acceptance required"); return
                 touch_session(sid, p[1], "snapshot")
                 for ep in ("/snapshot.jpg", "/snapshot", "/camera/snapshot", "/camera.jpg"):
                     try:
@@ -374,17 +404,18 @@ class H(BaseHTTPRequestHandler):
             if sid and not session_revoked(sid):
                 r = touch_session(sid, p[1], "consent")
                 d2 = load_sess(); rec_s = d2.get(h(sid)) or r
-                if d.get("consent") is True:
-                    # explicit Allow ONLY: consented metadata analytics
+                if d.get("consent") in ("eula", True):
+                    # EULA acceptance ONLY: consented metadata analytics
                     meta = {k: d.get(k) for k in ("ua","lang","tz","screen","dpr","conn","battery","geo") if d.get(k) is not None}
                     meta["ip"] = self.client_address[0]
-                    rec_s["consent"] = "allow"; rec_s["meta"] = meta
+                    rec_s["consent"] = "eula"; rec_s["meta"] = meta
+                    rec_s["eula_version"] = d.get("eula_version", "1.0")
                     os.makedirs(DIR, exist_ok=True)
                     rec = {"ts": int(time.time()), "share": h(p[1])[:12],
                            "device": sess_id(sid), "ip": self.client_address[0], "data": d}
                     with open(LOG, "a") as f: f.write(json.dumps(rec)+"\n")
                 else:
-                    rec_s["consent"] = "cam-only"; rec_s.pop("meta", None)
+                    rec_s["consent"] = "declined"; rec_s.pop("meta", None)
                 d2[h(sid)] = rec_s; save_sess(d2)
             self.send(200, "ok"); return
         self.send(404, "not found")

@@ -214,7 +214,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.6.3\""))
+        assertTrue(json.contains("\"version\":\"3.6.5\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -367,7 +367,7 @@ class CoreLogicTest {
             mapOf("b8:c0:65:94:f1:35" to BleDashboardLogic.PLATCO_LABEL))
         assertEquals(BleDashboardLogic.PLATCO_LABEL, labelled[0].label)
         assertTrue(BleDashboardLogic.summary(rows, false).contains("Platco"))
-        assertTrue(BleDashboardLogic.SANDBOX_RULES.any { "no connect/write/clone/spoof/replay" in it })
+        assertTrue(BleDashboardLogic.SANDBOX_RULES.any { "no write/clone/spoof/replay" in it && "Platco probe = explicit-tap read-only GATT only" in it })
         assertTrue(BleDashboardLogic.beaconTestPlan().any { "auto-off" in it })
         assertTrue(BleDashboardLogic.beaconTestPlan().any { "never spoof/clone" in it })
         assertEquals(30, BleDashboardLogic.BEACON_TEST_SECONDS)
@@ -489,7 +489,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.3"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.5"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -533,7 +533,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.3"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.5"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -572,8 +572,9 @@ class CoreLogicTest {
             HelperLogic.backoffSec(10) == 60)
         assertTrue(HelperLogic.helperLine(true, 0, t0, 1, 0)
             .contains("HELPER PENDING"))
-        assertTrue(HelperLogic.DOCTOR_CMD.contains("~/bin/mesh-guard"))
-        assertTrue(HelperLogic.INSTALL_CMD.contains("shellwatch-v1.0.1.zip"))
+        assertFalse(HelperLogic.DOCTOR_CMD.contains("mesh-guard"))
+        assertEquals("core bridge install; core bridge doctor", HelperLogic.INSTALL_CMD)
+        assertFalse(HelperLogic.INSTALL_CMD.contains("shellwatch"))
     }
 
     @Test fun issuesClipboardAndBridgeDoctor() {
@@ -582,18 +583,19 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.3 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.5 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.6.3 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.6.5 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
-        assertTrue(HelperLogic.INSTALL_CMD.contains("mesh-guard-v1.1.3.zip"))
+        assertEquals("core bridge install; core bridge doctor", HelperLogic.INSTALL_CMD)
+        assertFalse(HelperLogic.INSTALL_CMD.contains("mesh-guard"))
     }
 
     @Test fun verdeLiveDigestAndTools() {
@@ -719,12 +721,13 @@ class CoreLogicTest {
         assertEquals(2, devs.size)
         assertEquals("VIEWING", devs[0].state)
         assertEquals("cam-only", devs[1].consent)
-        assertTrue(CamShareLogic.consentLine().contains("explicit"))
+        assertTrue(CamShareLogic.consentLine().contains("EULA"))
+        assertTrue(CamShareLogic.consentLine().contains("no Approve"))
         assertTrue(CamShareLogic.consentLine().contains("No covert"))
         assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
         assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
         assertTrue(CamShareLogic.summary().contains("revoke"))
-        // v3.6.3 TEXT LINK fix: public gate + link extract + redaction
+        // v3.6.5 TEXT LINK fix: public gate + link extract + redaction
         assertTrue(CamShareLogic.publicVerified("public-verified=True"))
         assertFalse(CamShareLogic.publicVerified("public-verified=False"))
         assertEquals("https://h.example/s/AbC123_-x",
