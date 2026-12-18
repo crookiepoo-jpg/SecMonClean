@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Cam-share SMS link merged into CORE (v3.5.4): verde cam ONLY widget
+/** Cam-share SMS link merged into CORE (v3.5.5): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
  *  payload v1.2.0 pushed to verde, Bridge-watched, clipboard ISSUES).

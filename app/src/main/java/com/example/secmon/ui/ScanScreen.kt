@@ -104,7 +104,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    // v3.5.4 one-screen digest: detail tools collapsed behind tap,
+    // v3.5.5 one-screen digest: detail tools collapsed behind tap,
     // BLE section open by default, every other section a summary row.
     var showTagTools by remember { mutableStateOf(false) }
     var showSandbox by remember { mutableStateOf(false) }

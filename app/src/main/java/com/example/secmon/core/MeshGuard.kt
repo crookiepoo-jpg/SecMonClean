@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Mesh Security (v3.5.4): detection + containment for the 3-device
+/** Mesh Security (v3.5.5): detection + containment for the 3-device
  *  mesh — Samsung A42 parent, verde server node, BeyondTV5 TV. One
  *  owner (mesh-guard Termux tool + this card), extends connect/mesh,
  *  no competing watchdog, no shield/gate resurrection. Own devices
@@ -104,14 +104,14 @@ object MeshGuardLogic {
     }
 
 
-    /** v3.5.4 Contain/Connect restart + verify. Cam lane is ONE owner
+    /** v3.5.5 Contain/Connect restart + verify. Cam lane is ONE owner
      *  `core cam restart`: control/health/restart/watchdog ONLY over
      *  Tailscale SSH :8022 to verde tailnet 100.86.112.88 (MagicDNS
      *  verde), verified at Samsung tunnel end 127.0.0.1:18788. No LAN
      *  cam path. TV sshd :8022 via SimpleSSHD :2222 tailnet/LAN.
      *  ADB flagged only, left running: no adb-off, ever. */
     val RESTART_CMD: String =
-        "export PATH=\"$HOME/bin:$PATH\"; " +
+        "export PATH=\"\$HOME/bin:\$PATH\"; " +
         "echo 'ADB flagged only, left running'; " +
         "core repair || ~/bin/core repair || " +
         "echo 'WARN core repair failed — install core-tools v1.1.7, check Tailscale'"
@@ -125,7 +125,7 @@ object MeshGuardLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.5.4\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.5.5\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")

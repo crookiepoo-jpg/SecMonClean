@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.5.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.5.5 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.5.4", (ROOT/"version.txt").read_text().strip() == "3.5.4")
+check("version 3.5.5", (ROOT/"version.txt").read_text().strip() == "3.5.5")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -367,7 +367,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.5.4"]:
+              "shellwatch.json","3.5.5"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -423,7 +423,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.5.4", 'VERSION = "3.5.4"' in issues)
+check("issues version 3.5.5", 'VERSION = "3.5.5"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -449,7 +449,7 @@ check("legacy tools alias-kept", cons.count('CoreTool("')==41 and "LEGACY_TOOLS"
 mg3=(ROOT/"app/src/main/java/com/example/secmon/core/MeshGuard.kt").read_text()
 check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","core repair","18788","8022","2222","SimpleSSHD","8787","15557"]) and "am start" not in mg3 and "192.168.4.26" not in mg3.split("RESTART_CMD")[1].split("restartPlan")[0])
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
-check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate)
+check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate and r'\$HOME/bin:\$PATH' in mg3 and '"$HOME' not in mg3)
 check("unit tests v3 counts", "coreFamilySimplifiedNoCapabilityLost" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 # v3.4.0 cam via Tailscale SSH tunnel only, no LAN cam probe
 home4=(ui/"HomeScreen.kt").read_text(); app4=(ui/"AppState.kt").read_text()
@@ -572,7 +572,7 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.5.4 cam-share SMS link + dashboard merged into CORE
+# v3.5.5 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -590,7 +590,7 @@ check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.5.4 digest wall-text fix
+# v3.5.5 digest wall-text fix
 _ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
 _dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
 check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
