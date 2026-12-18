@@ -13,6 +13,19 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
+    const val TIMEOUT_SEC = 75  // v3.7.2 fast-fail cap (verde budget 40s + ssh 55s)
+    /** Stage progress while the verde job runs (output arrives at
+     *  end, so CORE shows honest stage + countdown, never a bare
+     *  RUNNING 113s/300s hang). */
+    fun progressLine(elapsedSec: Long): String {
+        val stage = when {
+            elapsedSec < 8 -> "ssh to verde + payload check"
+            elapsedSec < 25 -> "public route: funnel/persisted base"
+            elapsedSec < 50 -> "public route: verified tunnel fallback"
+            else -> "finishing — fast-fail verdict at ${TIMEOUT_SEC}s"
+        }
+        return "stage: $stage · ${elapsedSec}s/${TIMEOUT_SEC}s hard cap · Cancel below stops it"
+    }
     val HOUR_CHOICES = listOf(1, 24, 72)
     const val REMOTE =
         "bash ~/downloads/secmon-clean/scripts/cam-share/cam-share-remote.sh "

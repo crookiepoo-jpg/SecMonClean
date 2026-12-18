@@ -34,7 +34,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     fun sweepStale(nowMs: Long = System.currentTimeMillis()): Int {
         var swept = 0
         jobs.forEach { j ->
-            when (HelperLogic.phase(j.state, j.queuedAt, j.startedAt, nowMs)) {
+            when (HelperLogic.phase(j.state, j.queuedAt, j.startedAt, nowMs,
+                    HelperLogic.runTimeoutFor(j.label))) {
                 "STALE" -> { j.state = "failed"; j.finishedAt = nowMs
                     j.output = "STALE queued — helper not polling; " +
                         "failed safe, not executed late. Run: " +
@@ -43,7 +44,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                 "FAILED" -> if (j.state == "running") {
                     j.state = "failed"; j.finishedAt = nowMs
                     if (j.output.isBlank()) j.output =
-                        "RUN TIMEOUT ${HelperLogic.RUN_TIMEOUT_SEC}s — " +
+                        "RUN TIMEOUT ${HelperLogic.runTimeoutFor(j.label)}s — " +
                         "helper died mid-job? doctor: " + HelperLogic.DOCTOR_CMD
                     store.log("shell", "timeout ${j.id} failed"); swept++ }
             }

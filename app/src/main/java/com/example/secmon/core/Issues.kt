@@ -5,7 +5,7 @@ package com.example.secmon.core
  *  EXPOSED/WARN/FAILED lines only, exact next fix. Secrets, tokens and
  *  proxy values are redacted, never copied. */
 object IssuesLogic {
-    const val VERSION = "3.7.1"
+    const val VERSION = "3.7.2"
     private val issueRe = Regex(
         "(EXPOSED|WARN|FAILED|FAIL|PENDING|MISSING|WEAK|UNKNOWN|REFUSED|" +
             "UNREACHABLE|SHELL-LISTENER|WEB-SHELL|VERIFY|fix:|next:)",

@@ -32,7 +32,7 @@ fi
 # on EVERY tap (dashboard/status included) made buttons look dead.
 LOCAL_HASH=$(sha256sum "$PAYLOAD" 2>/dev/null | awk '{print $1}')
 # shellcheck disable=SC2086
-REMOTE_STATE=$(ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && chmod 700 ~/.cam-share; sha256sum ~/bin/cam-share 2>/dev/null | awk "{print \$1}"; test -f ~/.cam-share/shares.json && echo store || echo nostore' 2>/dev/null)
+REMOTE_STATE=$(timeout -k 3 12 ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && chmod 700 ~/.cam-share; sha256sum ~/bin/cam-share 2>/dev/null | awk "{print \$1}"; test -f ~/.cam-share/shares.json && echo store || echo nostore' 2>/dev/null)
 REMOTE_HASH=$(printf '%s\n' "$REMOTE_STATE" | sed -n '1p')
 REMOTE_STORE=$(printf '%s\n' "$REMOTE_STATE" | sed -n '2p')
 if [ -n "$LOCAL_HASH" ] && [ "$LOCAL_HASH" = "$REMOTE_HASH" ]; then
@@ -59,6 +59,23 @@ else
 fi
 
 echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
+# v3.7.2 hang fix: hard cap every verde ssh (was unbounded — a wedged
+# tunnel/public search hung the CORE job to 113s+/300s). timeout(1)
+# kills ssh at 55s; progress heartbeat every 5s so the job log shows
+# life; fast-fail verdict below on rc=124.
+run_ssh() { # run_ssh <remote-cmd> ; stdout captured by caller
+  local tmp; tmp=$(mktemp)
+  timeout -k 5 55 ssh $SSH_OPTS "$VERDE_HOST" "$1" >"$tmp" 2>&1 &
+  local pid=$! waited=0
+  while kill -0 $pid 2>/dev/null; do
+    sleep 5; waited=$((waited+5))
+    kill -0 $pid 2>/dev/null && echo "[progress] verde $ACTION running ${waited}s/55s hard cap…" >&2
+  done
+  wait $pid; local rc=$?
+  cat "$tmp"; rm -f "$tmp"
+  [ $rc -eq 124 ] && echo "FAIL verde $ACTION timed out at 55s hard cap — NOT SENT, retry or tap Public HTTPS check / core repair"
+  return $rc
+}
 REMOTE_ENV="CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888"
 case "$ACTION" in
   text)
@@ -67,7 +84,7 @@ case "$ACTION" in
       --hours) HOURS="${2:-24}"; shift 2;;
       --hours=*) HOURS="${1#--hours=}"; shift;;
       *) [ -z "$NUM" ] && NUM="$1"; shift;; esac; done
-    OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 2>&1)
     RC=$?
     # human lines redacted; ONE structured RESULT line carries the real
     # link to CORE exactly once. v3.7.1 root cause: redacting ALL output
@@ -99,7 +116,7 @@ case "$ACTION" in
     exit 2 ;;
   create|auto)
     HOURS="${2:-24}"; [ "$ACTION" = "auto" ] && HOURS="${2:-24}"
-    OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 2>&1)
     RC=$?
     printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
     RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
@@ -115,13 +132,13 @@ case "$ACTION" in
       && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
   dashboard|status|public|revoke|log|stop|list)
-    ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share $ACTION" 2>&1 | redact
+    run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION" 2>&1 | redact
     RC=${PIPESTATUS[0]}
     issues "$RC" "verde $ACTION rc=$RC storage+compute=verde dashboard=samsung"
     exit "$RC" ;;
   revoke-device)
     ID="${1:-}"
-    ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share revoke-device $ID" 2>&1 | redact
+    run_ssh "$REMOTE_ENV ~/bin/cam-share revoke-device $ID" 2>&1 | redact
     RC=${PIPESTATUS[0]}
     issues "$RC" "verde revoke-device rc=$RC"
     exit "$RC" ;;

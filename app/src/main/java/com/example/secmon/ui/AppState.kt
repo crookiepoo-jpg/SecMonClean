@@ -119,6 +119,7 @@ class AppState(ctx: Context) {
     var hashcatFeedback by mutableStateOf("")
     var camShareFeedback by mutableStateOf("")
     var camShareBusy by mutableStateOf(false)
+    private var camShareCancelled = false
     // v3.7.1: number + last link kept in AppState (survive tab switch,
     // in-memory only, never persisted/shown/logged) for Copy/Share/
     // Messages-again fallback when the first text attempt fails.
@@ -1021,10 +1022,13 @@ class AppState(ctx: Context) {
                 bridge.sweepStale()
                 val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
                 val now = System.currentTimeMillis()
-                val phase = HelperLogic.phase(j.state, j.queuedAt, j.startedAt, now)
+                val cap = HelperLogic.runTimeoutFor(label)
+                val phase = HelperLogic.phase(j.state, j.queuedAt, j.startedAt, now, cap)
                 val waited = (now - j.queuedAt) / 1000
                 val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
-                    j.output, waited)
+                    j.output, waited, cap) +
+                    if (phase == "RUNNING" && label.startsWith("Cam-share"))
+                        " · " + CamShareLogic.progressLine(waited) else ""
                 if (phase != lastPhase || phase == "QUEUED" || phase == "RUNNING") {
                     publishJob(m, label); lastPhase = phase
                 }
@@ -1289,6 +1293,21 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
+    /** v3.7.2: Cancel a hung cam-share job — verdict now, not at cap. */
+    fun cancelCamShare(): String {
+        val job = bridge.jobs.firstOrNull {
+            it.label.startsWith("Cam-share") &&
+                (it.state == "running" || it.state == "queued") }
+        camShareCancelled = true; camShareBusy = false
+        camShareFeedback = if (job != null) {
+            bridge.cancel(job.id)
+            "CANCELLED cam-share ${job.id} — NOT SENT. Tap Text link to retry " +
+                "(hard cap ${CamShareLogic.TIMEOUT_SEC}s, verde budget 40s)."
+        } else "CANCELLED — no cam-share job running; NOT SENT."
+        actionFeedback = camShareFeedback; toast(camShareFeedback)
+        copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
+        return camShareFeedback
+    }
     fun queueCamShare(action: String, number: String = "",
                       hours: Int = CamShareLogic.DEFAULT_HOURS,
                       deviceId: String = ""): String {
@@ -1316,8 +1335,10 @@ class AppState(ctx: Context) {
         // opens Messages; Copy/Share/Messages-again fallback kept.
         // Public gate: never text a local/tailnet link. Clipboard:
         // link LAST, ISSUES stored only, never overwriting the link.
+        camShareCancelled = false
         val out = enqueueRemedy(cmd, "Cam-share $action") { raw, done ->
             camShareBusy = false
+            if (camShareCancelled) return@enqueueRemedy
             val link = CamShareLogic.extractLink(raw)
             val pub = CamShareLogic.publicVerified(raw)
             val route = CamShareLogic.publicRoute(raw)

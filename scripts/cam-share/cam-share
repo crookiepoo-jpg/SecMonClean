@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.4.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.4.1 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
@@ -10,7 +10,7 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.4.0"
+VER = "1.4.1"
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -250,24 +250,39 @@ def tailscale_bin():
     for c in cands:
         if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
     return None
-def verify_public(base, tries=3):
+# v3.7.2 hang fix: ONE hard budget for the whole public route.
+# Worst case used to stack funnel 3x20 + status 3x8 + verify 3x6 +
+# persisted probes + 2 tunnels x(24s wait+verify) past 200s while
+# CORE showed RUNNING 113s/300s with no verdict. Every stage now
+# checks the deadline and fast-fails to a NOT SENT verdict.
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "40"))
+_DEADLINE = [None]
+def budget_start():
+    _DEADLINE[0] = time.time() + BUDGET_SEC
+def budget_left():
+    if _DEADLINE[0] is None: budget_start()
+    return _DEADLINE[0] - time.time()
+def verify_public(base, tries=2):
     if os.environ.get("CAM_SHARE_SKIP_PUBLIC_VERIFY") == "1": return True
     for i in range(max(1, tries)):
+        left = budget_left()
+        if left < 1.5: return False
         try:
-            with urllib.request.urlopen(base+"/healthz", timeout=6) as r:
+            with urllib.request.urlopen(base+"/healthz",
+                    timeout=max(1.0, min(4.0, left))) as r:
                 if r.status == 200 and VER in r.read().decode(errors="replace"):
                     return True
         except Exception: pass
-        if i+1 < tries: time.sleep(2)
+        if i+1 < tries and budget_left() > 3: time.sleep(1)
     return False
 def funnel_status(ts):
     dns, on = "", False
-    rc, out = run([ts, "status", "--json"], timeout=8)
+    rc, out = run([ts, "status", "--json"], timeout=max(2, min(5, budget_left())))
     if rc == 0:
         try: dns = (json.loads(out).get("Self") or {}).get("DNSName", "").rstrip(".")
         except Exception: pass
     for args in (["funnel", "status", "--json"], ["serve", "status", "--json"]):
-        rc, out = run([ts]+args, timeout=8)
+        rc, out = run([ts]+args, timeout=max(2, min(5, budget_left())))
         if rc != 0: continue
         try: d = json.loads(out)
         except Exception: continue
@@ -304,12 +319,15 @@ def ensure_tunnel(notes):
     if alive:
         try: base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
         except Exception: base = ""
-        if base and verify_public(base, tries=2):
+        if base and verify_public(base, tries=1):
             notes.append("tunnel fallback already UP route=tunnel base-host=%s" %
                          urllib.parse.urlparse(base).netloc)
             return base, True
         kill_pid(pid, notes, "stale tunnel")
     for host, user in (("localhost.run", "nokey"), ("serveo.net", None)):
+        if budget_left() < 12:
+            notes.append("WARN tunnel %s skipped — public budget %.0fs nearly spent (fast-fail, no hang)" % (host, BUDGET_SEC))
+            continue
         logname = "tunnel.log"
         try: open(os.path.join(DIR, logname), "w").close()
         except Exception: pass
@@ -318,11 +336,12 @@ def ensure_tunnel(notes):
                      "-o", "ServerAliveInterval=20",
                      "-o", "ServerAliveCountMax=3",
                      "-o", "ExitOnForwardFailure=yes",
-                     "-o", "ConnectTimeout=10",
+                     "-o", "ConnectTimeout=6",
                      "-R", "80:127.0.0.1:%d" % PORT, target], logname)
         write_pid("tunnel.pid", pid)
         base = ""
-        for _ in range(24):  # up to ~24s for assigned URL
+        for _ in range(12):  # up to ~12s for assigned URL, deadline-aware
+            if budget_left() < 5: break
             time.sleep(1)
             try: txt = open(os.path.join(DIR, logname)).read()
             except Exception: txt = ""
@@ -330,7 +349,7 @@ def ensure_tunnel(notes):
             if base: break
             try: os.kill(pid, 0)
             except Exception: break
-        if base and verify_public(base, tries=4):
+        if base and verify_public(base, tries=2):
             _persist_base(base, "tunnel")
             notes.append("OK public HTTPS tunnel fallback route=tunnel host=%s "
                          "base-host=%s public-verified=True (Funnel unavailable; "
@@ -345,6 +364,8 @@ def auto_public():
     base -> Tailscale Funnel -> persisted/MagicDNS probe -> verified
     tunnel fallback -> local (NOT public, never texted)."""
     notes = []
+    budget_start()
+    print("[public] route search start — hard budget %.0fs, fast-fail verdict after" % BUDGET_SEC, flush=True)
     env_base = os.environ.get("CAM_SHARE_BASE", "").rstrip("/")
     if env_base:
         ok = verify_public(env_base)
@@ -353,9 +374,12 @@ def auto_public():
         return env_base, ok, notes, "base"
     ts = tailscale_bin()
     if ts:
-        rc, _ = run([ts, "funnel", "--bg", str(PORT)], timeout=20)
-        if rc != 0: rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)], timeout=20)
-        if rc != 0: rc, _ = run([ts, "funnel", str(PORT)], timeout=20)
+        print("[public] funnel attempt (budget %.0fs, %.0fs left)" % (BUDGET_SEC, budget_left()), flush=True)
+        rc, _ = run([ts, "funnel", "--bg", str(PORT)],
+                    timeout=max(2, min(10, budget_left())))
+        if rc != 0 and budget_left() > 25:
+            rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)],
+                        timeout=max(2, min(8, budget_left())))
         dns, on = funnel_status(ts)
         if dns and (on or rc == 0):
             base = "https://"+dns; ok = verify_public(base)
@@ -370,7 +394,7 @@ def auto_public():
     for fname in ("base.txt", "magicdns.txt"):
         try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
         except Exception: cand = ""
-        if cand.startswith("https://") and verify_public(cand, tries=2):
+        if cand.startswith("https://") and budget_left() > 8 and verify_public(cand, tries=1):
             route = "tunnel" if tunnel_url_from_log(cand) else "funnel"
             notes.append("OK persisted public base verified route=%s base-host=%s" %
                          (route, urllib.parse.urlparse(cand).netloc))

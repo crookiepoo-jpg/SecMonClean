@@ -56,7 +56,7 @@ import java.util.Locale
  *  Probes own LAN/tailnet ports only; cam is localhost tunnel only.
  *  Guard lanes deferred. */
 object StatusLogic {
-    const val VERSION = "3.7.1"
+    const val VERSION = "3.7.2"
     const val REPAIR_CMD = "core repair || ~/bin/core repair"
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)

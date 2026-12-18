@@ -132,6 +132,12 @@ fun VerdeScreen(state: AppState) {
                     color = Mx.Cyan, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold)
             }
+            if (state.camShareBusy) {
+                Spacer(Modifier.height(8.dp))
+                BigButton("Cancel cam-share (NOT SENT)",
+                    { state.cancelCamShare() }, Modifier.fillMaxWidth(),
+                    color = Mx.Bad)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CamShareLogic.HOUR_CHOICES.forEach { h ->

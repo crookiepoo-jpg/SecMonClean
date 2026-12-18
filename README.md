@@ -1,3 +1,7 @@
+## v3.7.2 — cam-share text hang fix (113s/300s)
+- Root cause: public-route worst case stacked sequential timeouts (Funnel 3x20s + status 3x8s + verify 3x6s + persisted probes + 2 tunnels x 24s wait + verify) past 200s with output captured, so CORE showed RUNNING 113s/300s and no verdict.
+- Fix: hard 40s budget on verde public route (deadline-aware funnel/verify/tunnel, fast-fail NOT SENT verdict), 55s hard timeout on Samsung->verde SSH in cam-share-remote, CORE cam-share job fails fast at 75s (not 300s) with stage progress + Cancel button; clipboard ISSUES, conceal/guard deferred, no capability lost.
+
 ## v3.7.1 — cam-share girlfriend didn't get text/link
 - Root causes: (1) cam-share-remote redacted ALL verde output, so CORE extracted/texted/copied ".../s/REDACTED" — no working link; (2) formatted numbers "(555) 123-4567" were rejected by phoneValid; (3) no tailscale CLI in Android Termux meant Funnel never verified and link was never texted; (4) duplicate Termux-background SMS intent raced CORE's foreground Messages intent.
 - Fix: structured CAM_SHARE_RESULT line carries real link to CORE exactly once (human lines/display/logs/ISSUES redacted, /s/REDACTED never accepted); formatted numbers valid; public route order persisted base -> Tailscale Funnel -> MagicDNS probe -> verified HTTPS tunnel fallback (localhost.run/serveo, token+EULA gated, Revoke/stop kills it, CAM_SHARE_NO_TUNNEL=1 opts out); CORE owns Messages intent; clear TEXT READY (tap SEND) / NOT SENT verdicts; Messages again + Copy link + Share link fallback (last link in-memory only, number survives tab switch); clipboard link LAST, ISSUES stored/copied terminal. Conceal/guard deferred, no capability lost.
@@ -81,7 +85,7 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 ```bash
 ls ~/downloads/core-v3.7.1.zip
 unzip -o ~/downloads/core-v3.7.1.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.7.1
+cat ~/downloads/secmon-clean/version.txt  # must read 3.7.2
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```
