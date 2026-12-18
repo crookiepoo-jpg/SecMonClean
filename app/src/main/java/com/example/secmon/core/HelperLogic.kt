@@ -7,14 +7,26 @@ package com.example.secmon.core
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.7.2"
+    const val BRIDGE_VERSION = "3.7.3"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
-    const val CAMSHARE_TIMEOUT_SEC = 75 // v3.7.2: cam-share fast-fail (was 300s hang)
+    const val CAMSHARE_TIMEOUT_SEC = 15 // v3.7.3: one-tap <15s verdict
+    const val CAMSHARE_QUEUE_TIMEOUT_SEC = 8 // helper stale = verdict in 8s, auto-healed first
     /** Per-label run cap: cam-share must verdict fast, never 113s/300s. */
     fun runTimeoutFor(label: String): Int =
         if (label.startsWith("Cam-share")) CAMSHARE_TIMEOUT_SEC
         else RUN_TIMEOUT_SEC
+    fun queueTimeoutFor(label: String): Int =
+        if (label.startsWith("Cam-share")) CAMSHARE_QUEUE_TIMEOUT_SEC
+        else QUEUE_TIMEOUT_SEC
+    /** v3.7.3 priority: cam-share text jumps the serial helper queue;
+     *  prewarm yields to everything. No queue pileup behind scans. */
+    fun jobPriority(label: String): Int = when {
+        label == "Cam-share text" || label == "Cam-share create" -> 0
+        label == "Cam-share prewarm" -> 3
+        label.startsWith("Cam-share") -> 1
+        else -> 2
+    }
     const val HELPER_CMD = "core bridge repair"
     const val DOCTOR_CMD = "core bridge doctor"
     const val INSTALL_CMD = "core bridge install; core bridge doctor"
@@ -31,14 +43,15 @@ object HelperLogic {
     /** Lifecycle decision for one job at [nowMs]. Pure, mock-tested.
      *  Returns QUEUED/RUNNING/DONE/FAILED/PENDING/STALE. */
     fun phase(state: String, queuedAt: Long, startedAt: Long,
-              nowMs: Long, runTimeoutSec: Int = RUN_TIMEOUT_SEC): String = when (state) {
+              nowMs: Long, runTimeoutSec: Int = RUN_TIMEOUT_SEC,
+              queueTimeoutSec: Int = QUEUE_TIMEOUT_SEC): String = when (state) {
         "done" -> "DONE"
         "failed", "cancelled" -> "FAILED"
         "running" ->
             if (startedAt > 0 && nowMs - startedAt > runTimeoutSec * 1000L)
                 "FAILED" else "RUNNING"
         else -> // queued
-            if (queuedAt > 0 && nowMs - queuedAt > QUEUE_TIMEOUT_SEC * 1000L)
+            if (queuedAt > 0 && nowMs - queuedAt > queueTimeoutSec * 1000L)
                 "STALE" else "QUEUED"
     }
 
@@ -84,7 +97,7 @@ object HelperLogic {
                 output: String, waitedSec: Long,
                 runTimeoutSec: Int = RUN_TIMEOUT_SEC): String = when (phase) {
         "QUEUED" -> "$label QUEUED $id · helper poll ${waitedSec}s/" +
-            "${QUEUE_TIMEOUT_SEC}s — if stuck: $HELPER_CMD"
+            "${queueTimeoutFor(label)}s — auto-healing helper, if stuck: $HELPER_CMD"
         "RUNNING" -> "$label RUNNING $id in Termux · ${waitedSec}s/" +
             "${runTimeoutSec}s"
         "DONE" -> "$label DONE $id exit=${exit ?: 0} — ${outputTail(output)}"

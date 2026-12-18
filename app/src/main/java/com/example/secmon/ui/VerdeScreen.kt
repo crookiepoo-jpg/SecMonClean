@@ -34,6 +34,7 @@ fun VerdeScreen(state: AppState) {
     var shareHours by remember { mutableStateOf(CamShareLogic.DEFAULT_HOURS) }
     val vs = state.verdeState
     LaunchedEffect(Unit) {
+        state.prewarmCamShare()
         if (vs.phase == "IDLE") state.verdeConnect()
         while (true) { delay(15000); state.verdeRefresh() }
     }
@@ -120,9 +121,10 @@ fun VerdeScreen(state: AppState) {
         Card(Modifier.fillMaxWidth()) {
             Text("Cam-share link — SMS widget only + dashboard", color = Mx.Phosphor,
                 fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(CamShareLogic.summary(), color = Mx.Dim, fontSize = 12.sp)
-            Text(CamShareLogic.consentLine(), color = Mx.Cyan, fontSize = 12.sp)
-            Text(CamShareLogic.funnelLine(), color = Mx.Amber, fontSize = 12.sp)
+            Text("One tap: enter number → Text link → SEND. Link " +
+                "prewarms on open, public-verified only, EULA-gated, " +
+                "cam widget only. Dashboard/revoke below.",
+                color = Mx.Dim, fontSize = 12.sp)
             // v3.7.1: verdict ABOVE the buttons — below-fold feedback
             // made every tap look save/queued-only with no outcome.
             if (state.camShareFeedback.isNotBlank()) {

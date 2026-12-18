@@ -13,15 +13,15 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 75  // v3.7.2 fast-fail cap (verde budget 40s + ssh 55s)
+    const val TIMEOUT_SEC = 15  // v3.7.3 one-tap: <15s verdict, prewarmed route
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */
     fun progressLine(elapsedSec: Long): String {
         val stage = when {
-            elapsedSec < 8 -> "ssh to verde + payload check"
-            elapsedSec < 25 -> "public route: funnel/persisted base"
-            elapsedSec < 50 -> "public route: verified tunnel fallback"
+            elapsedSec < 3 -> "helper auto-heal + ssh to verde (prewarmed)"
+            elapsedSec < 8 -> "public route verify (cached base first)"
+            elapsedSec < 12 -> "creating link"
             else -> "finishing — fast-fail verdict at ${TIMEOUT_SEC}s"
         }
         return "stage: $stage · ${elapsedSec}s/${TIMEOUT_SEC}s hard cap · Cancel below stops it"
@@ -48,6 +48,7 @@ object CamShareLogic {
         val h = if (hoursValid(hours)) hours else DEFAULT_HOURS
         val body = when (action) {
             "auto" -> "auto --hours $h"
+            "prewarm" -> "prewarm --hours $h"
             "create" -> "create --hours $h"
             "text" -> "text " + phoneDigits(number) + " --hours $h"
             "status" -> "status"

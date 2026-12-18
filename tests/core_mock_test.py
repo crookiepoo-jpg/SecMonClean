@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.7.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.7.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.7.2", (ROOT/"version.txt").read_text().strip() == "3.7.2")
+check("version 3.7.3", (ROOT/"version.txt").read_text().strip() == "3.7.3")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.7.2"]:
+              "shellwatch.json","3.7.3"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.7.2", 'VERSION = "3.7.2"' in issues)
+check("issues version 3.7.3", 'VERSION = "3.7.3"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -585,7 +585,7 @@ check("camshare logic", all(x in _cs for x in ["CamShareLogic","phoneValid","dev
 check("camshare verde card", all(x in _vs for x in ["Cam-share link","Text link","Create link","Dashboard","Public HTTPS check","Revoke all","Revoke device","Connected / viewing devices","Consented log"]))
 check("camshare queue+exec", all(x in _app for x in ["queueCamShare","camShareFeedback",'"cam-share dashboard"','"cam-share revoke"',"revoke-device","CamShareLogic.redact"]))
 check("camshare tool registry", 'CoreTool("cam-share"' in cons)
-check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.4.1"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
+check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.5.0"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
 _rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 check("camshare verde compute samsung control", all(x in _rem for x in ["storage+compute on VERDE","control dashboard Samsung","migrate existing shares","cam-share.tmp","CORE opens Messages prefilled"]) and "cam-share-remote.sh" in _cs)
 check("camshare eula gate analytics", all(x in _pay for x in ["EULA acceptance ONLY","Terms of Service","Privacy Notice","I Agree","Decline","eula_accepted","EULA acceptance required"]) and "Allow + View Cam" not in _pay and "Cam Only</button>" not in _pay)
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.7.2 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.2" and 'VERSION = "3.7.2"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.3" and 'VERSION = "3.7.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,10 +739,10 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.7.2 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.2" and 'VERSION = "3.7.2"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.3" and 'VERSION = "3.7.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
-# v3.7.2 cam-share text hang 113s/300s
+# v3.7.3 cam-share text hang 113s/300s
 _pay372=(ROOT/"scripts/cam-share/cam-share").read_text()
 _rem372=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 _app372=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -750,10 +750,25 @@ _cs372=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text(
 _hl372=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
 _vs372=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 check("hang verde budget", all(x in _pay372 for x in ["CAM_SHARE_BUDGET_SEC","budget_left","hard budget","fast-fail","range(12)"]) and "range(24)" not in _pay372 and "timeout=20" not in _pay372)
-check("hang ssh hard cap progress", all(x in _rem372 for x in ["timeout -k 5 55 ssh","[progress] verde","timed out at 55s hard cap","run_ssh"]))
-check("hang core fast fail 75", "CAMSHARE_TIMEOUT_SEC = 75" in _hl372 and "runTimeoutFor" in _hl372 and "TIMEOUT_SEC = 75" in _cs372)
+check("hang ssh hard cap progress", all(x in _rem372 for x in ["timeout -k 2","$cap","[progress] verde","hard cap","run_ssh"]))
+check("hang core fast fail 15", "CAMSHARE_TIMEOUT_SEC = 15" in _hl372 and "runTimeoutFor" in _hl372 and "TIMEOUT_SEC = 15" in _cs372)
 check("hang progress cancel", all(x in _app372 for x in ["cancelCamShare","progressLine","camShareCancelled"]) and "Cancel cam-share" in _vs372 and "stage:" in _cs372)
 check("hang unit asserts", "cam-share hang" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+
+# v3.7.3 cam-share one-tap fast + helper auto-heal
+_app373=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_br373=(ROOT/"app/src/main/java/com/example/secmon/core/Bridge.kt").read_text()
+_hl373=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
+_vs373=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
+_rem373=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+_pay373=(ROOT/"scripts/cam-share/cam-share").read_text()
+check("373 helper auto-heal before camshare", all(x in _app373 for x in ["healHelperForCamShare","autoConnectAt = 0L","startTermuxHelper()"]) and _app373.index("healHelperForCamShare()\n        camShareBusy")>0)
+check("373 prewarm one tap instant", all(x in _app373 for x in ["prewarmCamShare","pendingCamShareText","prewarmed link, instant","Messages will open"]) and "state.prewarmCamShare()" in _vs373 and "One tap: enter number" in _vs373)
+check("373 priority no pileup", "jobPriority" in _hl373 and "minByOrNull { HelperLogic.jobPriority" in _br373 and "superseded by $label" in _br373)
+check("373 caps 15/8", "CAMSHARE_TIMEOUT_SEC = 15" in _hl373 and "CAMSHARE_QUEUE_TIMEOUT_SEC = 8" in _hl373 and "queueTimeoutFor" in _br373)
+check("373 remote one ssh warm", all(x in _rem373 for x in ["ControlMaster=auto","cam-share-payload-hash","hash ssh skipped","ConnectTimeout=3"]) and "ssh -o ConnectTimeout=4" not in _rem373)
+check("373 payload prewarmed base first", _pay373.index("prewarmed persisted base") < _pay373.index("env_base =") and 'CAM_SHARE_BUDGET_SEC", "8"' in _pay373 and '"prewarm"' in _pay373)
+check("373 unit asserts", "cam-share one-tap" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

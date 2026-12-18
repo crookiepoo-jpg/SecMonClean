@@ -4,13 +4,12 @@
 # attempt; Samsung only queues control, clipboard, and SMS intent.
 # Token/link never printed (redacted); link goes clipboard/Messages only.
 set -u
-VERDE_HOST="${CAM_SHARE_VERDE_HOST:-verde}"
-# alias verde (ssh config user/port) preferred; tailnet IP fallback
-if ! ssh -o ConnectTimeout=4 -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$VERDE_HOST" true 2>/dev/null; then
-  VERDE_HOST="100.86.112.88"
-fi
-SSH_OPTS="-o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o BatchMode=yes -o StrictHostKeyChecking=accept-new -p 8022"
-SCP_OPTS="-o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o BatchMode=yes -o StrictHostKeyChecking=accept-new -P 8022"
+# v3.7.3 fast: direct tailnet IP (no probe ssh), multiplexed
+# connection reuse, 3s connect. One ssh per tap in the warm path.
+VERDE_HOST="${CAM_SHARE_VERDE_HOST:-100.86.112.88}"
+mkdir -p "$HOME/.ssh" 2>/dev/null
+SSH_OPTS="-o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-camshare-%r@%h:%p -o ControlPersist=120 -p 8022"
+SCP_OPTS="-o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-camshare-%r@%h:%p -o ControlPersist=120 -P 8022"
 PAYLOAD="$HOME/downloads/secmon-clean/scripts/cam-share/cam-share"
 ACTION="${1:-dashboard}"; shift || true
 
@@ -31,12 +30,21 @@ fi
 # verde already runs this exact payload. The old 6-ssh-round-trip push
 # on EVERY tap (dashboard/status included) made buttons look dead.
 LOCAL_HASH=$(sha256sum "$PAYLOAD" 2>/dev/null | awk '{print $1}')
+CACHE="$HOME/.cache/cam-share-payload-hash"; mkdir -p "$HOME/.cache" 2>/dev/null
+CACHED=$(cat "$CACHE" 2>/dev/null)
+CACHE_AGE=999999; [ -f "$CACHE" ] && CACHE_AGE=$(( $(date +%s) - $(stat -c %Y "$CACHE" 2>/dev/null || echo 0) ))
+if [ -n "$LOCAL_HASH" ] && [ "$LOCAL_HASH" = "$CACHED" ] && [ "$CACHE_AGE" -lt 21600 ] && [ "$ACTION" != "prewarm" ]; then
+  # warm path: payload known current (prewarm verified it) — ONE ssh total
+  echo "[1/3] cam-share payload cached-current (hash ssh skipped)"
+  REMOTE_STORE=store
+else
 # shellcheck disable=SC2086
-REMOTE_STATE=$(timeout -k 3 12 ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && chmod 700 ~/.cam-share; sha256sum ~/bin/cam-share 2>/dev/null | awk "{print \$1}"; test -f ~/.cam-share/shares.json && echo store || echo nostore' 2>/dev/null)
+REMOTE_STATE=$(timeout -k 2 6 ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && chmod 700 ~/.cam-share; sha256sum ~/bin/cam-share 2>/dev/null | awk "{print \$1}"; test -f ~/.cam-share/shares.json && echo store || echo nostore' 2>/dev/null)
 REMOTE_HASH=$(printf '%s\n' "$REMOTE_STATE" | sed -n '1p')
 REMOTE_STORE=$(printf '%s\n' "$REMOTE_STATE" | sed -n '2p')
 if [ -n "$LOCAL_HASH" ] && [ "$LOCAL_HASH" = "$REMOTE_HASH" ]; then
   echo "[1/3] cam-share payload current on verde (hash match, push skipped)"
+  printf '%s' "$LOCAL_HASH" > "$CACHE"
 else
   echo "[1/3] push cam-share payload to verde (storage+compute there)"
   # shellcheck disable=SC2086
@@ -47,6 +55,8 @@ else
   # shellcheck disable=SC2086
   ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && mv ~/bin/cam-share.tmp ~/bin/cam-share && chmod +x ~/bin/cam-share' || {
     echo "FAIL install on verde"; issues 2 "verde install failed"; exit 2; }
+  printf '%s' "$LOCAL_HASH" > "$CACHE"
+fi
 fi
 # migrate Samsung-era stores once (hashes/sessions/consent only, no raw token)
 if [ "$REMOTE_STORE" = "nostore" ] && [ -f "$HOME/.cam-share/shares.json" ]; then
@@ -59,24 +69,24 @@ else
 fi
 
 echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
-# v3.7.2 hang fix: hard cap every verde ssh (was unbounded — a wedged
+# v3.7.3 hang fix: hard cap every verde ssh (was unbounded — a wedged
 # tunnel/public search hung the CORE job to 113s+/300s). timeout(1)
 # kills ssh at 55s; progress heartbeat every 5s so the job log shows
 # life; fast-fail verdict below on rc=124.
-run_ssh() { # run_ssh <remote-cmd> ; stdout captured by caller
-  local tmp; tmp=$(mktemp)
-  timeout -k 5 55 ssh $SSH_OPTS "$VERDE_HOST" "$1" >"$tmp" 2>&1 &
+run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.7.3 cap 12s warm
+  local tmp cap="${2:-12}"; tmp=$(mktemp)
+  timeout -k 2 "$cap" ssh $SSH_OPTS "$VERDE_HOST" "$1" >"$tmp" 2>&1 &
   local pid=$! waited=0
   while kill -0 $pid 2>/dev/null; do
-    sleep 5; waited=$((waited+5))
-    kill -0 $pid 2>/dev/null && echo "[progress] verde $ACTION running ${waited}s/55s hard cap…" >&2
+    sleep 3; waited=$((waited+3))
+    kill -0 $pid 2>/dev/null && echo "[progress] verde $ACTION running ${waited}s/${cap}s hard cap…" >&2
   done
   wait $pid; local rc=$?
   cat "$tmp"; rm -f "$tmp"
-  [ $rc -eq 124 ] && echo "FAIL verde $ACTION timed out at 55s hard cap — NOT SENT, retry or tap Public HTTPS check / core repair"
+  [ $rc -eq 124 ] && echo "FAIL verde $ACTION timed out at ${cap}s hard cap — NOT SENT, retry Text link (prewarm + helper auto-heal)"
   return $rc
 }
-REMOTE_ENV="CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888"
+REMOTE_ENV="CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=8"
 case "$ACTION" in
   text)
     NUM=""; HOURS=24
@@ -131,7 +141,12 @@ case "$ACTION" in
     [ -n "$LINK" ] && printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null \
       && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
-  dashboard|status|public|revoke|log|stop|list)
+  prewarm|public)
+    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=12 ~/bin/cam-share $ACTION" 14 2>&1 | redact
+    RC=${PIPESTATUS[0]}
+    [ "$ACTION" = "public" ] && issues "$RC" "verde public rc=$RC"
+    exit "$RC" ;;
+  dashboard|status|revoke|log|stop|list)
     run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION" 2>&1 | redact
     RC=${PIPESTATUS[0]}
     issues "$RC" "verde $ACTION rc=$RC storage+compute=verde dashboard=samsung"
@@ -143,6 +158,6 @@ case "$ACTION" in
     issues "$RC" "verde revoke-device rc=$RC"
     exit "$RC" ;;
   *)
-    echo "usage: cam-share-remote auto|create|text <number> --hours N|dashboard|status|public|revoke|revoke-device <id>|log|stop"
+    echo "usage: cam-share-remote auto|create|prewarm|text <number> --hours N|dashboard|status|public|revoke|revoke-device <id>|log|stop"
     exit 2 ;;
 esac

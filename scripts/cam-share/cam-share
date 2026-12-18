@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.4.1 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.5.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
@@ -10,7 +10,7 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.4.1"
+VER = "1.5.0"
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -255,7 +255,7 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "40"))
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.3 prewarmed: text verdict <15s total
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
@@ -269,7 +269,7 @@ def verify_public(base, tries=2):
         if left < 1.5: return False
         try:
             with urllib.request.urlopen(base+"/healthz",
-                    timeout=max(1.0, min(4.0, left))) as r:
+                    timeout=max(1.0, min(2.0, left))) as r:
                 if r.status == 200 and VER in r.read().decode(errors="replace"):
                     return True
         except Exception: pass
@@ -325,7 +325,7 @@ def ensure_tunnel(notes):
             return base, True
         kill_pid(pid, notes, "stale tunnel")
     for host, user in (("localhost.run", "nokey"), ("serveo.net", None)):
-        if budget_left() < 12:
+        if budget_left() < 4:
             notes.append("WARN tunnel %s skipped — public budget %.0fs nearly spent (fast-fail, no hang)" % (host, BUDGET_SEC))
             continue
         logname = "tunnel.log"
@@ -340,8 +340,8 @@ def ensure_tunnel(notes):
                      "-R", "80:127.0.0.1:%d" % PORT, target], logname)
         write_pid("tunnel.pid", pid)
         base = ""
-        for _ in range(12):  # up to ~12s for assigned URL, deadline-aware
-            if budget_left() < 5: break
+        for _ in range(12):  # assigned URL wait, deadline-aware
+            if budget_left() < 2.5: break
             time.sleep(1)
             try: txt = open(os.path.join(DIR, logname)).read()
             except Exception: txt = ""
@@ -349,7 +349,7 @@ def ensure_tunnel(notes):
             if base: break
             try: os.kill(pid, 0)
             except Exception: break
-        if base and verify_public(base, tries=2):
+        if base and verify_public(base, tries=1):
             _persist_base(base, "tunnel")
             notes.append("OK public HTTPS tunnel fallback route=tunnel host=%s "
                          "base-host=%s public-verified=True (Funnel unavailable; "
@@ -366,6 +366,16 @@ def auto_public():
     notes = []
     budget_start()
     print("[public] route search start — hard budget %.0fs, fast-fail verdict after" % BUDGET_SEC, flush=True)
+    # v3.7.3 fast path FIRST: prewarmed persisted base, one 2s verify.
+    # Warm route = verdict in ~2s; cold search only if this fails.
+    for fname in ("base.txt", "magicdns.txt"):
+        try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
+        except Exception: cand = ""
+        if cand.startswith("https://") and verify_public(cand, tries=1):
+            route = "tunnel" if tunnel_url_from_log(cand) else "funnel"
+            notes.append("OK prewarmed public base verified route=%s base-host=%s" %
+                         (route, urllib.parse.urlparse(cand).netloc))
+            return cand, True, notes, route
     env_base = os.environ.get("CAM_SHARE_BASE", "").rstrip("/")
     if env_base:
         ok = verify_public(env_base)
@@ -376,10 +386,10 @@ def auto_public():
     if ts:
         print("[public] funnel attempt (budget %.0fs, %.0fs left)" % (BUDGET_SEC, budget_left()), flush=True)
         rc, _ = run([ts, "funnel", "--bg", str(PORT)],
-                    timeout=max(2, min(10, budget_left())))
-        if rc != 0 and budget_left() > 25:
+                    timeout=max(2, min(4, budget_left())))
+        if rc != 0 and budget_left() > 6:
             rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)],
-                        timeout=max(2, min(8, budget_left())))
+                        timeout=max(2, min(3, budget_left())))
         dns, on = funnel_status(ts)
         if dns and (on or rc == 0):
             base = "https://"+dns; ok = verify_public(base)
@@ -390,16 +400,6 @@ def auto_public():
             notes.append("WARN funnel set but public /healthz unverified — enable Funnel/HTTPS in Tailscale admin")
     else:
         notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable")
-    # persisted base / MagicDNS candidate probe (already-configured Funnel)
-    for fname in ("base.txt", "magicdns.txt"):
-        try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
-        except Exception: cand = ""
-        if cand.startswith("https://") and budget_left() > 8 and verify_public(cand, tries=1):
-            route = "tunnel" if tunnel_url_from_log(cand) else "funnel"
-            notes.append("OK persisted public base verified route=%s base-host=%s" %
-                         (route, urllib.parse.urlparse(cand).netloc))
-            _persist_base(cand, route)
-            return cand, True, notes, route
     base, ok = ensure_tunnel(notes)
     if ok: return base, True, notes, "tunnel"
     notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for verde 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run Public HTTPS check until public-verified=True — do not text local link" % PORT)
@@ -632,6 +632,16 @@ def main(a):
         lines = dashboard_lines()
         for l in lines: print(l)
         issues(lines[:3]); return 0
+    if cmd == "prewarm":
+        ok, note, extra = ensure_serve(); print(note)
+        if not ok: return 2
+        ensure_watchdog()
+        base, okp, pnotes, route = auto_public()
+        for n in pnotes: print(n)
+        print("CAM_SHARE_RESULT public-verified=%s route=%s" % (okp, route))
+        print("OK prewarmed public route" if okp else
+              "WARN prewarm public not verified route=%s" % route)
+        return 0 if okp else 2
     if cmd == "public":
         base, ok, notes, route = auto_public()
         for n in notes: print(n)

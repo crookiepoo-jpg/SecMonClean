@@ -1,3 +1,6 @@
+## v3.7.3 — cam-share text simplified: one tap, fast, works
+- Evidence: helper not polling, QUEUED 21s/45s stale, slow/cumbersome. Fix: auto-heal helper BEFORE cam-share (RUN_COMMAND force-start + pairing, throttle bypassed), prewarm public link on Verde open (Text = instant Messages, or tap during warm = Messages auto-opens), cam-share priority in serial helper queue + queued cam-share superseded (no pileup), queue stale verdict 8s, run cap 15s, verde budget 8s with prewarmed persisted-base verify first, remote one-ssh warm path (direct tailnet IP, multiplexed, payload-hash cache, 12s ssh cap). Clipboard ISSUES, conceal/guard deferred, no capability lost.
+
 ## v3.7.2 — cam-share text hang fix (113s/300s)
 - Root cause: public-route worst case stacked sequential timeouts (Funnel 3x20s + status 3x8s + verify 3x6s + persisted probes + 2 tunnels x 24s wait + verify) past 200s with output captured, so CORE showed RUNNING 113s/300s and no verdict.
 - Fix: hard 40s budget on verde public route (deadline-aware funnel/verify/tunnel, fast-fail NOT SENT verdict), 55s hard timeout on Samsung->verde SSH in cam-share-remote, CORE cam-share job fails fast at 75s (not 300s) with stage progress + Cancel button; clipboard ISSUES, conceal/guard deferred, no capability lost.

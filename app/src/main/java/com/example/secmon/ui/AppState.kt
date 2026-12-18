@@ -127,6 +127,10 @@ class AppState(ctx: Context) {
     var camShareLinkReady by mutableStateOf(false)
     var camShareLinkPublic by mutableStateOf(false)
     private var lastCamShareLink: String? = null
+    private var camShareLinkAt = 0L
+    private var camSharePrewarming = false
+    private var camSharePrewarmAt = 0L
+    private var pendingCamShareText = ""
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
@@ -1023,7 +1027,8 @@ class AppState(ctx: Context) {
                 val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
                 val now = System.currentTimeMillis()
                 val cap = HelperLogic.runTimeoutFor(label)
-                val phase = HelperLogic.phase(j.state, j.queuedAt, j.startedAt, now, cap)
+                val phase = HelperLogic.phase(j.state, j.queuedAt, j.startedAt, now, cap,
+                    HelperLogic.queueTimeoutFor(label))
                 val waited = (now - j.queuedAt) / 1000
                 val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
                     j.output, waited, cap) +
@@ -1293,28 +1298,75 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
-    /** v3.7.2: Cancel a hung cam-share job — verdict now, not at cap. */
+    /** v3.7.3: Cancel a hung cam-share job — verdict now, not at cap. */
     fun cancelCamShare(): String {
         val job = bridge.jobs.firstOrNull {
             it.label.startsWith("Cam-share") &&
                 (it.state == "running" || it.state == "queued") }
         camShareCancelled = true; camShareBusy = false
+        camSharePrewarming = false; pendingCamShareText = ""
         camShareFeedback = if (job != null) {
             bridge.cancel(job.id)
             "CANCELLED cam-share ${job.id} — NOT SENT. Tap Text link to retry " +
-                "(hard cap ${CamShareLogic.TIMEOUT_SEC}s, verde budget 40s)."
+                "(hard cap ${CamShareLogic.TIMEOUT_SEC}s)."
         } else "CANCELLED — no cam-share job running; NOT SENT."
         actionFeedback = camShareFeedback; toast(camShareFeedback)
         copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
         return camShareFeedback
     }
+    /** v3.7.3 auto-heal helper BEFORE cam-share: evidence was helper
+     *  not polling (QUEUED 21s/45s stale). Force-restart helper via
+     *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
+     *  so the job is picked up in seconds — no manual core bridge repair. */
+    fun healHelperForCamShare(): Boolean {
+        if (!bridge.running) { bridge.start(); store.bridgeOn = true }
+        if (HelperLogic.helperAlive(bridge.helperLastSeen,
+                System.currentTimeMillis())) return true
+        autoConnectAt = 0L
+        startTermuxHelper()
+        autoConnectBridge()
+        return false
+    }
+    /** v3.7.3 prewarm: opening Verde silently creates+verifies the
+     *  public link in background, so Text link is one tap / instant.
+     *  Guarded: fresh link or recent prewarm = no job, no pileup. */
+    fun prewarmCamShare(): String {
+        val now = System.currentTimeMillis()
+        if (camShareLinkPublic && lastCamShareLink != null &&
+            now - camShareLinkAt < 10 * 60_000L) return "link ready"
+        if (camShareBusy || now - camSharePrewarmAt < 5 * 60_000L)
+            return "prewarm already running/recent"
+        camSharePrewarmAt = now; camSharePrewarming = true
+        return queueCamShare("create")
+    }
     fun queueCamShare(action: String, number: String = "",
                       hours: Int = CamShareLogic.DEFAULT_HOURS,
                       deviceId: String = ""): String {
+        // One tap while prewarming: remember number, Messages opens
+        // automatically the second the link verdict lands.
+        if (camShareBusy && camSharePrewarming && action == "text" &&
+            CamShareLogic.phoneValid(number)) {
+            pendingCamShareText = CamShareLogic.phoneDigits(number)
+            camShareNumber = number
+            camShareFeedback = "▶ Link warming — Messages will open " +
+                "automatically, then tap SEND"
+            toast(camShareFeedback); return camShareFeedback
+        }
         if (camShareBusy) {
             camShareFeedback = "▶ Cam-share already running — wait for " +
                 "the verdict above the buttons, then tap again (not queued twice)"
             toast(camShareFeedback); return camShareFeedback
+        }
+        // Instant path: prewarmed public link fresh = Messages NOW,
+        // zero queue, zero ssh. This is the normal one-tap flow.
+        if (action == "text" && CamShareLogic.phoneValid(number) &&
+            camShareLinkPublic && lastCamShareLink != null &&
+            System.currentTimeMillis() - camShareLinkAt < 10 * 60_000L) {
+            camShareNumber = number
+            openCamShareMessages(CamShareLogic.phoneDigits(number))
+            camShareFeedback = camShareFeedback + " · prewarmed link, instant"
+            actionFeedback = camShareFeedback
+            return camShareFeedback
         }
         if (action == "text" && !CamShareLogic.phoneValid(number)) {
             camShareFeedback = "NOT SENT — enter her number first (digits, optional +), then Text link"
@@ -1325,6 +1377,7 @@ class AppState(ctx: Context) {
             toast(camShareFeedback); return camShareFeedback
         }
         if (number.isNotBlank()) camShareNumber = number
+        healHelperForCamShare()
         camShareBusy = true
         camShareFeedback = "▶ Cam-share $action running on verde…"
         actionFeedback = camShareFeedback
@@ -1337,13 +1390,14 @@ class AppState(ctx: Context) {
         // link LAST, ISSUES stored only, never overwriting the link.
         camShareCancelled = false
         val out = enqueueRemedy(cmd, "Cam-share $action") { raw, done ->
-            camShareBusy = false
+            camShareBusy = false; camSharePrewarming = false
             if (camShareCancelled) return@enqueueRemedy
             val link = CamShareLogic.extractLink(raw)
             val pub = CamShareLogic.publicVerified(raw)
             val route = CamShareLogic.publicRoute(raw)
             if (link != null) {
-                lastCamShareLink = link
+                lastCamShareLink = link; camShareLinkAt =
+                    System.currentTimeMillis()
                 camShareLinkReady = true; camShareLinkPublic = pub
             }
             if (action == "revoke" || action == "stop") {
@@ -1374,6 +1428,14 @@ class AppState(ctx: Context) {
                         "Tap Public HTTPS check; if that fails run core repair, then Text link again."
                     actionFeedback = camShareFeedback; toast(camShareFeedback)
                     copyIssues("core", "cam-share text", listOf(camShareFeedback), 2)
+                }
+                (action == "create" || action == "auto") && link != null &&
+                    pendingCamShareText.isNotBlank() && pub -> {
+                    val num = pendingCamShareText; pendingCamShareText = ""
+                    openCamShareMessages(num)
+                    camShareFeedback = camShareFeedback +
+                        " · prewarmed, public-verified route=$route"
+                    actionFeedback = camShareFeedback
                 }
                 (action == "create" || action == "auto") && link != null -> {
                     copyCamLink(link)

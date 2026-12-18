@@ -26,6 +26,16 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
 
     fun enqueue(cmd: String, label: String = ""): ShellJob {
         sweepStale()
+        // v3.7.3 no pileup: a fresh cam-share tap supersedes queued
+        // cam-share jobs (prewarm/status/public) instead of queueing
+        // behind them; they are cancelled, never run late.
+        if (label.startsWith("Cam-share") && label != "Cam-share prewarm") {
+            jobs.filter { it.state == "queued" &&
+                it.label.startsWith("Cam-share") }
+                .forEach { it.state = "cancelled"; it.finishedAt =
+                    System.currentTimeMillis()
+                    it.output = "superseded by $label — not run" }
+        }
         val job = ShellJob(UUID.randomUUID().toString().take(8), cmd, label = label)
         jobs += job; store.log("shell", "queued ${job.id}: $cmd"); return job
     }
@@ -35,7 +45,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         var swept = 0
         jobs.forEach { j ->
             when (HelperLogic.phase(j.state, j.queuedAt, j.startedAt, nowMs,
-                    HelperLogic.runTimeoutFor(j.label))) {
+                    HelperLogic.runTimeoutFor(j.label),
+                    HelperLogic.queueTimeoutFor(j.label))) {
                 "STALE" -> { j.state = "failed"; j.finishedAt = nowMs
                     j.output = "STALE queued — helper not polling; " +
                         "failed safe, not executed late. Run: " +
@@ -141,7 +152,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                 }
                 cmd == "shell poll" -> {
                     sweepStale()
-                    val job = jobs.firstOrNull { it.state == "queued" }
+                    val job = jobs.filter { it.state == "queued" }
+                        .minByOrNull { HelperLogic.jobPriority(it.label) }
                     if (job == null) out.write("NONE\n") else {
                         job.state = "running"
                         job.startedAt = System.currentTimeMillis()
