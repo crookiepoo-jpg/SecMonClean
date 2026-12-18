@@ -3,7 +3,11 @@ package com.example.secmon.core
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
@@ -372,6 +376,195 @@ class Scanner(private val ctx: Context) {
             classicDevices().take(8).map {
                 "CLASSIC ${it.name} ${it.address} ${it.rssi?.let { r -> "$r dBm" } ?: "—"} " +
                 "${it.classLabel} bonded=${it.bonded}" }).joinToString("\n")
+    }
+    fun bleDevice(address: String): BleDevice? =
+        synchronized(bleDevices) { bleDevices[address] ?: bleDevices.values
+            .firstOrNull { it.address.equals(address, true) } }
+
+    /** Platco PR1 identity probe (v3.6.3, explicit tap only): READ-ONLY
+     *  GATT reads (Device Info manufacturer/model/PnP, Battery, HID
+     *  info/report-map, Generic Access name/appearance). Never writes,
+     *  never bonds/pairs, never enables notifications. Bonding demanded
+     *  = PENDING error; pairing stays in Settings on Cody's tap.
+     *  Always disconnects/closes; 25s hard timeout. Serial masked. */
+    @SuppressLint("MissingPermission", "DEPRECATION")
+    fun probePlatco(address: String,
+                    onProgress: (String) -> Unit,
+                    onDone: (PlatcoProbeResult) -> Unit) {
+        val seen = bleDevice(address)
+        var result = PlatcoProbeResult(
+            address = address, advertName = seen?.name ?: "",
+            rssi = seen?.rssi, services = seen?.services ?: emptyList(),
+            bonded = seen?.bonded ?: false)
+        val errors = mutableListOf<String>()
+        fun fail(msg: String) {
+            errors += msg
+            onDone(result.copy(errors = errors.toList()))
+        }
+        if (!Regex("(?i)^([0-9a-f]{2}:){5}[0-9a-f]{2}$").matches(address)) {
+            fail("PENDING bad BLE address — Start scan, Refresh, probe again"); return
+        }
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            fail("PENDING Bluetooth off — turn Bluetooth on, controller on/nearby, probe again"); return
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            !granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            fail("PENDING BLUETOOTH_CONNECT permission — grant Nearby devices, probe again"); return
+        }
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull()
+        if (device == null) {
+            fail("PENDING device not known to Android — Start scan near controller, Refresh"); return
+        }
+        result = result.copy(bonded =
+            runCatching { device.bondState == BluetoothDevice.BOND_BONDED }
+                .getOrDefault(result.bonded))
+        val done = AtomicBoolean(false)
+        val readHandled = AtomicBoolean(true)
+        val queue = ArrayDeque<Pair<String, BluetoothGattCharacteristic>>()
+        var gattRef: BluetoothGatt? = null
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun finish() {
+            if (!done.compareAndSet(false, true)) return
+            handler.removeCallbacksAndMessages(null)
+            runCatching { gattRef?.disconnect() }
+            runCatching { gattRef?.close() }
+            onDone(result.copy(errors = errors.toList()))
+        }
+        fun readNext(gatt: BluetoothGatt) {
+            if (done.get()) return
+            val next = queue.removeFirstOrNull()
+            if (next == null) {
+                result = result.copy(gattOk = true)
+                onProgress("Platco probe reads done — disconnecting")
+                finish(); return
+            }
+            val (label, ch) = next
+            if (ch.properties and BluetoothGattCharacteristic.PROPERTY_READ == 0) {
+                errors += "$label not readable (skipped, read-only probe)"
+                readNext(gatt); return
+            }
+            readHandled.set(false)
+            onProgress("Platco probe reading $label (read-only)…")
+            val started = runCatching { gatt.readCharacteristic(ch) }
+                .getOrDefault(false)
+            if (!started) {
+                errors += "$label read would not start"
+                readNext(gatt)
+            }
+        }
+        fun applyRead(short: String, value: ByteArray?) {
+            when (short) {
+                "2a00" -> result = result.copy(
+                    deviceName = PlatcoProbeLogic.textOf(value))
+                "2a01" -> result = result.copy(
+                    appearance = PlatcoProbeLogic.parseAppearance(value)
+                        ?: result.appearance)
+                "2a29" -> result = result.copy(
+                    manufacturer = PlatcoProbeLogic.textOf(value))
+                "2a24" -> result = result.copy(
+                    model = PlatcoProbeLogic.textOf(value))
+                "2a25" -> result = result.copy(serialPresent =
+                    PlatcoProbeLogic.textOf(value).isNotBlank())
+                "2a26" -> result = result.copy(
+                    firmware = PlatcoProbeLogic.textOf(value))
+                "2a27" -> result = result.copy(
+                    hardware = PlatcoProbeLogic.textOf(value))
+                "2a28" -> result = result.copy(
+                    software = PlatcoProbeLogic.textOf(value))
+                "2a50" -> PlatcoProbeLogic.parsePnpId(value)?.let { (v, p, ver) ->
+                    result = result.copy(pnpVendor = v, pnpProduct = p,
+                        pnpVersion = ver) }
+                "2a19" -> result = result.copy(
+                    battery = PlatcoProbeLogic.parseBattery(value))
+                "2a4a" -> result = result.copy(
+                    hidInfo = PlatcoProbeLogic.parseHidInfo(value))
+                "2a4b" -> {
+                    val info = PlatcoProbeLogic.parseReportMap(value)
+                    result = result.copy(reportMap = info.summary,
+                        reportGamepad = info.gamepad,
+                        reportJoystick = info.joystick,
+                        reportKeyboardMouse = info.keyboardMouse)
+                }
+            }
+        }
+        val callback = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(gatt: BluetoothGatt,
+                                                 status: Int, newState: Int) {
+                if (done.get()) return
+                if (newState == BluetoothProfile.STATE_CONNECTED &&
+                    status == BluetoothGatt.GATT_SUCCESS) {
+                    onProgress("Platco probe connected — discovering services (read-only)…")
+                    if (!runCatching { gatt.discoverServices() }.getOrDefault(false)) {
+                        errors += "PENDING service discovery would not start — controller on/nearby, probe again"
+                        finish()
+                    }
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    if (!result.gattOk) errors +=
+                        "PENDING GATT disconnected status=$status — controller on/nearby, " +
+                        "if bonding demanded pair in Settings on your tap, then probe again"
+                    finish()
+                }
+            }
+            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                if (done.get()) return
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    errors += "PENDING service discovery failed status=$status — probe again near controller"
+                    finish(); return
+                }
+                val services = gatt.services.orEmpty()
+                if (services.isNotEmpty()) result = result.copy(
+                    services = services.map { it.uuid.toString() })
+                PlatcoProbeLogic.READ_TARGETS.forEach { (svcShort, chShort) ->
+                    val svc = services.firstOrNull {
+                        PlatcoProbeLogic.shortUuid(it.uuid.toString()) == svcShort }
+                    val ch = svc?.characteristics?.firstOrNull {
+                        PlatcoProbeLogic.shortUuid(it.uuid.toString()) == chShort }
+                    if (ch != null) queue.addLast("$svcShort/$chShort" to ch)
+                }
+                if (queue.isEmpty()) {
+                    errors += "PENDING no readable Device Info/HID/battery characteristics found"
+                    finish(); return
+                }
+                onProgress("Platco probe ${queue.size} read-only characteristics queued…")
+                readNext(gatt)
+            }
+            private fun handleRead(gatt: BluetoothGatt,
+                                   ch: BluetoothGattCharacteristic,
+                                   value: ByteArray?, status: Int) {
+                if (done.get() || !readHandled.compareAndSet(false, true)) return
+                val short = PlatcoProbeLogic.shortUuid(ch.uuid.toString())
+                if (status == BluetoothGatt.GATT_SUCCESS) applyRead(short, value)
+                else if (status == 5 || status == 15) errors +=
+                    "PENDING $short needs bonding/encryption (status=$status) — " +
+                    "pair in Android Settings on your tap, then probe again (CORE never bonds)"
+                else errors += "WARN $short read failed status=$status"
+                readNext(gatt)
+            }
+            override fun onCharacteristicRead(gatt: BluetoothGatt,
+                ch: BluetoothGattCharacteristic, status: Int) {
+                @Suppress("DEPRECATION")
+                handleRead(gatt, ch, ch.value?.copyOf(), status)
+            }
+            override fun onCharacteristicRead(gatt: BluetoothGatt,
+                ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                handleRead(gatt, ch, value.copyOf(), status)
+            }
+        }
+        handler.postDelayed({
+            if (!done.get()) {
+                errors += "PENDING Platco probe timeout 25s — controller on/nearby, probe again"
+                finish()
+            }
+        }, 25_000L)
+        onProgress("Platco probe connecting read-only GATT (no pair/write)…")
+        gattRef = runCatching {
+            device.connectGatt(ctx, false, callback, BluetoothDevice.TRANSPORT_LE)
+        }.getOrNull()
+        if (gattRef == null) {
+            errors += "PENDING connectGatt returned null — Bluetooth on, controller nearby, probe again"
+            finish()
+        }
     }
     @SuppressLint("MissingPermission")
     fun stopBle() {

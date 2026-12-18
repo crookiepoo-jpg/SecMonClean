@@ -1,18 +1,18 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v2.16.0: current, active all devices.
-# Samsung first/default route; verde/TV relay fallback via ssh.
-# One-tap Auto-connect in CORE writes secmon-bridge/pairing.txt; this
-# helper auto-discovers queue dir + pairing file, imports token to
-# ~/.secmon_token (mode 600), deletes pairing file, heartbeats by
-# polling 127.0.0.1:47821. Token never printed. One watchdog owner:
-# pid lockfile, auto-reconnect backoff, stale lock recovery.
-#   bash termux-bridge.sh --install   ~/bin/core-helper + Boot autostart
-#   bash termux-bridge.sh --doctor    pairing/queue/tools/heartbeat truth
-#   bash termux-bridge.sh             poll loop (Ctrl+C stop)
+# CORE <-> Termux Bridge helper v3.6.3: Samsung first/default, 47821.
+# Auto-connect (CORE RUN_COMMAND background / core bridge repair) starts
+# this one-owner watchdog; pairing file imported to ~/.secmon_token
+# mode 600 then deleted; token never printed. Independent heartbeat
+# thread keeps CONNECTED during long jobs. Conceal/guard deferred.
+#   --install [--no-doctor]  ~/bin/core-helper + Boot autostart
+#   --start                  start watchdog detached (one owner)
+#   --doctor                 pairing/heartbeat truth + clipboard ISSUES
+#   (no args)                poll loop (watchdog owns restart)
 set -u
-export PATH="$HOME/bin:$PATH"
+export PATH="$HOME/bin:/data/data/com.termux/files/usr/bin:$PATH"
 TOKEN_FILE="$HOME/.secmon_token"
 LOCK="$HOME/.core-helper.lock"
+LOG="$HOME/.core-helper.log"
 CANDIDATES="$HOME/storage/downloads/secmon-bridge $HOME/downloads/secmon-bridge"
 SHARED=""
 for d in $CANDIDATES; do
@@ -22,37 +22,38 @@ done
 
 import_pairing() {
   for d in $CANDIDATES; do
-    f="$d/pairing.txt"
-    [ -f "$f" ] || continue
+    f="$d/pairing.txt"; [ -f "$f" ] || continue
     tok=$(sed -n 's/^token=//p' "$f" | head -1 | tr -d '\r\n ')
     if [ "${#tok}" -ge 16 ]; then
       umask 077; printf '%s' "$tok" > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"
-      rm -f "$f"
-      echo "paired: token imported (mode 600), pairing file deleted"
-      return 0
+      rm -f "$f"; echo "paired: token imported (mode 600), pairing file deleted"; return 0
     fi
-    echo "pairing file present but invalid — tap Auto-connect in CORE again"
-    return 1
+    echo "pairing file present but invalid — tap Auto-connect in CORE again"; return 1
   done
-  if [ ! -s "$TOKEN_FILE" ] && command -v termux-clipboard-get >/dev/null 2>&1; then
-    tok=$(termux-clipboard-get 2>/dev/null | tr -d '\r\n ')
-    case "$tok" in *[!0-9a-f]*|"") ;;
-      *) if [ "${#tok}" -ge 32 ]; then
-           umask 077; printf '%s' "$tok" > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"
-           echo "paired: token imported from clipboard (mode 600)"
-         fi ;;
-    esac
-  fi
   [ -s "$TOKEN_FILE" ]
 }
 
 send() {
-  local token; token=$(cat "$TOKEN_FILE" 2>/dev/null)
-  [ -n "$token" ] || { echo "DENIED no token — tap Auto-connect in CORE, then rerun helper"; return 1; }
-  exec 3<>"/dev/tcp/127.0.0.1/47821" 2>/dev/null || { echo "bridge unreachable — CORE Bridge ON? tap Auto-connect"; return 1; }
-  printf '%s %s\n' "$token" "$1" >&3
-  head -1 <&3
-  exec 3>&- 3<&-
+  # Robust socket send: bridge down returns rc=1, NEVER kills helper
+  # (old dev-tcp exec could terminate the shell on failure).
+  [ -s "$TOKEN_FILE" ] || { echo "DENIED no token — tap Auto-connect in CORE"; return 1; }
+  python3 - "$1" "$TOKEN_FILE" <<'PY' 2>/dev/null
+import socket,sys
+cmd,tf=sys.argv[1],sys.argv[2]
+try: tok=open(tf).read().strip()
+except Exception: print("DENIED no token"); sys.exit(1)
+try:
+    s=socket.create_connection(("127.0.0.1",47821),timeout=5)
+    s.sendall((tok+" "+cmd+"\n").encode())
+    data=b""
+    while b"\n" not in data:
+        chunk=s.recv(65536)
+        if not chunk: break
+        data+=chunk
+    print(data.decode(errors="replace").splitlines()[0] if data else "")
+except Exception as e:
+    print("bridge unreachable 127.0.0.1:47821 — CORE Bridge ON? tap Auto-connect"); sys.exit(1)
+PY
 }
 
 ISSUES_FILE="$HOME/.bridge-issues.txt"
@@ -60,103 +61,110 @@ copy_issues() {
   if command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set < "$ISSUES_FILE" 2>/dev/null; then
     echo "Issues copied to clipboard — paste to Bodhi"
   else
-    mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null       && echo "Issues saved to $HOME/downloads/issues.txt — paste to Bodhi"       || { echo "Issues (clipboard unavailable):"; cat "$ISSUES_FILE"; }
+    mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
+      && echo "Issues saved to $HOME/downloads/issues.txt — paste to Bodhi" \
+      || { echo "Issues (clipboard unavailable):"; cat "$ISSUES_FILE"; }
   fi
 }
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v2.16.0 cmd=doctor rc=$rc"
-    printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|EXPOSED|WARN|CONNECTED|fix' | sed 's/^/- /' | head -n 40
+  { echo "ISSUES bridge v3.6.3 cmd=doctor rc=$rc"
+    printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|WARN|CONNECTED|fix' | sed 's/^/- /' | head -n 40
   } > "$ISSUES_FILE"
-  copy_issues
-  return $rc
+  copy_issues; return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v2.16.0 doctor — Samsung first/default, verde/TV relay fallback"
+  echo "SecMon Bridge v3.6.3 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
-    || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun --doctor"
+    || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun core bridge doctor"
   echo "queue dir: $SHARED"
-  ls -la "$SHARED" 2>/dev/null | head -5
-  for t in mesh-guard shellwatch tmux; do
-    command -v "$t" >/dev/null 2>&1 && echo "PASS $t $(command -v "$t")" \
-      || echo "PENDING $t missing — unzip its zip to ~/downloads, run install.sh"
-  done
+  if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+    echo "PASS helper watchdog running pid=$(cat "$LOCK") one owner"
+  else echo "WARN helper watchdog not running — fix: core bridge repair"; fi
+  [ -x "$HOME/.termux/boot/core-helper" ] && echo "PASS Boot autostart ~/.termux/boot/core-helper" \
+    || echo "WARN Boot autostart missing — fix: core bridge install"
+  grep -qs '^allow-external-apps=true' "$HOME/.termux/termux.properties" 2>/dev/null \
+    && echo "PASS allow-external-apps=true (CORE auto-start)" \
+    || echo "WARN allow-external-apps missing — fix: core bridge install"
   r=$(send ping 2>/dev/null)
-  [ "$r" = "PONG" ] && echo "Samsung A42 bridge CONNECTED (default route, heartbeat+auth)" \
-    || echo "Samsung A42 bridge PENDING heartbeat: $r fix: tap Auto-connect in CORE, run core-helper"
+  if [ "$r" = "PONG" ]; then echo "Samsung A42 bridge CONNECTED 127.0.0.1:47821 (default route, heartbeat+auth)"; else
+    echo "Samsung A42 bridge PENDING heartbeat: $r fix: core bridge repair"; return 2; fi
   for dev in verde tv; do
     if ssh -o BatchMode=yes -o ConnectTimeout=5 "$dev" 'echo ok' >/dev/null 2>&1; then
       echo "$dev bridge CONNECTED (relay fallback, ssh)"
-    else
-      echo "$dev bridge PENDING (relay fallback) fix: connect; mesh-guard contain"
-    fi
+    else echo "$dev bridge PENDING (relay fallback) fix: core repair"; fi
   done
-  echo "queue proof: helper polls shell jobs, DONE/FAILED reported to CORE; autostart Termux:Boot or tmux secbridge"
 }
-
 install_helper() {
-  mkdir -p "$HOME/bin"
-  cp -f "$0" "$HOME/bin/core-helper" 2>/dev/null || \
-    cp -f ~/downloads/secmon-clean/scripts/termux-bridge.sh "$HOME/bin/core-helper"
+  mkdir -p "$HOME/bin" "$HOME/.termux" "$HOME/.termux/boot"
+  src="$0"; [ -f "$src" ] || src="$HOME/downloads/secmon-clean/scripts/termux-bridge.sh"
+  cp -f "$src" "$HOME/bin/core-helper" 2>/dev/null || \
+    cp -f "$HOME/downloads/secmon-clean/scripts/termux-bridge.sh" "$HOME/bin/core-helper"
   chmod +x "$HOME/bin/core-helper"
-  if [ -d "$HOME/.termux/boot" ] || command -v termux-boot >/dev/null 2>&1; then
-    mkdir -p "$HOME/.termux/boot"
-    printf '#!/data/data/com.termux/files/usr/bin/bash\ntermux-wake-lock\ntmux new -As secbridge "%s/bin/core-helper"\n' "$HOME" \
-      > "$HOME/.termux/boot/core-helper"
-    chmod +x "$HOME/.termux/boot/core-helper"
-    echo "autostart: Termux:Boot script installed ~/.termux/boot/core-helper"
-  else
-    echo "PENDING autostart: Termux:Boot not present — install Termux:Boot app, rerun --install; until then one command:"
-    echo "  tmux new -As secbridge 'bash ~/downloads/secmon-clean/scripts/termux-bridge.sh'"
-  fi
-  echo "installed: ~/bin/core-helper"
-  doctor
+  grep -qs '^allow-external-apps=true' "$HOME/.termux/termux.properties" 2>/dev/null || \
+    echo 'allow-external-apps=true' >> "$HOME/.termux/termux.properties"
+  printf '#!/data/data/com.termux/files/usr/bin/bash\ntermux-wake-lock\n"%s/bin/core-helper" --start\n' "$HOME" \
+    > "$HOME/.termux/boot/core-helper"
+  chmod +x "$HOME/.termux/boot/core-helper"
+  echo "installed: ~/bin/core-helper + Boot autostart + allow-external-apps=true"
+  [ "${1:-}" = "--no-doctor" ] || doctor
 }
-
+start_helper() {
+  install_helper --no-doctor >/dev/null 2>&1 || true
+  termux-wake-lock 2>/dev/null || true
+  if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+    echo "helper already running pid=$(cat "$LOCK") — one owner"; return 0; fi
+  rm -f "$LOCK"
+  setsid nohup bash "$HOME/bin/core-helper" --watchdog >>"$LOG" 2>&1 < /dev/null &
+  sleep 2
+  if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+    echo "OK helper watchdog started pid=$(cat "$LOCK") log=$LOG"
+  else echo "PENDING helper start — see $LOG; fix: core bridge doctor"; return 2; fi
+}
 case "${1:-}" in
-  --install) install_helper; exit 0 ;;
+  --install) install_helper "${2:-}"; exit 0 ;;
+  --start) start_helper; exit $? ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v2.16.0 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.6.3 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
-  --setup)
-    pkg install -y tmux termux-api 2>/dev/null || true
-    termux-wake-lock 2>/dev/null || true
-    install_helper; exit 0 ;;
+  --setup) pkg install -y tmux termux-api python 2>/dev/null || true; install_helper; start_helper; exit 0 ;;
+  --watchdog) ;;  # fall through to poll loop with restart wrapper below
+  "") ;;
+  *) echo "usage: core-helper [--install|--start|--doctor|--once]"; exit 2 ;;
 esac
-
+# One owner: flock if available, else pid lock with stale recovery.
+exec 9>"$LOCK.flock" 2>/dev/null || true
+if command -v flock >/dev/null 2>&1; then
+  flock -n 9 || { echo "helper already running — one owner (flock), exiting"; exit 0; }
+fi
 if [ -f "$LOCK" ]; then
   old=$(cat "$LOCK" 2>/dev/null)
-  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
-    echo "helper already running pid $old — one owner, exiting"; exit 0
-  fi
-  echo "stale lock pid ${old:-?} recovered"
+  if [ -n "$old" ] && [ "$old" != "$$" ] && kill -0 "$old" 2>/dev/null; then
+    echo "helper already running pid $old — one owner, exiting"; exit 0; fi
 fi
 echo $$ > "$LOCK"
-trap 'rm -f "$LOCK"; echo "helper stopped"; exit 0' INT TERM
-
+trap 'rm -f "$LOCK"; kill ${HB:-} 2>/dev/null; echo "helper stopped"; exit 0' INT TERM
+termux-wake-lock 2>/dev/null || true
 import_pairing || echo "waiting pairing: tap Auto-connect in CORE (no typing)"
-echo "CORE helper polling 127.0.0.1:47821 queue=$SHARED (Ctrl+C stop)"
-backoff=2; attempt=0
+echo "CORE helper polling 127.0.0.1:47821 queue=$SHARED"
+# Independent heartbeat: CONNECTED even while a long job runs.
+( while true; do import_pairing >/dev/null 2>&1 || true; send ping >/dev/null 2>&1 || true; sleep 5; done ) &
+HB=$!
+backoff=2
 while true; do
   import_pairing >/dev/null 2>&1 || true
-  reply=$(send "shell poll") || {
-    attempt=$((attempt+1)); backoff=$((backoff<60?backoff*2:60))
-    echo "reconnect in ${backoff}s (attempt $attempt)"; sleep $backoff; continue; }
-  backoff=2; attempt=0
+  reply=$(send "shell poll") || { echo "bridge down, retry ${backoff}s"; sleep $backoff; backoff=$((backoff<30?backoff*2:30)); continue; }
+  backoff=2
   case "$reply" in
     JOB*)
-      id=$(echo "$reply" | awk '{print $2}')
-      cmd=""
-      for d in $CANDIDATES; do
-        [ -f "$d/cmd.txt" ] && { cmd=$(cat "$d/cmd.txt"); SHARED="$d"; break; }
-      done
+      id=$(echo "$reply" | awk '{print $2}'); cmd=""
+      for d in $CANDIDATES; do [ -f "$d/cmd.txt" ] && { cmd=$(cat "$d/cmd.txt"); SHARED="$d"; break; }; done
       echo "job $id RUNNING: $cmd"
-      ( cd "${CWD:-$HOME}" && timeout 300 bash -lc "$cmd" ) > "$SHARED/out.tmp" 2>&1
-      code=$?
+      ( cd "${CWD:-$HOME}" && timeout 300 bash -lc "$cmd" ) > "$SHARED/out.tmp" 2>&1; code=$?
       head -c 524288 "$SHARED/out.tmp" > "$SHARED/out.txt"
-      send "shell done $id $code" >/dev/null
+      send "shell done $id $code" >/dev/null || true
       echo "job $id DONE exit $code" ;;
     NONE) sleep 2 ;;
     DENIED*) echo "$reply"; import_pairing || true; sleep 5 ;;

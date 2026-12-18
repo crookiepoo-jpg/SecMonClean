@@ -106,7 +106,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    // v3.6.1 one-screen digest: detail tools collapsed behind tap,
+    // v3.6.3 one-screen digest: detail tools collapsed behind tap,
     // BLE section open by default, every other section a summary row.
     var showTagTools by remember { mutableStateOf(false) }
     var showSandbox by remember { mutableStateOf(false) }
@@ -259,6 +259,16 @@ fun DigestView(state: AppState) {
             if (state.beaconTestLeft > 0)
                 Text(BleDashboardLogic.beaconTestLine("HIGH tx broadcasting", state.beaconTestLeft),
                     color = Mx.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            BigButton(if (state.platcoProbeBusy) "Probing Platco… (read-only GATT)"
+                else "Probe Platco — confirm controller / Xbox?",
+                { state.probePlatco() }, Modifier.fillMaxWidth())
+            Text("Read-only GATT: Device Info manufacturer/model/PnP + battery + " +
+                "HID report-map. No write/bond/notifications. Advert HID alone " +
+                "does not confirm Xbox.",
+                color = Mx.Dim, fontSize = 11.sp)
+            if (state.platcoProbeFeedback.isNotBlank())
+                Text(state.platcoProbeFeedback, color = Mx.Cyan, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Label Platco Xbox", { state.labelPlatcoXbox() }, Modifier.weight(1f))

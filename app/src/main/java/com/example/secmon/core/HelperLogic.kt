@@ -1,26 +1,27 @@
 package com.example.secmon.core
 
-/** Bridge helper lifecycle (v3.6.1, current on all devices): QUEUED -> RUNNING ->
+/** Bridge helper lifecycle (v3.6.3, current on all devices): QUEUED -> RUNNING ->
  *  DONE/FAILED with timeouts, stale-job recovery and output tail on
  *  the card. Fixes the dead "watching for helper…" state: every job
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.6.1"
+    const val BRIDGE_VERSION = "3.6.3"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
-    const val HELPER_CMD =
-        "tmux new -As secbridge 'bash ~/downloads/secmon-clean/scripts/termux-bridge.sh'"
-    const val DOCTOR_CMD =
-        "bash ~/downloads/secmon-clean/scripts/termux-bridge.sh --doctor; " +
-        "ls -la ~/bin/mesh-guard ~/bin/shellwatch ~/downloads/secmon-bridge/ " +
-        "~/storage/downloads/secmon-bridge/ 2>&1; command -v mesh-guard shellwatch"
-    const val INSTALL_CMD =
-        "unzip -o ~/downloads/mesh-guard-v1.1.3.zip -d ~/downloads && " +
-        "bash ~/downloads/mesh-guard/install.sh; " +
-        "unzip -o ~/downloads/shellwatch-v1.0.1.zip -d ~/downloads && " +
-        "bash ~/downloads/shellwatch/install.sh; " + DOCTOR_CMD
+    const val HELPER_CMD = "core bridge repair"
+    const val DOCTOR_CMD = "core bridge doctor"
+    const val INSTALL_CMD = "core bridge install; core bridge doctor"
+    /** Termux RUN_COMMAND background start (no typing): CORE starts the
+     *  one-owner helper watchdog itself. Requires allow-external-apps=true
+     *  (tools install sets it) + RUN_COMMAND permission grant once. */
+    const val TERMUX_START_CMD =
+        "termux-wake-lock; mkdir -p ~/bin ~/.termux/boot; " +
+        "grep -qs '^allow-external-apps=true' ~/.termux/termux.properties 2>/dev/null || " +
+        "echo 'allow-external-apps=true' >> ~/.termux/termux.properties; " +
+        "bash ~/downloads/secmon-clean/scripts/termux-bridge.sh --install --no-doctor; " +
+        "~/bin/core-helper --start"
 
     /** Lifecycle decision for one job at [nowMs]. Pure, mock-tested.
      *  Returns QUEUED/RUNNING/DONE/FAILED/PENDING/STALE. */
@@ -99,11 +100,11 @@ object HelperLogic {
             "verde bridge " + st(verdeNode == true || verdeSsh == true) +
                 " (relay fallback, cam-ssh tunnel 127.0.0.1:18788 / ssh :8022 tailnet)" +
                 if (verdeNode == true || verdeSsh == true) "" else
-                    " fix: connect; mesh-guard contain",
+                    " fix: core repair",
             "BeyondTV5 TV bridge " + st(tvSsh == true || tvAgent == true) +
                 " (relay fallback, SimpleSSHD :2222 / Termux :8022)" +
                 if (tvSsh == true || tvAgent == true) "" else
-                    " fix: connect; TV Termux/SimpleSSHD foreground")
+                    " fix: core repair")
     }
     fun doctorLines(running: Boolean, lastSeenMs: Long, nowMs: Long,
                     verdeNode: Boolean?, verdeSsh: Boolean?,

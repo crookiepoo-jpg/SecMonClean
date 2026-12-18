@@ -1,9 +1,11 @@
 package com.example.secmon.core
 
 /** v2.8.0 sandboxed BLE signal dashboard (pure logic, unit-testable).
- *  Sandbox contract: the dashboard only READS advertisements already
- *  collected by the scanner and renders meters/labels. It never connects
- *  to, writes to, clones, spoofs or replays another device. The only
+ *  Sandbox contract: the dashboard READS advertisements already
+ *  collected by the scanner and renders meters/labels. The one
+ *  exception is the explicit-tap Platco probe: read-only GATT Device
+ *  Info/HID/battery reads to confirm controller/Xbox identity. It
+ *  never writes, bonds, clones, spoofs or replays another device. The only
  *  transmissions CORE ever makes are (a) its own clearly-labelled
  *  CORE-SAMSUNG beacon (own UUID, non-connectable, auto-off test) and
  *  (b) Android's own pairing UI, opened only on Cody's tap for his own
@@ -16,7 +18,7 @@ data class BleDashRow(
 
 object BleDashboardLogic {
     val SANDBOX_RULES = listOf(
-        "read-only adverts — no connect/write/clone/spoof/replay",
+        "read-only adverts — no write/clone/spoof/replay; Platco probe = explicit-tap read-only GATT only",
         "broadcast = own CORE-SAMSUNG beacon only, non-connectable, auto-off",
         "pairing only via Android Settings UI on your tap (own gear)",
         "labels/approvals stay in local prefs, nothing sent out",
@@ -32,8 +34,10 @@ object BleDashboardLogic {
 
     fun bondedOf(s: Signal): Boolean = "bonded" in s.detail.lowercase()
 
-    /** Suggested own-gear label. Platco PR1 HID at close range = Cody's
-     *  Xbox controller (confirmed strongest at controller, -56 dBm). */
+    /** Suggested own-gear label. Platco PR1 HID at close range is
+     *  Cody's controller candidate; Xbox confirmation needs the
+     *  read-only GATT probe (manufacturer/model/PnP), advert alone
+     *  is not proof. */
     fun suggestedLabel(s: Signal): String = when {
         isPlatco(s.label, s.detail) -> PLATCO_LABEL
         "hid" in s.detail.lowercase() -> "HID input — yours? label it"

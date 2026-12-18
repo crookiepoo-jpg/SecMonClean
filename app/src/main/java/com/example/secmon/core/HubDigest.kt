@@ -193,7 +193,7 @@ object HubDigest {
         return out
     }
 
-    /** v3.6.1 compact row meta: type · detection · way-in hint (one line). */
+    /** v3.6.3 compact row meta: type · detection · way-in hint (one line). */
     fun compactMeta(r: DigestRow): String =
         "${r.section} · detected: ${r.detected} · tap way-in"
 

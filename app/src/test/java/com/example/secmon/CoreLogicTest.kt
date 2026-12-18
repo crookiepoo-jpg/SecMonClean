@@ -214,7 +214,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.6.1\""))
+        assertTrue(json.contains("\"version\":\"3.6.3\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -489,7 +489,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.6.3"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -533,7 +533,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.1"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.6.3"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -554,7 +554,9 @@ class CoreLogicTest {
         // no dead watching state: stale line carries exact helper command
         val stale = HelperLogic.jobLine("Mesh contain", "8854a2a8", "STALE",
             null, "", 90)
-        assertTrue(stale.contains("PENDING") && stale.contains("termux-bridge.sh"))
+        assertTrue(stale.contains("PENDING") && stale.contains("core bridge repair"))
+        assertTrue(HelperLogic.TERMUX_START_CMD.contains("core-helper --start"))
+        assertEquals("core bridge doctor", HelperLogic.DOCTOR_CMD)
         assertTrue(HelperLogic.jobLine("Mesh contain", "x", "DONE", 0,
             "line1\nVERIFY PASS", 12).contains("VERIFY PASS"))
         assertTrue(HelperLogic.outputTail("a\nb\nc\nd") == "b · c · d")
@@ -580,14 +582,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.1 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.6.3 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.6.1 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.6.3 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -722,7 +724,7 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
         assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
         assertTrue(CamShareLogic.summary().contains("revoke"))
-        // v3.6.1 TEXT LINK fix: public gate + link extract + redaction
+        // v3.6.3 TEXT LINK fix: public gate + link extract + redaction
         assertTrue(CamShareLogic.publicVerified("public-verified=True"))
         assertFalse(CamShareLogic.publicVerified("public-verified=False"))
         assertEquals("https://h.example/s/AbC123_-x",
@@ -799,5 +801,61 @@ class CoreLogicTest {
         assertTrue(CyberdeckLogic.RULES.contains("no credential intercept"))
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
         assertTrue(ConsolidatedLogic.legacyTool("cyberdeck") != null)
+    }
+
+    @Test fun platcoProbeLogic() {
+        // Advert only (screenshot evidence): HID+180a+180f+remote appearance
+        // = likely controller, Xbox NOT confirmed without GATT identity.
+        val advert = PlatcoProbeResult(
+            address = "B8:C0:65:94:F1:35", advertName = "Platco PR1",
+            rssi = -67, services = listOf("1802", "180f", "180a", "1812"),
+            appearance = 384)
+        val av = PlatcoProbeLogic.score(advert)
+        assertFalse(av.xboxConfirmed)
+        assertFalse(av.controllerConfirmed)
+        assertTrue(av.controllerConfidence >= 50)
+        assertTrue(av.verdict.contains("Xbox unconfirmed"))
+        assertTrue(av.nextStep.contains("Probe Platco"))
+        // GATT Microsoft + Xbox model + gamepad report map = confirmed.
+        val gamepadMap = byteArrayOf(0x05, 0x01, 0x09, 0x05, 0xA1.toByte(), 0x01,
+            0x09, 0x30, 0x09, 0x31, 0xC0.toByte())
+        val info = PlatcoProbeLogic.parseReportMap(gamepadMap)
+        assertTrue(info.gamepad); assertFalse(info.joystick)
+        assertTrue(info.summary.contains("gamepad"))
+        val pnp = PlatcoProbeLogic.parsePnpId(
+            byteArrayOf(2, 0x5E, 0x04, 0x0B, 0x0B, 0x00, 0x05))
+        assertEquals(0x045E, pnp!!.first)
+        val xbox = advert.copy(gattOk = true, manufacturer = "Microsoft",
+            model = "1914", firmware = "5.0", battery = 80,
+            pnpVendor = pnp.first, pnpProduct = pnp.second,
+            pnpVersion = pnp.third, reportMap = info.summary,
+            reportGamepad = true, serialPresent = true)
+        val xv = PlatcoProbeLogic.score(xbox)
+        assertTrue(xv.controllerConfirmed); assertTrue(xv.xboxConfirmed)
+        assertTrue(xv.verdict.contains("CONFIRMED Xbox controller"))
+        assertTrue(xv.xboxConfidence >= 90)
+        val lines = PlatcoProbeLogic.lines(xbox).joinToString("\n")
+        assertTrue(lines.contains("manufacturer=Microsoft"))
+        assertTrue(lines.contains("model=1914"))
+        assertTrue(lines.contains("serial present (masked"))
+        assertTrue(lines.contains("no write/bond/notifications"))
+        // Non-Microsoft gamepad = controller confirmed, Xbox not.
+        val third = advert.copy(gattOk = true, manufacturer = "Platco",
+            model = "PR1", pnpVendor = 0x1234, reportMap = info.summary,
+            reportGamepad = true)
+        val tv = PlatcoProbeLogic.score(third)
+        assertTrue(tv.controllerConfirmed); assertFalse(tv.xboxConfirmed)
+        assertTrue(tv.verdict.contains("Xbox NOT confirmed"))
+        assertTrue(tv.xboxConfidence <= 20)
+        // Parsers + read-only target contract (no HID write/notify chars).
+        assertEquals(80, PlatcoProbeLogic.parseBattery(byteArrayOf(80)))
+        assertEquals(964, PlatcoProbeLogic.parseAppearance(
+            byteArrayOf(0xC4.toByte(), 0x03)))
+        assertTrue(PlatcoProbeLogic.parseHidInfo(
+            byteArrayOf(0x11, 0x01, 0, 2)).contains("HID 1.11"))
+        assertTrue(PlatcoProbeLogic.READ_TARGETS.none {
+            it.second == "2a4c" || it.second == "2a4d" })
+        assertTrue(PlatcoProbeLogic.RULES.any { it.contains("no write, no bond") })
+        assertTrue(PlatcoProbeLogic.RULES.any { it.contains("Settings on your tap") })
     }
 }

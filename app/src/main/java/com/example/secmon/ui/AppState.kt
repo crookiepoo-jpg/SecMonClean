@@ -100,6 +100,9 @@ class AppState(ctx: Context) {
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
+    // v3.6.3 Platco PR1 read-only GATT identity probe
+    var platcoProbeBusy by mutableStateOf(false)
+    var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
     // v2.9 whole-Bluetooth package: classic discovery + nRF-style debugger
     var classicDevices by mutableStateOf<List<com.example.secmon.core.ClassicDevice>>(emptyList())
@@ -146,7 +149,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.6.1 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.6.3 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -179,7 +182,7 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.6.1 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.6.3 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
@@ -804,7 +807,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.6.1 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.3 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -949,6 +952,8 @@ class AppState(ctx: Context) {
     fun enqueueRemedy(cmd: String, label: String,
                       onDone: ((String, Boolean) -> Unit)? = null): String {
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
+        if (!HelperLogic.helperAlive(bridge.helperLastSeen,
+                System.currentTimeMillis())) autoConnectBridge()
         val job = bridge.enqueue(cmd, label)
         val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
         publishJob(out)
@@ -983,6 +988,26 @@ class AppState(ctx: Context) {
      *  imports to ~/.secmon_token mode 600, deletes pairing file) +
      *  clipboard copy. Heartbeat watched to CONNECTED or honest
      *  PENDING + exact command. Token never displayed. */
+    /** Start helper watchdog in Termux via RUN_COMMAND background
+     *  service — no typing, no foreground steal. One owner (flock in
+     *  helper). False = permission/allow-external-apps not granted yet;
+     *  tools install sets allow-external-apps, Android grant is once. */
+    fun startTermuxHelper(): Boolean = runCatching {
+        val i = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH",
+                "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
+                arrayOf("-lc", HelperLogic.TERMUX_START_CMD))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR",
+                "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            appCtx.startForegroundService(i) else appCtx.startService(i)
+        true
+    }.getOrDefault(false)
     fun autoConnectBridge(rotate: Boolean = false): String {
         if (rotate) store.rotateToken()
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
@@ -1000,11 +1025,12 @@ class AppState(ctx: Context) {
             cm.setPrimaryClip(android.content.ClipData.newPlainText(
                 "secmon pairing", store.token()))
         }
+        val started = startTermuxHelper()
         val startSeen = bridge.helperLastSeen
-        val m = if (wrote) "Auto-connect: pairing file written " +
-            "(helper imports token, mode 600, deletes file) — " +
-            "waiting heartbeat… if helper not running: " +
-            HelperLogic.HELPER_CMD
+        val m = if (wrote) "Auto-connect: pairing written + helper " +
+            (if (started) "start sent to Termux (background, no typing) — "
+             else "start PENDING (grant Termux RUN_COMMAND / allow-external-apps) — ") +
+            "waiting heartbeat 47821…"
             else "PENDING Auto-connect: cannot write pairing file — " +
             "grant storage, or run: " + HelperLogic.INSTALL_CMD
         publishJob(m); store.log("helper", "auto-connect rotate=$rotate wrote=$wrote")
@@ -1090,7 +1116,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.6.1 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.3 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1116,7 +1142,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.6.1 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.3 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
@@ -1132,7 +1158,7 @@ class AppState(ctx: Context) {
         }
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.6.1 TEXT LINK fix: CORE (foreground) opens Messages itself
+        // v3.6.3 TEXT LINK fix: CORE (foreground) opens Messages itself
         // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
         // Termux-background am sms:?body= was unreliable. Public gate:
         // never text a local/tailnet link. Clipboard: link LAST, ISSUES
@@ -1236,6 +1262,46 @@ class AppState(ctx: Context) {
             BleDashboardLogic.isPlatco(it.label, it.detail) }
         if (sig == null) { bleFeedback = "PENDING Platco PR1 not seen — Start scan near controller, Refresh"; return }
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
+    }
+
+    /** Platco PR1 confirm probe (v3.6.3, explicit tap): read-only GATT
+     *  Device Info manufacturer/model/PnP + Battery + HID report-map.
+     *  No write/bond/notifications; pairing Settings-only on Cody tap.
+     *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
+    fun probePlatco(): String {
+        if (platcoProbeBusy) return "Platco probe already running (read-only GATT)…"
+        val sig = signals.firstOrNull { it.source == Source.BLE &&
+            BleDashboardLogic.isPlatco(it.label, it.detail) }
+        if (sig == null) {
+            platcoProbeFeedback = "PENDING Platco PR1 not seen — controller on/nearby, " +
+                "Start scan, Refresh, then Probe Platco"
+            bleFeedback = platcoProbeFeedback
+            copyIssues("core", "platco probe", listOf(platcoProbeFeedback), 2)
+            return platcoProbeFeedback
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31)
+            requestPerms(listOf(android.Manifest.permission.BLUETOOTH_CONNECT))
+        val addr = BleDashboardLogic.addressOf(sig)
+        platcoProbeBusy = true
+        platcoProbeFeedback = "Platco probe connecting read-only GATT to $addr " +
+            "(no pair/write/notifications)…"
+        bleFeedback = platcoProbeFeedback
+        scanner.probePlatco(addr,
+            onProgress = { msg -> coreScope.launch {
+                platcoProbeFeedback = msg; bleFeedback = msg } },
+            onDone = { result -> coreScope.launch {
+                platcoProbeBusy = false
+                val lines = PlatcoProbeLogic.lines(result)
+                val verdict = PlatcoProbeLogic.score(result)
+                platcoProbeFeedback = lines.joinToString("\n")
+                store.platcoProbeRaw = platcoProbeFeedback
+                if (verdict.xboxConfirmed) labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
+                bleFeedback = verdict.line() + " · " + verdict.nextStep
+                store.log("platco-probe", verdict.line())
+                copyIssues("core", "platco probe", lines,
+                    if (result.gattOk) 0 else 2)
+            } })
+        return platcoProbeFeedback
     }
     /** Pair own controller via Android's own Bluetooth Settings UI only.
      *  Sandbox: CORE never bonds/connects/writes itself. */
@@ -1402,6 +1468,8 @@ class AppState(ctx: Context) {
             cmd == "bt classic" || cmd == "classic scan" || cmd == "bt scan" -> classicScan()
             cmd == "bt debug" || cmd == "ble debug" || cmd == "nrf" -> btDebug().take(1800)
             cmd == "bt export" -> scanner.classicExportJson().take(1200)
+            cmd == "platco probe" || cmd == "probe platco" ||
+                cmd == "bt probe" || cmd == "controller probe" -> probePlatco()
             cmd == "deck" || cmd == "cyberdeck" ||
                 cmd == "core deck" || cmd == "deck status" ->
                 queueDeck("status")
@@ -1503,7 +1571,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

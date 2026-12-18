@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         state = AppState(this)
         // Plug-and-play: wizard asks one-by-one with why; no permission blast on first run.
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
-        if (state.store.bridgeOn) state.bridge.start()
+        if (state.store.bridgeOn) state.autoConnectBridge()
         if (state.scanning) state.updateScanning(true)
         handleDeepLink(intent)
         setContent { SecMonApp(state) }

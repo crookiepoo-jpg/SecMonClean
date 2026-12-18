@@ -1,5 +1,5 @@
-# CORE v3.6.1 — Virtual Cyberdeck + Samsung new-ports, cam via Tailscale SSH only
-Cyberdeck v3.6.1: Scan > Cyberdeck combines Wireshark/Packet Lab + LAN
+# CORE v3.6.3 — Virtual Cyberdeck + Samsung new-ports, cam via Tailscale SSH only
+Cyberdeck v3.6.3: Scan > Cyberdeck combines Wireshark/Packet Lab + LAN
 capture analysis (import .pcap metadata-only / btsnoop, filters, talkers,
 Termux `deck capture`) + Nmap profiles (own scope only) + Hashcat lab.
 Exec `deck status|capture|nmap|hashcat`. Own LAN/tailnet, read-only.
@@ -12,11 +12,11 @@ TV ssh:8022 sshd:2222. Exec: `ports` / `cam` + `core scan|contain|
 connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases).
 Home: Live 3-device digest + Scan|Contain|Connect|Push|Cam|Issues.
 Design v3.4.1: Scan-tab CoreStyle tokens + ScreenHeader on every tab, float widget colours mirror tokens.
-OSINT v3.6.1: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
+OSINT v3.6.3: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
 apps once) — drag/resize/expand/collapse/close/snapshot/modes over other
 apps; home-screen widget Widgets>CORE>Verde Cam Float tap toggles;
 Pin home shortcut in Verde tab; Exec `float` / `float stop`.
-Digest v3.6.1: one-screen digest first, BLE separated/open, other sections tap-expand summary rows, nRF advert detail behind tap. Cam-share v3.6.1: Verde tab SMS widget-only link + dashboard (connected/viewing devices, access list, revoke per device/all), analytics explicit Allow only, Funnel public HTTPS auto/honest setup, token hidden in CORE. Exec `cam-share dashboard|text <number>|revoke`. ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
+Digest v3.6.3: one-screen digest first, BLE separated/open, other sections tap-expand summary rows, nRF advert detail behind tap. Cam-share v3.6.3: Verde tab SMS widget-only link + dashboard (connected/viewing devices, access list, revoke per device/all), analytics explicit Allow only, Funnel public HTTPS auto/honest setup, token hidden in CORE. Exec `cam-share dashboard|text <number>|revoke`. Platco probe v3.6.3: Scan > Digest > BLE SANDBOX DASHBOARD detail > Probe Platco (Exec `platco probe`) read-only GATT Device Info manufacturer/model/PnP + Battery + HID report-map; controller/Xbox confidence separate, advert alone never confirms Xbox, no write/bond/notifications, pairing Settings-only on your tap, serial masked, clipboard ISSUES. ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
 
 # CORE 2.9.0 — whole-Bluetooth package: classic BT discovery (headphones/speakers that never BLE-advertise) + bonded names/class, merged one row per device, nRF-style advert debugger (raw AD decode, company/service/appearance, PHY/legacy, name-source verdicts), sandboxed read-only — was 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
 Unified redesign. Same package `com.example.secmon` + same stable signing
@@ -65,9 +65,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v3.6.1.zip
-unzip -o ~/downloads/core-v3.6.1.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.6.1
+ls ~/downloads/core-v3.6.3.zip
+unzip -o ~/downloads/core-v3.6.3.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.6.3
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```
@@ -192,4 +192,4 @@ only. No weaponized exploit code, no privilege-escalation payloads, no
 credential attacks or theft, no deauth/jamming, no bypass tooling for
 third-party apps, no SS7/IMSI, no targeting networks you do not own.
 
-Hashcat lab (v3.6.1): Pentest > HASHCAT or Exec `caps hashcat status|test|benchmark|verde|identify <hash>`; wordlist/mask own-lab only via core-tools v1.1.6 `caps hashcat`.
+Hashcat lab (v3.6.3): Pentest > HASHCAT or Exec `caps hashcat status|test|benchmark|verde|identify <hash>`; wordlist/mask own-lab only via core-tools v1.1.6 `caps hashcat`.
