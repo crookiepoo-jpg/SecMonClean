@@ -132,7 +132,7 @@ fun VerdeScreen(state: AppState) {
             }
             Spacer(Modifier.height(8.dp))
             ActionField("Her number", shareNumber, { shareNumber = it },
-                "TEXT LINK", { state.queueCamShare("text", shareNumber, shareHours) })
+                "Text link", { state.queueCamShare("text", shareNumber, shareHours) })
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Create link", { state.queueCamShare("create", hours = shareHours) },

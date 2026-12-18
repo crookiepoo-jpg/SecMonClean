@@ -49,7 +49,7 @@ object ConsolidatedLogic {
         CoreTool("caps-docker-alt", "Toolchain", "Docker alternatives", "Ranked: udocker, proot-distro, GitHub Actions, QEMU, Linux node later", "caps", "docker-alt", "toolchain-capabilities-v1.0.1.zip"),
         CoreTool("cam-share", "Verde", "Cam-share link dashboard", "Verde cam widget-only SMS link: create/text/revoke/status, connected/viewing devices, access list, revoke per device/all; analytics explicit Allow only; Funnel public HTTPS honest; detail in Verde tab", "cam-share", "dashboard", "cam-share-v1.0.2.zip"),
         CoreTool("caps-hashcat", "Toolchain", "Hashcat lab", "Own-hash/lab only: identify, benchmark, safe test, wordlist/mask, verde check; detail in Pentest HASHCAT", "caps", "hashcat status", "core-tools-v1.1.6.zip"),
-        CoreTool("cyberdeck", "Security", "Virtual Cyberdeck", "Wireshark/Packet Lab + LAN capture analysis + Nmap + Hashcat in one section; own LAN/tailnet only, read-only metadata, no credential intercept; detail in Scan>Cyberdeck", "deck", "status", "core-tools-v1.1.9.zip"),
+        CoreTool("cyberdeck", "Security", "Virtual Cyberdeck", "Wireshark/Packet Lab + LAN capture analysis + Nmap + Hashcat in one section; own LAN/tailnet only, read-only metadata, no credential intercept; detail in Scan>Cyberdeck", "deck", "status", "core-tools-v1.2.0.zip"),
     )
     /** The one visible family (v3.3.0). bin/args = Termux lane where
      *  one exists; internal engines dispatch in AppState.queueTool. */

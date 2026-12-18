@@ -1,11 +1,11 @@
 package com.example.secmon.core
 
-/** Clipboard ISSUES (v3.6.0): concise paste-to-Bodhi summary after runs.
+/** Clipboard ISSUES (v3.6.1): concise paste-to-Bodhi summary after runs.
  *  Same format as Termux tools: tool, version, verdict counts,
  *  EXPOSED/WARN/FAILED lines only, exact next fix. Secrets, tokens and
  *  proxy values are redacted, never copied. */
 object IssuesLogic {
-    const val VERSION = "3.6.0"
+    const val VERSION = "3.6.1"
     private val issueRe = Regex(
         "(EXPOSED|WARN|FAILED|FAIL|PENDING|MISSING|WEAK|UNKNOWN|REFUSED|" +
             "UNREACHABLE|SHELL-LISTENER|WEB-SHELL|VERIFY|fix:|next:)",

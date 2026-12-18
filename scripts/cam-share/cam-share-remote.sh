@@ -29,6 +29,8 @@ if [ ! -f "$PAYLOAD" ]; then
 fi
 echo "[1/3] push cam-share payload to verde (storage+compute there)"
 # shellcheck disable=SC2086
+ssh $SSH_OPTS "$VERDE_HOST" 'mkdir -p ~/bin ~/.cam-share && chmod 700 ~/.cam-share' 2>/dev/null
+# shellcheck disable=SC2086
 if ! scp $SCP_OPTS "$PAYLOAD" "$VERDE_HOST:bin/cam-share.tmp"; then
   echo "FAIL scp to verde $VERDE_HOST:8022 — check Tailscale SSH verde, then retry"
   issues 2 "scp verde failed host=$VERDE_HOST"; exit 2
@@ -54,22 +56,29 @@ echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
 REMOTE_ENV="CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888"
 case "$ACTION" in
   text)
-    NUM="${1:-}"; HOURS="${3:-24}"
+    NUM=""; HOURS=24
+    while [ $# -gt 0 ]; do case "$1" in
+      --hours) HOURS="${2:-24}"; shift 2;;
+      --hours=*) HOURS="${1#--hours=}"; shift;;
+      *) [ -z "$NUM" ] && NUM="$1"; shift;; esac; done
     OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 2>&1)
     RC=$?
     echo "$OUT" | redact
     LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
-    issues "$RC" "verde text rc=$RC link-hidden public-check-in-output"
-    if [ -n "$LINK" ]; then
-      printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null && echo "link copied to Samsung clipboard (hidden in CORE)"
+    PUB=0; printf '%s' "$OUT" | grep -q 'public-verified=True' && PUB=1
+    if [ -n "$LINK" ] && [ "$PUB" = 1 ]; then
       if [ -n "$NUM" ]; then
-        BODY=$(printf 'Verde cam (just the camera): %s' "$LINK" | sed 's/ /%20/g; s/:/%3A/g; s|/|%2F|g')
-        am start -a android.intent.action.SENDTO -d "sms:$NUM?body=$BODY" >/dev/null 2>&1 \
-          && echo "OK Messages opened prefilled on Samsung — tap send" \
+        BODY="Verde cam (just the camera): $LINK"
+        am start -a android.intent.action.SENDTO -d "smsto:$NUM" --es sms_body "$BODY" >/dev/null 2>&1 \
+          && echo "OK PUBLIC-VERIFIED Messages opened prefilled — tap send" \
           || echo "WARN Messages intent failed — link on clipboard"
       fi
+      printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
+      exit 0
     fi
-    exit "$RC" ;;
+    echo "FAIL public HTTPS not verified — link NOT texted (off-LAN viewer could not open it); run Public HTTPS check / Funnel setup, retry"
+    issues 2 "verde text public-not-verified link-not-texted"
+    exit 2 ;;
   create|auto)
     HOURS="${2:-24}"; [ "$ACTION" = "auto" ] && HOURS="${2:-24}"
     OUT=$(ssh $SSH_OPTS "$VERDE_HOST" "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 2>&1)

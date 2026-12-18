@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Virtual Cyberdeck (v3.6.0): ONE section combining Wireshark/Packet
+/** Virtual Cyberdeck (v3.6.1): ONE section combining Wireshark/Packet
  *  Lab + LAN packet capture analysis + Nmap + Hashcat. Own LAN/tailnet
  *  only (ScopeGuard), read-only capture analysis, headers/metadata only
  *  — payloads are never decoded, no intercepting other people's
@@ -10,7 +10,7 @@ package com.example.secmon.core
  *  (core-tools) which uses tshark/tcpdump only where the OS permits
  *  and otherwise reports metadata truth (ARP/connections/nmap). */
 object CyberdeckLogic {
-    const val VERSION = "3.6.0"
+    const val VERSION = "3.6.1"
     val MODULES = listOf("capture", "nmap", "hashcat", "packetlab")
     val FILTERS = listOf("all", "tcp", "udp", "dns", "mdns", "ssdp",
         "arp", "icmp", "tls", "http-meta")

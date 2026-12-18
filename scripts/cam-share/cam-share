@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.2.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.2.1 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 Consented metadata analytics ONLY on explicit Allow; Cam Only stores no
@@ -10,7 +10,7 @@ import fcntl, hashlib, json, os, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.2.0"
+VER = "1.2.1"
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -269,6 +269,9 @@ def funnel_status(ts):
 def auto_public():
     notes = []
     env_base = os.environ.get("CAM_SHARE_BASE", "").rstrip("/")
+    if not env_base:
+        try: env_base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
+        except Exception: env_base = ""
     if env_base:
         ok = verify_public(env_base)
         notes.append("public base from CAM_SHARE_BASE verified=%s" % ok)
@@ -279,6 +282,7 @@ def auto_public():
         notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for this device 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run cam-share auto until public-verified=True — do not text local link" % PORT)
         return "http://127.0.0.1:%d" % PORT, False, notes
     rc, _ = run([ts, "funnel", "--bg", str(PORT)], timeout=20)
+    if rc != 0: rc, _ = run([ts, "funnel", "--bg", "--https=443", str(PORT)], timeout=20)
     if rc != 0: rc, _ = run([ts, "funnel", str(PORT)], timeout=20)
     dns, on = funnel_status(ts)
     if dns and (on or rc == 0):
@@ -398,9 +402,10 @@ def create(hours=24, base=None):
     except Exception: pass
     return link
 def text_intent(link, num=""):
-    uri = "sms:%s?body=%s" % (num, urllib.parse.quote("Verde cam (just the camera): "+link))
     am = os.environ.get("CAM_SHARE_AM_BIN") or shutil.which("am") or "am"
-    rc, _ = run([am, "start", "-a", "android.intent.action.SENDTO", "-d", uri], timeout=8)
+    body = "Verde cam (just the camera): "+link
+    rc, _ = run([am, "start", "-a", "android.intent.action.SENDTO",
+                 "-d", "smsto:"+num, "--es", "sms_body", body], timeout=8)
     print("OK Messages opened prefilled — tap send" if rc == 0
           else "WARN Messages intent failed — link on clipboard")
     return rc == 0
@@ -429,9 +434,12 @@ def auto(a, want_text=False):
     link = create(hours, base=base)
     notes.append("link created expiry=%sh public-verified=%s base-host=%s" %
                  (hours, public_ok, urllib.parse.urlparse(base).netloc))
-    if want_text or num:
+    if (want_text or num) and public_ok:
         print("[4/4] text intent"); text_intent(link, num)
         notes.append("text intent opened prefilled (tap send)")
+    elif want_text or num:
+        print("[4/4] FAIL public not verified — link NOT texted")
+        notes.append("public-not-verified link-not-texted")
     else:
         print("[4/4] done — text it: cam-share text <number> · revoke: cam-share revoke")
     issues(notes, rc=0 if public_ok else 2)

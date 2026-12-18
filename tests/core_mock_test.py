@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.6.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.6.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.6.0", (ROOT/"version.txt").read_text().strip() == "3.6.0")
+check("version 3.6.1", (ROOT/"version.txt").read_text().strip() == "3.6.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.6.0"]:
+              "shellwatch.json","3.6.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.6.0", 'VERSION = "3.6.0"' in issues)
+check("issues version 3.6.1", 'VERSION = "3.6.1"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -576,16 +576,16 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.6.0 cam-share SMS link + dashboard merged into CORE
+# v3.6.1 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 _pay=(ROOT/"scripts/cam-share/cam-share").read_text()
 check("camshare logic", all(x in _cs for x in ["CamShareLogic","phoneValid","deviceValid","parseDevices","redact","PUBLIC-VERIFIED","No covert"]))
-check("camshare verde card", all(x in _vs for x in ["Cam-share link","TEXT LINK","Create link","Dashboard","Public HTTPS check","Revoke all","Revoke device","Connected / viewing devices","Consented log"]))
+check("camshare verde card", all(x in _vs for x in ["Cam-share link","Text link","Create link","Dashboard","Public HTTPS check","Revoke all","Revoke device","Connected / viewing devices","Consented log"]))
 check("camshare queue+exec", all(x in _app for x in ["queueCamShare","camShareFeedback",'"cam-share dashboard"','"cam-share revoke"',"revoke-device","CamShareLogic.redact"]))
 check("camshare tool registry", 'CoreTool("cam-share"' in cons)
-check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.2.0"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
+check("camshare payload dashboard", all(x in _pay for x in ['VER = "1.2.1"',"dashboard_lines","DEVICE id=","ACCESS id=","revoke-device","ANALYTICS id=","storage+compute on verde"]))
 _rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 check("camshare verde compute samsung control", all(x in _rem for x in ["storage+compute on VERDE","control dashboard Samsung","migrate existing shares","cam-share.tmp","Messages opened prefilled"]) and "cam-share-remote.sh" in _cs)
 check("camshare consent only analytics", all(x in _pay for x in ["explicit Allow ONLY","cam-only","consent:false","no IP/UA/meta"]))
@@ -594,7 +594,7 @@ check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
 
-# v3.6.0 digest wall-text fix
+# v3.6.1 digest wall-text fix
 _ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
 _dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
 check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
@@ -606,17 +606,31 @@ check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
 check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
 
-# v3.6.0 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
+# v3.6.1 virtual cyberdeck: Wireshark/Packet Lab + LAN capture + Nmap + Hashcat
 _cd=(ROOT/"app/src/main/java/com/example/secmon/core/Cyberdeck.kt").read_text()
 _cds=(ROOT/"app/src/main/java/com/example/secmon/ui/CyberdeckScreen.kt").read_text()
 check("cyberdeck logic", all(x in _cd for x in ["CyberdeckLogic","parsePcap","isPcap","nmapCommand","deckCommand","ScopeGuard.isAuthorized","no credential intercept","payload never decoded","talkers"]))
 check("cyberdeck screen modules", all(x in _cds for x in ["CYBERDECK","LAN capture","Import pcap / snoop","Capture 30s","Nmap — own scope only","Hashcat — own lab only","Deck status","Top talkers"]))
 check("cyberdeck scan segment", '"cyberdeck" to "Cyberdeck"' in _ss and "CyberdeckView(state)" in _ss)
 check("cyberdeck queue+exec", all(x in _app for x in ["queueDeck","queueDeckNmap","importCapture","deckFeedback",'"cyberdeck" -> queueDeck','cmd == "deck"',"REFUSED nmap"]))
-check("cyberdeck tool registry", 'CoreTool("cyberdeck"' in cons and "core-tools-v1.1.9.zip" in cons)
+check("cyberdeck tool registry", 'CoreTool("cyberdeck"' in cons and "core-tools-v1.2.0.zip" in cons)
 check("cyberdeck unit test", "cyberdeckLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("cyberdeck reuses lanes no dup", all(x in _cds for x in ["PacketLabLogic","HashcatLogic","queueHashcat","importBridgeNmap","packetExport"]))
 check("packetlab+hashcat kept", "PacketLabView" in _ss and 'CoreTool("caps-hashcat"' in cons)
+
+# v3.6.1 cam-share TEXT LINK fix
+_app2=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_cs2=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
+_rem=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+_pay2=(ROOT/"scripts/cam-share/cam-share").read_text()
+check("textlink core foreground sms intent", all(x in _app2 for x in ["ACTION_SENDTO","smsto:","sms_body","extractLink(raw)","publicVerified(raw)"]))
+check("textlink public gate no local text", "link NOT texted" in _app2 and "link NOT texted" in _rem and "link NOT texted" in _pay2)
+check("textlink clipboard link last issues stored", "lastIssues = IssuesLogic.build" in _app2 and "clipboard LAST" in _rem)
+check("textlink number redacted", "NUMBER-REDACTED" in _cs2)
+check("textlink remote mkdir+argparse", "mkdir -p ~/bin" in _rem and "--hours=*)" in _rem)
+check("textlink smsto payload", '"smsto:"+num' in _pay2 and "sms:?body" not in _pay2 and "sms:$NUM?body" not in _rem)
+check("textlink persisted base", "base.txt" in _pay2)
+check("textlink unit asserts", "publicVerified" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

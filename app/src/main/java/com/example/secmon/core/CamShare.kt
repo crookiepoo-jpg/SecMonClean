@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Cam-share SMS link merged into CORE (v3.6.0): verde cam ONLY widget
+/** Cam-share SMS link merged into CORE (v3.6.1): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
  *  payload v1.2.0 pushed to verde, Bridge-watched, clipboard ISSUES).
@@ -45,10 +45,23 @@ object CamShareLogic {
         return REMOTE + body
     }
 
-    /** Token/link never displayed unnecessarily in CORE or ISSUES. */
+    /** Token/link/number never displayed unnecessarily in CORE/ISSUES. */
     fun redact(text: String): String =
         text.replace(Regex("/s/[A-Za-z0-9_\\-]{8,}"), "/s/REDACTED")
             .replace(Regex("(?i)(token=)[^\\s]+"), "$1REDACTED")
+            .replace(Regex("(?i)(text\\s+)\\+?[0-9][0-9 .()-]{6,}[0-9]"),
+                "$1NUMBER-REDACTED")
+    /** Fresh link from verde job output (used once for SMS/clipboard,
+     *  never stored/logged/shown). */
+    fun extractLink(output: String): String? =
+        Regex("https?://[^\\s]+/s/[A-Za-z0-9_\\-]+").findAll(output)
+            .lastOrNull()?.value
+    /** Public gate: only text when verde verified public HTTPS. */
+    fun publicVerified(output: String): Boolean =
+        output.contains("public-verified=True") ||
+        output.contains("PUBLIC-VERIFIED True") ||
+        output.contains("PUBLIC-VERIFIED=true")
+    fun smsBody(link: String): String = "Verde cam (just the camera): $link"
 
     data class Device(val id: String, val state: String, val consent: String,
                       val line: String)
