@@ -140,6 +140,86 @@ class CoreLogicTest {
                    clusters.first { it.band == 2 }.radiusFrac)
     }
 
+    @Test fun osintMapRealFunctionality() {
+        val sigs = listOf(
+            Signal("wifi:a", Source.WIFI, "Henson", "bssid", -51),
+            Signal("ble:1", Source.BLE, "Platco PR1", "hid 1812", -71),
+            Signal("ble:2", Source.BLE, "tag", "", -73),
+            Signal("cell:1", Source.CELL, "T-Mobile", "", -94),
+            Signal("lan:.27", Source.LAN, "192.168.4.27", "host"),
+        )
+        // Layer toggles filter rings; LAN listed, never plotted.
+        assertEquals(1, MapLogic.visibleRf(sigs, wifi = true, ble = false, cell = false).size)
+        assertEquals(3, MapLogic.visibleRf(sigs, wifi = false, ble = true, cell = true).size)
+        assertEquals(0, MapLogic.visibleRf(sigs, wifi = false, ble = false, cell = false).size)
+        assertEquals(listOf("192.168.4.27"), MapLogic.lanSignals(sigs).map { it.label })
+        // Tap hit-test: on the BLE mid ring selects it, centre/void clears.
+        val clusters = MapLogic.ringClusters(sigs, 320)
+        val bleMid = clusters.single { it.source == Source.BLE && it.band == 1 }
+        assertEquals(bleMid, MapLogic.hitCluster(clusters, bleMid.radiusFrac))
+        assertNull(MapLogic.hitCluster(clusters, 0.01))
+        assertNull(MapLogic.hitCluster(clusters, Double.NaN))
+        // Cluster rows = exactly the ring members, nearest first.
+        assertEquals(2, MapLogic.clusterSignals(sigs, bleMid, 320).size)
+        // Zoom steps clamp at both ends.
+        assertEquals(80, MapLogic.stepRange(160, -1))
+        assertEquals(320, MapLogic.stepRange(160, 1))
+        assertEquals(30, MapLogic.stepRange(30, -1))
+        assertEquals(320, MapLogic.stepRange(320, 1))
+        // Pan/scale clamps keep the map recoverable.
+        assertEquals(3.0f, MapLogic.clampScale(99f), 0.001f)
+        assertEquals(1.0f, MapLogic.clampScale(Float.NaN), 0.001f)
+        assertEquals(450f, MapLogic.clampPan(9999f, 1000f), 0.001f)
+        assertEquals(0f, MapLogic.clampPan(Float.NaN, 1000f), 0.001f)
+        // Tile alignment: frac in 0..1, tile px shares ring scale.
+        val (fx, fy) = MapLogic.tileFrac(43.0, -93.0, 17)
+        assertTrue(fx in 0.0..1.0 && fy in 0.0..1.0)
+        val tilePx = MapLogic.tilePxFor(160, 540f, 43.0, 17)
+        assertTrue(tilePx in 400f..1200f)
+        assertTrue(MapLogic.tilePxFor(30, 540f, 43.0, 19) > 64f)
+        // Detail is honest: range/RSSI, direction unknown.
+        val lines = MapLogic.detailLines(sigs[1], sigs[1].lastSeen + 90_000)
+        assertTrue(lines.any { it.contains("direction unknown") })
+        assertTrue(lines.any { it.contains("1m ago") })
+    }
+
+    @Test fun osintCaseInvestigation() {
+        val s = Signal("ble:1", Source.BLE, "Platco PR1", "hid 1812 microsoft", -71)
+        var db = IdentityLogic.updateAll(emptyMap(), listOf(s), 10_000)
+        val idLines = OsintLogic.identityLines(s, db)
+        assertTrue(idLines.first().contains("ID "))
+        assertTrue(idLines.any { it.contains("evidence:") })
+        assertTrue(idLines.any { it.contains("next evidence:") })
+        // Manual label lock: 100%, survives later inference, evidence grows.
+        db = IdentityLogic.lockManual(db, s, "Xbox controller", 20_000)
+        val locked = db[OsintLogic.caseKey(s)]!!
+        assertTrue(locked.manualLocked); assertEquals(100, locked.confidence)
+        assertEquals("Xbox controller", locked.label)
+        db = IdentityLogic.updateAll(db, listOf(
+            Signal("ble:1", Source.BLE, "renamed?", "apple 004c", -60)), 30_000)
+        val after = db[OsintLogic.caseKey(s)]!!
+        assertEquals("Xbox controller", after.label)
+        assertEquals(100, after.confidence)
+        assertTrue(after.sightings > locked.sightings)
+        // Case export JSON/text: identity, note, timeline, no bearing claim.
+        val events = listOf(
+            TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
+            TimelineEvent(26_000, "scan", "unrelated"))
+        val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
+        assertTrue(json.contains("\"version\":\"3.4.2\""))
+        assertTrue(json.contains("\"manual_locked\":true"))
+        assertTrue(json.contains("\"direction\":\"unknown\""))
+        assertTrue(json.contains("by the couch"))
+        assertFalse(json.contains("unrelated"))
+        val text = OsintLogic.caseText(s, db, "by the couch", events, 40_000)
+        assertTrue(text.contains("CORE OSINT CASE"))
+        assertTrue(text.contains("no bearing claimed"))
+        assertTrue(OsintLogic.caseFileName(s).startsWith("osint-case-"))
+        assertTrue(OsintLogic.caseFileName(s).endsWith(".json"))
+        assertTrue(OsintLogic.investigateSteps(s, db).any { it.contains("Rescan") })
+        assertEquals(1, OsintLogic.caseTimeline(events, s).size)
+    }
+
     @Test fun identityConstantRefinementManualLocked() {
         // Xbox manual seeds locked, inference can never overwrite.
         var db = IdentityLogic.updateAll(emptyMap(), listOf(
@@ -401,7 +481,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.4.1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.4.2"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -445,7 +525,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.4.1"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.4.2"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -492,14 +572,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.4.1 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.4.2 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.4.1 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.4.2 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))

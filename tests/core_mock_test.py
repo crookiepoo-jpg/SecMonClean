@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.4.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.4.2 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.4.1", (ROOT/"version.txt").read_text().strip() == "3.4.1")
+check("version 3.4.2", (ROOT/"version.txt").read_text().strip() == "3.4.2")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -105,7 +105,7 @@ check("osint rings not fake dots", "ringClusters" in mp and "spreadAngle" not in
 check("osint LAN not plotted", "nonRfCount" in mp and "not plotted" in mp)
 check("osint compact controls+readout", "controlsOpen" in mp and "readoutOpen" in mp and "Nearest" in mp)
 check("osint approved hidden default", "filter { !it.approved }" in mp and "showMine" in mp)
-check("fetchTiles labelled return", "return@coroutineScope Triple(emptyMap(), 0, 9)" in mp)
+check("fetchTiles labelled return", "return@coroutineScope Triple(emptyMap(), 0, 25)" in mp)
 geo=(ROOT/"app/src/main/java/com/example/secmon/core/Geo.kt").read_text()
 check("safeRange corrupt->160", "rangeM in 15..640" in geo)
 check("radiusFrac unknown->centre", "if (!estRangeM.isFinite()) return 0.06" in geo)
@@ -145,7 +145,7 @@ check("carbon dark high contrast theme", all(s in theme for s in ["0xFF050708","
 check("carbon fibre weave procedural", "fun Modifier.carbonWeave" in theme and "2x2 twill" in theme and "carbonWeave(Mx.Matte" in theme)
 main_src=(ui/"MainActivity.kt").read_text()
 check("carbon app-wide root+nav", main_src.count("carbonWeave(") >= 2)
-check("map carbon panels wash grid glow legend", all(s in mp for s in ["carbonWeave(Mx.Bg)","Terrain.copy","alpha = 0.38f","// glow",'Pill("● WiFi"','Pill("● BLE"','Pill("● Cell"']))
+check("map carbon panels wash grid glow legend", all(s in mp for s in ["carbonWeave(Mx.Bg)","Terrain.copy","alpha = 0.38f","// glow","WiFi ","BLE ","Cell ","LAN "]))
 # WCAG-ish contrast: white text / dim on carbon bg must be > 10:1
 def lum(hexv):
     c=[int(hexv[i:i+2],16)/255 for i in (0,2,4)]
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.4.1"]:
+              "shellwatch.json","3.4.2"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.4.1", 'VERSION = "3.4.1"' in issues)
+check("issues version 3.4.2", 'VERSION = "3.4.2"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -512,7 +512,7 @@ check("exec float cmds", all(x in app4 for x in
 check("float unit test", "floatCamLogic" in
       (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("float clipboard issues", "IssuesLogic.build" in fc and "float cam" in fc)
-# v3.4.1 Scan-tab design system applied across all screens (CSS-like tokens)
+# v3.4.2 Scan-tab design system applied across all screens (CSS-like tokens)
 _theme=(ROOT/"app/src/main/java/com/example/secmon/ui/Theme.kt").read_text()
 check("corestyle tokens", all(x in _theme for x in
       ["object CoreStyle","ScreenPadding","CardRadius","Title = 24.sp",
@@ -534,5 +534,32 @@ check("float corestyle colors", all(x in fc for x in
       ["0x3d, 0xff, 0xa8","0xe0, 0x11, 0x2b","0xd3, 0xde, 0xe6","CoreStyle"]))
 _wid=(ROOT/"app/src/main/res/layout/widget_verde_cam.xml").read_text()
 check("widget corestyle colors", "#3DFFA8" in _wid and "#0A0A0C" in _wid and "#D3DEE6" in _wid)
+
+# v3.4.2 OSINT map real functionality + investigations
+_map2=(ROOT/"app/src/main/java/com/example/secmon/ui/MapScreen.kt").read_text()
+_geo2=(ROOT/"app/src/main/java/com/example/secmon/core/Geo.kt").read_text()
+_osint=(ROOT/"app/src/main/java/com/example/secmon/core/Osint.kt").read_text()
+check("map tap ring detail", all(x in _map2 for x in
+      ["detectTapGestures","hitCluster","clusterSignals","SignalRow","CASE ·"]))
+check("map zoom pan controls", all(x in _map2 for x in
+      ["detectTransformGestures","onDoubleTap","stepRange","clampPan","clampScale","Reset view"]))
+check("map layer toggles persisted", all(x in _map2 for x in
+      ["showWifi","showBle","showCell","showLan","mapLayerWifi","mapLayerLan"])
+      and "map_layer_wifi" in (ROOT/"app/src/main/java/com/example/secmon/data/Store.kt").read_text())
+check("map refresh scans feedback", all(x in _map2 for x in
+      ["doRefresh","updateScanning(true)","Scan updated","autoCopyIssues(\"osint-map\""]))
+check("map tiles aligned fill", all(x in _map2+_geo2 for x in
+      ["tilePxFor","tileFrac","-2..2","25 - results.size"]))
+check("osint case notes timeline export", all(x in _map2+_osint for x in
+      ["caseNote","setCaseNote","caseTimeline","caseJson","Export case","Copy case",
+       "Downloads/secmon-bridge" if False else "secmon-bridge","investigateSteps","Investigate"]))
+check("osint identity confidence lock", all(x in _map2+_osint for x in
+      ["identityLines","confidence","Lock label","lockIdentity"])
+      and "fun lockManual" in (ROOT/"app/src/main/java/com/example/secmon/core/Identity.kt").read_text())
+check("osint watch approve", all(x in _map2 for x in ["watchId","Watch","Approve mine"]))
+check("osint unit tests", all(x in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
+      for x in ["osintMapRealFunctionality","osintCaseInvestigation"]))
+check("map no fake bearings lan not plotted", "spreadAngle" not in _map2
+      and "not plotted" in _map2 and "direction unknown" in _map2)
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

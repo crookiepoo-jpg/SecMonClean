@@ -129,6 +129,20 @@ object IdentityLogic {
         return out
     }
 
+    /** Manual label lock (v3.4.2): Cody's label/device/OS/confidence frozen
+     *  at 100%, evidence/sightings keep accumulating. Never overwritten. */
+    fun lockManual(db: Map<String, IdentityRecord>, s: Signal, label: String,
+                   now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
+        val old = db[keyOf(s)] ?: merge(null, s, now)
+        val locked = old.copy(
+            label = label.ifBlank { old.label }, confidence = 100,
+            evidence = old.evidence + evidenceOf(s) + "manual:Cody locked label",
+            manualLocked = true, lastSeen = now,
+            firstSeen = old.firstSeen.takeIf { it > 0 } ?: now,
+            sightings = old.sightings + 1)
+        return db + (keyOf(s) to locked)
+    }
+
     fun nextEvidence(r: IdentityRecord): String = when {
         r.manualLocked -> "locked — manual ID final"
         r.confidence >= 95 -> "confirm model/firmware banner"

@@ -733,6 +733,14 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
+    /** v3.4.2 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    fun lockIdentity(sig: Signal, label: String): String {
+        identities = IdentityLogic.lockManual(identities, sig, label)
+        store.saveIdentities(identities)
+        val msg = "Manual label locked: ${label.ifBlank { sig.label }} · ID 100%"
+        store.log("osint", "lock ${sig.label} ${IdentityLogic.keyOf(sig)} -> ${label.ifBlank { sig.label }}")
+        return msg
+    }
     fun approveAllShown(shown: List<Signal>) {
         if (shown.isEmpty()) { approveFeedback = "Nothing shown to approve — Rescan first"; return }
         shown.forEach { approved += ApprovedLogic.approvalFor(it) }

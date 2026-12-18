@@ -116,4 +116,83 @@ object MapLogic {
     /** Nearest-first, capped for the readout so it never hogs the map. */
     fun nearest(signals: List<Signal>, cap: Int): List<Signal> =
         signals.sortedBy { if (it.estRangeM.isFinite()) it.estRangeM else Double.MAX_VALUE }.take(cap.coerceIn(0, 100))
+
+    // ---- v3.4.2 real map interaction (pure, unit-tested) ----
+    /** Layer toggles: only enabled RF sources ring; LAN is never plotted. */
+    fun visibleRf(signals: List<Signal>, wifi: Boolean, ble: Boolean, cell: Boolean): List<Signal> =
+        signals.filter { when (it.source) {
+            Source.WIFI -> wifi; Source.BLE -> ble; Source.CELL -> cell; else -> false } }
+    fun lanSignals(signals: List<Signal>): List<Signal> =
+        signals.filter { !isRf(it.source) }
+            .sortedWith(compareBy({ it.source.name }, { it.label.lowercase() }))
+    fun bandLabel(band: Int, rangeM: Int): String = when (band) {
+        0 -> "near \u226420m"; 1 -> "21\u201360m"
+        2 -> "61\u2013${rangeM.coerceAtLeast(1)}m"; else -> "beyond ${rangeM.coerceAtLeast(1)}m" }
+    /** Signals inside one tapped ring (same source + distance band), nearest first. */
+    fun clusterSignals(signals: List<Signal>, cluster: RingCluster, rangeM: Int): List<Signal> =
+        nearest(signals.filter { it.source == cluster.source &&
+            bandOf(it.estRangeM, rangeM) == cluster.band }, 100)
+    /** Tap hit-test: distance from centre as a fraction of ring radius.
+     *  Nearest ring circumference within [thresholdFrac] wins; null = no ring
+     *  there (tap clears selection). Direction is never inferred. */
+    fun hitCluster(clusters: List<RingCluster>, distFrac: Double,
+                   thresholdFrac: Double = 0.10): RingCluster? {
+        if (!distFrac.isFinite() || distFrac < 0.0) return null
+        return clusters.minByOrNull { kotlin.math.abs(it.radiusFrac - distFrac) }
+            ?.takeIf { kotlin.math.abs(it.radiusFrac - distFrac) <= thresholdFrac }
+    }
+    /** Zoom step through range chips: dir<0 closer, dir>0 wider, clamped. */
+    fun stepRange(rangeM: Int, dir: Int): Int {
+        val idx = RANGES.indexOfFirst { it.first == safeRange(rangeM) }.coerceAtLeast(0)
+        return RANGES[(idx + dir).coerceIn(0, RANGES.lastIndex)].first
+    }
+    fun clampScale(scale: Float): Float =
+        if (scale.isFinite()) scale.coerceIn(0.5f, 3.0f) else 1.0f
+    /** Pan clamp so the centre dot can never be dragged off-screen/lost. */
+    fun clampPan(panPx: Float, sizePx: Float): Float {
+        if (!panPx.isFinite() || !sizePx.isFinite() || sizePx <= 0f) return 0f
+        return panPx.coerceIn(-sizePx * 0.45f, sizePx * 0.45f)
+    }
+    /** Fractional position of lat/lon inside its slippy tile (0..1), so the
+     *  tile grid aligns with the true location, not the tile centre. */
+    fun tileFrac(latIn: Double, lonIn: Double, zoomIn: Int): Pair<Double, Double> {
+        val zoom = zoomIn.coerceIn(0, 19)
+        val lat = if (latIn.isFinite()) latIn.coerceIn(-85.05, 85.05) else 0.0
+        val lon = if (lonIn.isFinite()) lonIn.coerceIn(-180.0, 180.0) else 0.0
+        val n = 2.0.pow(zoom)
+        val x = (lon + 180.0) / 360.0 * n
+        val latRad = Math.toRadians(lat)
+        val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
+        return (x - floor(x)) to (y - floor(y))
+    }
+    /** Tile pixel size so tiles and range rings share one geographic scale:
+     *  ring radius [halfPx] == [rangeM] metres; a zoom tile spans
+     *  40075016*cos(lat)/2^zoom metres. */
+    fun tilePxFor(rangeM: Int, halfPx: Float, lat: Double, zoom: Int): Float {
+        val range = rangeM.coerceAtLeast(1).toDouble()
+        val half = if (halfPx.isFinite() && halfPx > 0f) halfPx.toDouble() else 1.0
+        val cosLat = cos(Math.toRadians(
+            if (lat.isFinite()) lat.coerceIn(-85.05, 85.05) else 0.0)).coerceAtLeast(0.05)
+        val tileGroundM = 40075016.0 * cosLat / 2.0.pow(zoom.coerceIn(0, 19))
+        return (half / range * tileGroundM).toFloat().coerceIn(64f, 8192f)
+    }
+    fun ageLabel(lastSeen: Long, now: Long): String {
+        val sec = ((now - lastSeen) / 1000).coerceAtLeast(0)
+        return when { sec < 5 -> "now"; sec < 60 -> "${sec}s ago"
+            sec < 3600 -> "${sec / 60}m ago"; else -> "${sec / 3600}h ago" }
+    }
+    /** One-line signal row for nearest/cluster lists. */
+    fun signalLine(s: Signal): String =
+        "${s.source} ${s.label} ~${s.estRangeM.toInt()}m" +
+            (s.rssi?.let { " $it dBm" } ?: " RSSI ?") +
+            if (s.approved) " \u2713mine" else ""
+    /** Tap-detail lines: range/RSSI only, direction honestly unknown. */
+    fun detailLines(s: Signal, now: Long): List<String> = listOf(
+        "${s.source} \u00b7 ${s.label}",
+        "range ~${s.estRangeM.toInt()}m (RSSI estimate, direction unknown)",
+        "RSSI ${s.rssi?.let { "$it dBm" } ?: "unknown"} \u00b7 confidence ${s.confidence}% \u00b7 seen ${ageLabel(s.lastSeen, now)}",
+        s.detail.ifBlank { "no detail" },
+        if (s.sensors.isNotBlank()) "detected by ${s.sensors}" else "detected by ${s.source} scan",
+        if (s.approved) "approved/mine (hidden OSINT+Home only)" else "not approved",
+    )
 }
