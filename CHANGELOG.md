@@ -1,4 +1,6 @@
-## v3.6.9 — buttons say save/queued, no action (audit fix)
+## v3.7.0 — compile fix AppState.kt:360
+- Self-ADB proxy fix log referenced undefined `job.id` (enqueueRemedy returns the queued line, not a job); log now uses that returned line. Mock regression check added. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
+## v3.7.0 — buttons say save/queued, no action (audit fix)
 - Root causes: cam-share verdict below the fold; publishJob clobbered every feedback field (concurrent jobs overwrote cam-share/hashcat/deck results); duplicate taps queued serial jobs behind themselves; deck/hashcat copied ISSUES at QUEUED time; cam-share remote did 6 SSH round trips per tap; Verde/Pentest busy returns were silent; deep-scan/self-ADB/shell/jadx queued unwatched; Home Contain only navigated, GUI opened a dead localhost page; auto-connect overwrote clipboard.
 - Fix: verdict above cam-share buttons + Working… + busy guard, global action banner every tab, toast start+terminal, routed feedback (owning card only), duplicate-tap guard, terminal ISSUES only (cam-share link-last kept), cam-share remote one-SSH hash fast path, busy banner/toast, all queue lanes watched via enqueueRemedy, Contain runs, GUI starts gui web then opens. BUTTON_AUDIT.md. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
 ## v3.6.8 — compile fix ScanScreen.kt:179

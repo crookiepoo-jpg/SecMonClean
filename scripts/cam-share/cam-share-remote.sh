@@ -27,7 +27,7 @@ if [ ! -f "$PAYLOAD" ]; then
   echo "FAIL payload missing $PAYLOAD — unzip CORE zip into ~/downloads/secmon-clean first"
   issues 2 "payload missing"; exit 2
 fi
-# v3.6.9 fast path: ONE ssh hash-check; payload push skipped when
+# v3.7.0 fast path: ONE ssh hash-check; payload push skipped when
 # verde already runs this exact payload. The old 6-ssh-round-trip push
 # on EVERY tap (dashboard/status included) made buttons look dead.
 LOCAL_HASH=$(sha256sum "$PAYLOAD" 2>/dev/null | awk '{print $1}')

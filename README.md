@@ -1,12 +1,15 @@
-## v3.6.9 — BLE + NFC weak/not-working fix
+## v3.7.0 — compile fix AppState.kt:360
+- Self-ADB proxy-fix log: undefined `job.id` replaced with enqueueRemedy returned line. Conceal/guard deferred, clipboard ISSUES preserved, no capability lost.
+
+## v3.7.0 — BLE + NFC weak/not-working fix
 - BLE: one continuous low-latency scan (no per-Refresh force-restart = Android scan throttle/0 results), extended-advert/all-PHY settings, classic-inquiry radio throttle, Start/Fix requests Nearby-devices + location, 6s scan wait.
 - NFC: live state, always-visible BLE+NFC diagnostics card with Fix BLE / Boost BLE / NFC settings / Write NFC tag remedy buttons, foreground reader NDEF text/URI read + own-tag write, Exec ble fix|boost|status, nfc status|settings|write <text>|clear. Clipboard ISSUES after remedies.
 
-# CORE v3.6.9 — button execution audit
-Buttons v3.6.9: every tap shows running + verdict where tapped (cam-share verdict above buttons, global action banner, toast), routed feedback no clobber, duplicate taps not queued twice, terminal ISSUES only, cam-share remote hash fast path. See BUTTON_AUDIT.md.
+# CORE v3.7.0 — button execution audit
+Buttons v3.7.0: every tap shows running + verdict where tapped (cam-share verdict above buttons, global action banner, toast), routed feedback no clobber, duplicate taps not queued twice, terminal ISSUES only, cam-share remote hash fast path. See BUTTON_AUDIT.md.
  — Virtual Cyberdeck + Samsung new-ports, cam via Tailscale SSH only
-Status float v3.6.9: Home STATUS FLOAT = floating connections overlay (Samsung/verde/TV/Bridge/cam, big readable, carbon/red decor, drag/resize/collapse, REPAIR tap). Home-screen widget: long-press home > Widgets > CORE > CORE Status (FLOAT toggles overlay, REPAIR queues core repair, tap card opens CORE). Exec `status float`, deep link core://status. Allow Display over other apps once.
-Cyberdeck v3.6.9: Scan > Cyberdeck combines Wireshark/Packet Lab + LAN
+Status float v3.7.0: Home STATUS FLOAT = floating connections overlay (Samsung/verde/TV/Bridge/cam, big readable, carbon/red decor, drag/resize/collapse, REPAIR tap). Home-screen widget: long-press home > Widgets > CORE > CORE Status (FLOAT toggles overlay, REPAIR queues core repair, tap card opens CORE). Exec `status float`, deep link core://status. Allow Display over other apps once.
+Cyberdeck v3.7.0: Scan > Cyberdeck combines Wireshark/Packet Lab + LAN
 capture analysis (import .pcap metadata-only / btsnoop, filters, talkers,
 Termux `deck capture`) + Nmap profiles (own scope only) + Hashcat lab.
 Exec `deck status|capture|nmap|hashcat`. Own LAN/tailnet, read-only.
@@ -19,11 +22,11 @@ TV ssh:8022 sshd:2222. Exec: `ports` / `cam` + `core scan|contain|
 connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases).
 Home: Live 3-device digest + Scan|Contain|Connect|Push|Cam|Issues.
 Design v3.4.1: Scan-tab CoreStyle tokens + ScreenHeader on every tab, float widget colours mirror tokens.
-OSINT v3.6.9: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
+OSINT v3.7.0: tap ring/badge/row = investigation case (identity confidence, timeline, case notes, manual label lock, watch, export JSON); pinch/drag/double-tap zoom-pan; WiFi/BLE/Cell/LAN layer toggles; refresh scans with feedback. Range/RSSI only, LAN counted not plotted. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
 apps once) — drag/resize/expand/collapse/close/snapshot/modes over other
 apps; home-screen widget Widgets>CORE>Verde Cam Float tap toggles;
 Pin home shortcut in Verde tab; Exec `float` / `float stop`.
-Digest v3.6.9: one-screen digest first, BLE separated/open, other sections tap-expand summary rows, nRF advert detail behind tap. Cam-share v3.6.9: Verde tab SMS widget-only link + dashboard (connected/viewing devices, access list, revoke per device/all), analytics explicit Allow only, Funnel public HTTPS auto/honest setup, token hidden in CORE. Exec `cam-share dashboard|text <number>|revoke`. Platco probe v3.6.9: Scan > Digest > BLE SANDBOX DASHBOARD detail > Probe Platco (Exec `platco probe`) read-only GATT Device Info manufacturer/model/PnP + Battery + HID report-map; controller/Xbox confidence separate, advert alone never confirms Xbox, no write/bond/notifications, pairing Settings-only on your tap, serial masked, clipboard ISSUES. ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
+Digest v3.7.0: one-screen digest first, BLE separated/open, other sections tap-expand summary rows, nRF advert detail behind tap. Cam-share v3.7.0: Verde tab SMS widget-only link + dashboard (connected/viewing devices, access list, revoke per device/all), analytics explicit Allow only, Funnel public HTTPS auto/honest setup, token hidden in CORE. Exec `cam-share dashboard|text <number>|revoke`. Platco probe v3.7.0: Scan > Digest > BLE SANDBOX DASHBOARD detail > Probe Platco (Exec `platco probe`) read-only GATT Device Info manufacturer/model/PnP + Battery + HID report-map; controller/Xbox confidence separate, advert alone never confirms Xbox, no write/bond/notifications, pairing Settings-only on your tap, serial masked, clipboard ISSUES. ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
 
 # CORE 2.9.0 — whole-Bluetooth package: classic BT discovery (headphones/speakers that never BLE-advertise) + bonded names/class, merged one row per device, nRF-style advert debugger (raw AD decode, company/service/appearance, PHY/legacy, name-source verdicts), sandboxed read-only — was 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
 Unified redesign. Same package `com.example.secmon` + same stable signing
@@ -72,9 +75,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v3.6.9.zip
-unzip -o ~/downloads/core-v3.6.9.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.6.9
+ls ~/downloads/core-v3.7.0.zip
+unzip -o ~/downloads/core-v3.7.0.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.7.0
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```
@@ -199,4 +202,4 @@ only. No weaponized exploit code, no privilege-escalation payloads, no
 credential attacks or theft, no deauth/jamming, no bypass tooling for
 third-party apps, no SS7/IMSI, no targeting networks you do not own.
 
-Hashcat lab (v3.6.9): Pentest > HASHCAT or Exec `caps hashcat status|test|benchmark|verde|identify <hash>`; wordlist/mask own-lab only via core-tools v1.1.6 `caps hashcat`.
+Hashcat lab (v3.7.0): Pentest > HASHCAT or Exec `caps hashcat status|test|benchmark|verde|identify <hash>`; wordlist/mask own-lab only via core-tools v1.1.6 `caps hashcat`.

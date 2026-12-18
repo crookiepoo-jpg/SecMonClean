@@ -124,7 +124,7 @@ fun VerdeScreen(state: AppState) {
             Text(CamShareLogic.summary(), color = Mx.Dim, fontSize = 12.sp)
             Text(CamShareLogic.consentLine(), color = Mx.Cyan, fontSize = 12.sp)
             Text(CamShareLogic.funnelLine(), color = Mx.Amber, fontSize = 12.sp)
-            // v3.6.9: verdict ABOVE the buttons — below-fold feedback
+            // v3.7.0: verdict ABOVE the buttons — below-fold feedback
             // made every tap look save/queued-only with no outcome.
             if (state.camShareFeedback.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))

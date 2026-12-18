@@ -1,13 +1,13 @@
 package com.example.secmon.core
 
-/** Bridge helper lifecycle (v3.6.9, current on all devices): QUEUED -> RUNNING ->
+/** Bridge helper lifecycle (v3.7.0, current on all devices): QUEUED -> RUNNING ->
  *  DONE/FAILED with timeouts, stale-job recovery and output tail on
  *  the card. Fixes the dead "watching for helper…" state: every job
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.6.9"
+    const val BRIDGE_VERSION = "3.7.0"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val HELPER_CMD = "core bridge repair"
@@ -40,7 +40,7 @@ object HelperLogic {
     fun isTerminal(phase: String): Boolean =
         phase in setOf("DONE", "FAILED", "STALE")
 
-    /** v3.6.9 button audit: feedback routes to the card that owns the
+    /** v3.7.0 button audit: feedback routes to the card that owns the
      *  button only. The old publish-to-every-field let any concurrent
      *  job (auto-repair, mesh) overwrite cam-share/hashcat/deck results
      *  every second, so taps looked save/queued-only with no outcome. */
