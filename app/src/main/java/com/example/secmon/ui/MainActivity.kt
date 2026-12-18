@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (::state.isInitialized) { state.scanner.startBle(forceRestart = true); state.refresh() }
+        if (::state.isInitialized) { state.scanner.startBle(); state.refresh() }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); setIntent(intent); handleDeepLink(intent)
@@ -73,16 +73,75 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // NFC tag sniff: foreground reader mode, UID + tech list only.
         runCatching {
+            // v3.6.7 NFC reader live: all techs + NDEF text/URI read +
+            // armed own-tag write. SKIP_NDEF_CHECK off so NDEF is parsed.
             android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
-                { tag ->
-                    val uid = tag.id?.joinToString("") { "%02x".format(it) } ?: ""
-                    val techs = tag.techList?.toList() ?: emptyList()
-                    runOnUiThread { if (::state.isInitialized) state.onNfcTag(uid, techs) }
-                },
+                { tag -> handleNfcTag(tag) },
                 android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or
-                android.nfc.NfcAdapter.FLAG_READER_NFC_F or android.nfc.NfcAdapter.FLAG_READER_NFC_V,
+                android.nfc.NfcAdapter.FLAG_READER_NFC_F or android.nfc.NfcAdapter.FLAG_READER_NFC_V or
+                android.nfc.NfcAdapter.FLAG_READER_NFC_BARCODE,
                 null)
         }
+    }
+    /** NFC tap (binder thread): read NDEF text/URI, or write if armed. */
+    private fun handleNfcTag(tag: android.nfc.Tag) {
+        val uid = tag.id?.joinToString("") { "%02x".format(it) } ?: ""
+        val techs = tag.techList?.toList() ?: emptyList()
+        if (!::state.isInitialized) return
+        val pending = state.nfcWritePending
+        if (com.example.secmon.core.NfcLogic.tapAction(pending) == "write") {
+            val (ok, detail) = writeNdef(tag, pending)
+            runOnUiThread { state.onNfcWriteResult(ok, detail) }
+            return
+        }
+        var detail = ""
+        runCatching {
+            val ndef = android.nfc.tech.Ndef.get(tag)
+            val msg = ndef?.cachedNdefMessage
+            if (msg != null) {
+                detail = msg.records.mapNotNull { r ->
+                    when {
+                        r.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
+                            r.type.contentEquals(android.nfc.NdefRecord.RTD_TEXT) ->
+                            "text=" + com.example.secmon.core.NfcLogic
+                                .decodeTextRecord(r.payload)
+                        r.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
+                            r.type.contentEquals(android.nfc.NdefRecord.RTD_URI) ->
+                            "uri=" + com.example.secmon.core.NfcLogic
+                                .decodeUriRecord(r.payload)
+                        r.tnf == android.nfc.NdefRecord.TNF_MIME_MEDIA ->
+                            "mime=" + String(r.type, Charsets.UTF_8) +
+                                " " + r.payload.size + "B"
+                        else -> null
+                    }
+                }.joinToString(" · ")
+                if (ndef != null) detail += (if (detail.isBlank()) "" else " · ") +
+                    "ndef writable=${ndef.isWritable} max=${ndef.maxSize}B"
+            } else if (ndef != null) detail = "ndef empty writable=${ndef.isWritable}"
+        }
+        runOnUiThread { state.onNfcTag(uid, techs, detail) }
+    }
+    private fun writeNdef(tag: android.nfc.Tag, text: String): Pair<Boolean, String> {
+        val record = android.nfc.NdefRecord.createTextRecord("en", text)
+        val msg = android.nfc.NdefMessage(arrayOf(record))
+        val ndef = android.nfc.tech.Ndef.get(tag)
+        if (ndef != null) return runCatching {
+            ndef.connect()
+            try {
+                if (!ndef.isWritable) return false to "tag is read-only"
+                if (msg.byteArrayLength > ndef.maxSize)
+                    return false to "message ${msg.byteArrayLength}B > tag max ${ndef.maxSize}B"
+                ndef.writeNdefMessage(msg)
+                true to "wrote text record (${msg.byteArrayLength}B)"
+            } finally { runCatching { ndef.close() } }
+        }.getOrElse { false to "${it.javaClass.simpleName}: ${it.message ?: ""}" }
+        val fmt = android.nfc.tech.NdefFormatable.get(tag)
+            ?: return false to "tag is not NDEF/NdefFormatable (${tag.techList?.joinToString(",")})"
+        return runCatching {
+            fmt.connect()
+            try { fmt.format(msg); true to "formatted + wrote text record" }
+            finally { runCatching { fmt.close() } }
+        }.getOrElse { false to "${it.javaClass.simpleName}: ${it.message ?: ""}" }
     }
     override fun onPause() {
         runCatching { android.nfc.NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this) }

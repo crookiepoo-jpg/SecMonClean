@@ -106,7 +106,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
-    // v3.6.6 one-screen digest: detail tools collapsed behind tap,
+    // v3.6.7 one-screen digest: detail tools collapsed behind tap,
     // BLE section open by default, every other section a summary row.
     var showTagTools by remember { mutableStateOf(false) }
     var showSandbox by remember { mutableStateOf(false) }
@@ -114,10 +114,12 @@ fun DigestView(state: AppState) {
     var showAdvert by remember { mutableStateOf(false) }
     var openSections by remember { mutableStateOf(setOf("BLE")) }
     val ctx = LocalContext.current
-    val nfcState = remember {
+    // v3.6.7: live NFC state every recomposition (remember{} went stale).
+    val nfcState = run {
         val a = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
         when { a == null -> "NFC not present"; a.isEnabled -> "NFC on"; else -> "NFC off" }
     }
+    var nfcWriteText by remember { mutableStateOf("CORE") }
     // Live meter: while scanning, pull fresh advert RSSIs every 1.5s
     // (no scan restart) so all BLE meters move as you walk.
     LaunchedEffect(state.scanning) {
@@ -149,6 +151,35 @@ fun DigestView(state: AppState) {
             BigButton(if (state.scanning) "Stop scan" else "Start scan",
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
+        }
+        // v3.6.7 BLE + NFC diagnostics — always visible, remedy buttons
+        // (was buried in collapsed detail; weak/0 read as broken).
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text("BLE + NFC — diagnostics", color = Mx.Phosphor, fontSize = 14.sp,
+                fontWeight = FontWeight.Bold)
+            Text(state.radioStatusLine(), color = Mx.Cyan, fontSize = 12.sp)
+            state.statuses.firstOrNull { it.name == "BLE" }?.let {
+                Text("BLE ${it.state}: ${it.detail}", color = Mx.Dim, fontSize = 11.sp) }
+            if (state.radioFeedback.isNotBlank())
+                Text(state.radioFeedback, color = Mx.Amber, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Fix BLE", { state.fixBle() }, Modifier.weight(1f))
+                BigButton("Boost BLE", { state.boostBle() }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("NFC settings", { state.nfcSettings() }, Modifier.weight(1f))
+                BigButton(if (state.nfcWritePending.isNotBlank())
+                    "Write armed — tap tag" else "Write NFC tag",
+                    { state.armNfcWrite(nfcWriteText) }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Field("NFC write text (own tag)", nfcWriteText) { nfcWriteText = it }
+            Text("NFC: tap tag to back of phone, CORE foreground. Read = UID + techs + " +
+                "NDEF text/URI. Write = own writable tag only.",
+                color = Mx.Dim, fontSize = 11.sp)
         }
         if (state.signals.isEmpty()) {
             Spacer(Modifier.height(10.dp))

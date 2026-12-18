@@ -97,10 +97,13 @@ class AppState(ctx: Context) {
     var beaconOn by mutableStateOf(false)
     var tagFeedback by mutableStateOf("")
     var nfcTagText by mutableStateOf("")
+    // v3.6.7 BLE/NFC diagnostics + remedy (always-visible Digest card)
+    var radioFeedback by mutableStateOf("")
+    var nfcWritePending by mutableStateOf("")
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
-    // v3.6.6 Platco PR1 read-only GATT identity probe
+    // v3.6.7 Platco PR1 read-only GATT identity probe
     var platcoProbeBusy by mutableStateOf(false)
     var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
@@ -149,7 +152,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.6.6 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.6.7 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -182,7 +185,7 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.6.6 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.6.7 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
@@ -782,11 +785,15 @@ class AppState(ctx: Context) {
         if (!scanning) return
         syncClassic()
         val ble = scanner.bleSignals().map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
+        radioFeedback = radioStatusLine()
         if (ble.isEmpty()) return
         val next = OverhaulLogic.dedupe(signals.filter { it.source != Source.BLE } + ble)
         if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
     }
     fun updateScanning(on: Boolean) {
+        // v3.6.7: Start scan requests missing radio permissions first —
+        // without Nearby devices/location BLE silently returned 0.
+        if (on) requestRadioPerms()
         scanning = on; store.scanOn = on
         val intent = Intent(appCtx, ScanService::class.java)
         if (on) { appCtx.startForegroundService(intent); scanner.startBle(); refresh() }
@@ -808,7 +815,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.6.6 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.7 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -1117,7 +1124,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.6.6 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.7 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1143,7 +1150,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.6.6 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.7 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
@@ -1159,7 +1166,7 @@ class AppState(ctx: Context) {
         }
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.6.6 TEXT LINK fix: CORE (foreground) opens Messages itself
+        // v3.6.7 TEXT LINK fix: CORE (foreground) opens Messages itself
         // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
         // Termux-background am sms:?body= was unreliable. Public gate:
         // never text a local/tailnet link. Clipboard: link LAST, ISSUES
@@ -1265,7 +1272,7 @@ class AppState(ctx: Context) {
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
     }
 
-    /** Platco PR1 confirm probe (v3.6.6, explicit tap): read-only GATT
+    /** Platco PR1 confirm probe (v3.6.7, explicit tap): read-only GATT
      *  Device Info manufacturer/model/PnP + Battery + HID report-map.
      *  No write/bond/notifications; pairing Settings-only on Cody tap.
      *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
@@ -1350,7 +1357,7 @@ class AppState(ctx: Context) {
     }
     /** Classic inquiry for headphones/speakers (never BLE-advertise). */
     fun classicScan(): String {
-        scanner.startClassicDiscovery(); syncClassic()
+        scanner.startClassicDiscovery(force = true); syncClassic()
         bleFeedback = "classic discovery: $classicDiag · bonded audio shows instantly, " +
             "inquiry finds the rest in ~12s — headphones must be on/pairing-mode if never bonded"
         store.log("bt-classic", bleFeedback); return bleFeedback
@@ -1364,12 +1371,118 @@ class AppState(ctx: Context) {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
         beaconOn = scanner.beacon.on; store.log("beacon", tagFeedback)
     }
-    fun tagScan() { scanner.startBle(forceRestart = true); refresh()
+    fun tagScan() { scanner.startBle(); refresh()
         tagFeedback = "tag sniff running — BLE tags classify in Digest (TAG rows), hub tags for fusion" }
-    fun onNfcTag(uidHex: String, techs: List<String>) {
-        val text = "${TagLogic.nfcKind(techs)} uid=${TagLogic.maskUid(uidHex)} techs=${techs.size}"
+    fun onNfcTag(uidHex: String, techs: List<String>, detail: String = "") {
+        val text = "${TagLogic.nfcKind(techs)} uid=${TagLogic.maskUid(uidHex)} techs=${techs.size}" +
+            if (detail.isNotBlank()) " · $detail" else ""
         scanner.nfcTagText = text; nfcTagText = text
-        tagFeedback = "NFC tag read: $text"; store.log("nfc", text)
+        tagFeedback = "NFC tag read: $text"; radioFeedback = tagFeedback
+        store.log("nfc", text)
+        copyIssues("core", "nfc tag", listOf(tagFeedback, radioStatusLine()))
+    }
+    /** v3.6.7 radio diagnostics line (BLE + NFC), Digest card + Exec. */
+    fun radioStatusLine(): String {
+        val missing = scanner.missingRadioPerms()
+        val ble = BleFixLogic.statusLine(scanner.btOn(), missing, scanner.locOn(),
+            scanner.bleDeviceCount(), scanner.bleAdverts, scanner.bleDiag)
+        val (present, on) = scanner.nfcPresentOn()
+        val nfc = NfcLogic.statusLine(present, on, nfcTagText, nfcWritePending)
+        return "$ble\n$nfc"
+    }
+    fun requestRadioPerms() {
+        val missing = scanner.missingRadioPerms()
+        if (missing.isEmpty()) return
+        val perms = missing.map {
+            when (it) {
+                "BLUETOOTH_SCAN" -> android.Manifest.permission.BLUETOOTH_SCAN
+                "BLUETOOTH_CONNECT" -> android.Manifest.permission.BLUETOOTH_CONNECT
+                else -> android.Manifest.permission.ACCESS_FINE_LOCATION
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT < 31)
+            requestPerms(listOf(android.Manifest.permission.ACCESS_FINE_LOCATION))
+        else requestPerms(perms)
+    }
+    /** Fix BLE remedy button: grant perms / BT settings / location
+     *  settings / safe boost rescan — whichever the diagnosis says. */
+    fun fixBle(): String {
+        val missing = scanner.missingRadioPerms()
+        val remedy = BleFixLogic.remedy(scanner.btOn(), missing, scanner.locOn())
+        radioFeedback = when (remedy) {
+            "open-bluetooth-settings" -> {
+                runCatching { appCtx.startActivity(Intent(
+                    android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                "BLE OFF — Bluetooth settings opened: turn Bluetooth ON, return, Start scan"
+            }
+            "request-permissions" -> {
+                requestRadioPerms()
+                "BLE BLOCKED — requesting ${missing.joinToString(", ")}: tap Allow, scan restarts itself"
+            }
+            "open-location-settings" -> {
+                runCatching { appCtx.startActivity(Intent(
+                    android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                "Location OFF — Samsung may hide BLE/Wi-Fi results: turn Location ON, return, Refresh"
+            }
+            else -> boostBle()
+        }
+        bleFeedback = radioFeedback; tagFeedback = radioFeedback
+        store.log("ble-fix", radioFeedback)
+        copyIssues("core", "ble fix", listOf(radioFeedback, radioStatusLine()),
+            if (remedy == "boost-rescan") 0 else 2)
+        return radioFeedback
+    }
+    /** Boost: one safe restart (throttle-guarded) + classic inquiry. */
+    fun boostBle(): String {
+        if (!scanning) updateScanning(true)
+        scanner.startBle(forceRestart = true)
+        scanner.startClassicDiscovery(force = true); syncClassic()
+        refresh()
+        radioFeedback = "BLE boost — continuous low-latency scan + classic inquiry · " +
+            scanner.bleDiag + " · keep scan on 10s near devices"
+        bleFeedback = radioFeedback
+        copyIssues("core", "ble boost", listOf(radioFeedback, radioStatusLine()))
+        return radioFeedback
+    }
+    fun nfcSettings(): String {
+        val (present, on) = scanner.nfcPresentOn()
+        radioFeedback = if (!present)
+            "NFC not present on this device — no tag reads possible"
+        else {
+            runCatching { appCtx.startActivity(Intent(
+                android.provider.Settings.ACTION_NFC_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            if (on) "NFC already ON — reader live in CORE foreground, tap tag to back of phone"
+            else "NFC OFF — NFC settings opened: turn NFC ON, return to CORE, tap tag"
+        }
+        tagFeedback = radioFeedback
+        copyIssues("core", "nfc settings", listOf(radioFeedback, radioStatusLine()),
+            if (present && on) 0 else 2)
+        return radioFeedback
+    }
+    /** Arm own-tag NDEF write; next tap writes, then read-back. */
+    fun armNfcWrite(text: String): String {
+        val t = text.trim().ifBlank { "CORE" }.take(120)
+        val (present, on) = scanner.nfcPresentOn()
+        radioFeedback = when {
+            !present -> "NFC WRITE FAILED — NFC not present on this device"
+            !on -> "NFC WRITE PENDING — NFC off: tap NFC settings, turn on, arm again"
+            else -> { nfcWritePending = t
+                "NFC WRITE ARMED — tap your own writable tag to write: $t" }
+        }
+        tagFeedback = radioFeedback
+        copyIssues("core", "nfc write arm", listOf(radioFeedback),
+            if (nfcWritePending.isNotBlank()) 0 else 2)
+        return radioFeedback
+    }
+    fun onNfcWriteResult(ok: Boolean, detail: String) {
+        if (ok) nfcWritePending = ""
+        radioFeedback = NfcLogic.writeVerdict(ok, detail)
+        tagFeedback = radioFeedback; store.log("nfc-write", radioFeedback)
+        copyIssues("core", "nfc write", listOf(radioFeedback, radioStatusLine()),
+            if (ok) 0 else 2)
     }
     fun generateExecutiveReport(): String {
         val crit = pentestResult?.findings?.count { it.severity == Severity.CRITICAL } ?: 0
@@ -1499,6 +1612,13 @@ class AppState(ctx: Context) {
             cmd == "packetlab export" -> packetExport()
             cmd == "packetlab clear" -> { packetClear(); packetFeedback }
             cmd == "nfc tag" -> nfcTagText.ifBlank { "no NFC tag tapped yet — CORE foreground, tap tag to phone" }
+            cmd == "ble fix" || cmd == "fix ble" -> fixBle()
+            cmd == "ble boost" || cmd == "ble rescan" -> boostBle()
+            cmd == "ble status" || cmd == "radio status" -> radioStatusLine()
+            cmd == "nfc status" -> radioStatusLine()
+            cmd == "nfc settings" -> nfcSettings()
+            cmd.startsWith("nfc write") -> armNfcWrite(cmd.removePrefix("nfc write").trim())
+            cmd == "nfc clear" -> { nfcWritePending = ""; "NFC write disarmed — reader mode read-only" }
             cmd == "pentest" -> { panel = "pentest"; "opening Pentest — one tap: Run my-LAN pentest" }
             cmd == "exec report" || cmd == "report" -> generateExecutiveReport().take(1800)
             cmd == "conn status" -> ExecutiveLogic.nodes(verdeState.phase, verdeState.base,
@@ -1576,7 +1696,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

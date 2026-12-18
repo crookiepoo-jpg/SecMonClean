@@ -56,6 +56,8 @@ class Scanner(private val ctx: Context) {
     @Volatile private var bleResults: Int = 0
     @Volatile private var bleLastResultAt: Long = 0L
     @Volatile private var bleStartedAt: Long = 0L
+    @Volatile private var lastClassicAt: Long = 0L
+    @Volatile var bleAdverts: Int = 0; private set
     // v2.9 classic Bluetooth (headphones etc. never BLE-advertise)
     private val classicSeen = mutableMapOf<String, ClassicDevice>()
     @Volatile var classicDiag: String = "not started"; private set
@@ -86,9 +88,9 @@ class Scanner(private val ctx: Context) {
             try {
                 val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
                 startMdns()
-                startBle(forceRestart = true)
+                startBle() // v3.6.7: never force-restart per Refresh (Android scan throttle = 0 results)
                 startClassicDiscovery()
-                val bleWait = async { delay(3000) }
+                val bleWait = async { delay(BleFixLogic.SCAN_WAIT_MS) }
                 val wifiD = async { wifi(st) }
                 val cellD = async { cell(st) }
                 val lanD = async { lan(st) }
@@ -195,8 +197,18 @@ class Scanner(private val ctx: Context) {
                     "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85)) }
             } }.onFailure { bleDiag = "bonded read failed: ${it.javaClass.simpleName} ${it.message ?: ""}" }
         }
-        if (bleCallback != null && !forceRestart) return
-        if (bleCallback != null) { // dead/stale callback must never block a rescan (v2.5.0 BLE 0)
+        // v3.6.7 throttle guard: keep ONE continuous scan. Restarting on
+        // every Refresh trips Android's >5-starts/30s throttle (code 6)
+        // and raw BLE reads 0. Restart only dead/failed/stale, spaced out.
+        val decision = BleFixLogic.restartDecision(
+            running = bleCallback != null, failed = bleFail.isNotBlank(),
+            lastStartAt = bleStartedAt, lastResultAt = bleLastResultAt,
+            now = System.currentTimeMillis(), force = forceRestart)
+        if (decision == "keep-running" || decision == "keep-throttle-guard") {
+            bleDiag = "scanning low-latency continuous ($decision, results $bleResults)"
+            return
+        }
+        if (bleCallback != null) {
             runCatching { adapter.bluetoothLeScanner?.stopScan(bleCallback) }
             bleCallback = null
         }
@@ -222,6 +234,16 @@ class Scanner(private val ctx: Context) {
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
+            // v3.6.7 weak-signal: extended adverts + all PHYs where the
+            // radio supports them (legacy adverts still returned).
+            .apply {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    setLegacy(false)
+                    if (runCatching { adapter.isLeCodedPhySupported }.getOrDefault(false) ||
+                        runCatching { adapter.isLe2MPhySupported }.getOrDefault(false))
+                        setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+                }
+            }
             .build()
         bleCallback = cb; bleStartedAt = System.currentTimeMillis(); bleFail = ""
         runCatching { scanner.startScan(null, settings, cb) }
@@ -234,7 +256,7 @@ class Scanner(private val ctx: Context) {
     }
     @SuppressLint("MissingPermission")
     private fun handleBle(result: ScanResult) {
-        bleResults++; bleLastResultAt = System.currentTimeMillis()
+        bleResults++; bleAdverts = bleResults; bleLastResultAt = System.currentTimeMillis()
         val addr = result.device.address
         val rec = result.scanRecord
         val advName = runCatching { rec?.deviceName }.getOrNull()
@@ -285,12 +307,17 @@ class Scanner(private val ctx: Context) {
     /** v2.9 classic inquiry: finds headphones/speakers/car audio that
      *  never BLE-advertise. Read-only; pairing stays in Settings UI. */
     @SuppressLint("MissingPermission", "DEPRECATION")
-    fun startClassicDiscovery() {
+    fun startClassicDiscovery(force: Boolean = false) {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null) { classicDiag = "blocked: no Bluetooth adapter"; return }
         if (!adapter.isEnabled) { classicDiag = "off: Bluetooth disabled"; return }
         if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) {
             classicDiag = "blocked: BLUETOOTH_SCAN not granted"; return }
+        // v3.6.7: classic inquiry fights BLE for the radio — don't
+        // cancel/restart it on every scan; explicit Classic scan forces.
+        if (!BleFixLogic.classicDue(classicDiscovering, lastClassicAt,
+                System.currentTimeMillis(), force)) return
+        lastClassicAt = System.currentTimeMillis()
         registerClassicReceiver()
         runCatching {
             if (adapter.isDiscovering) adapter.cancelDiscovery()
@@ -381,7 +408,7 @@ class Scanner(private val ctx: Context) {
         synchronized(bleDevices) { bleDevices[address] ?: bleDevices.values
             .firstOrNull { it.address.equals(address, true) } }
 
-    /** Platco PR1 identity probe (v3.6.6, explicit tap only): READ-ONLY
+    /** Platco PR1 identity probe (v3.6.7, explicit tap only): READ-ONLY
      *  GATT reads (Device Info manufacturer/model/PnP, Battery, HID
      *  info/report-map, Generic Access name/appearance). Never writes,
      *  never bonds/pairs, never enables notifications. Bonding demanded
@@ -765,6 +792,23 @@ class Scanner(private val ctx: Context) {
             "\"guide\":\"Packet Lab tab import; Termux btcap loop\"}," +
             "\"diagnostics\":${rfDiagnosticsJson()}}"
     }
+    /** v3.6.7 always-visible BLE/NFC diagnostics for Digest card. */
+    fun bleStatusPublic(): SourceStatus = bleStatus()
+    fun missingRadioPerms(): List<String> = BleFixLogic.missingPerms(
+        Build.VERSION.SDK_INT,
+        Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_SCAN),
+        Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT),
+        granted(Manifest.permission.ACCESS_FINE_LOCATION))
+    fun btOn(): Boolean =
+        ctx.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+    fun locOn(): Boolean = runCatching {
+        ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
+    }.getOrDefault(false)
+    fun bleDeviceCount(): Int = synchronized(bleSeen) { bleSeen.size }
+    fun nfcPresentOn(): Pair<Boolean, Boolean> {
+        val nfc = runCatching { NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
+        return (nfc != null) to (nfc?.isEnabled == true)
+    }
     private fun bleStatus(): SourceStatus {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
         val locOn = runCatching { ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled == true }
@@ -780,7 +824,7 @@ class Scanner(private val ctx: Context) {
             bleFail.isNotBlank() -> SourceStatus("BLE", "error", "$bleFail · $n devices · Refresh restarts scan")
             bleCallback == null -> SourceStatus("BLE", "error", "scanner not running ($bleDiag) · Refresh restarts")
             n == 0 -> SourceStatus("BLE", "scanning",
-                "0 yet · $bleDiag · $age · BT on · scan perm ok · Location ${if (locOn) "on" else "OFF (turn on — Samsung may hide results)"} · wait 10s + Refresh")
+                "0 yet · $bleDiag · $age · BT on · scan perm ok · Location ${if (locOn) "on" else "OFF (tap Fix BLE — Samsung may hide results)"} · continuous scan, keep on 10s near devices (no restart throttle)")
             else -> SourceStatus("BLE", "ok", "$n devices · $bleResults adverts · $age")
         }
     }
