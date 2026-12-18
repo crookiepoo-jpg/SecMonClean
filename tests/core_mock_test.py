@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.3.0 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.3.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.3.0", (ROOT/"version.txt").read_text().strip() == "3.3.0")
+check("version 3.3.1", (ROOT/"version.txt").read_text().strip() == "3.3.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.3.0"]:
+              "shellwatch.json","3.3.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.3.0", 'VERSION = "3.3.0"' in issues)
+check("issues version 3.3.1", 'VERSION = "3.3.1"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -432,7 +432,7 @@ check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipbo
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
 check("mesh-guard v1.1.3 ref", "mesh-guard-v1.1.3.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
-# v3.3.0 simplify, no capability lost
+# v3.3.1 simplify, no capability lost
 home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
 check("home buttons+cam 1 card no scroll", home3.count("BigButton(")==7 and home3.count("Card(")==1 and "verticalScroll" not in home3)
 check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
@@ -445,7 +445,7 @@ check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","c
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
 check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate)
 check("unit tests v3 counts", "coreFamilySimplifiedNoCapabilityLost" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-# v3.3.0 cam via Tailscale SSH tunnel only, no LAN cam probe
+# v3.3.1 cam via Tailscale SSH tunnel only, no LAN cam probe
 home4=(ui/"HomeScreen.kt").read_text(); app4=(ui/"AppState.kt").read_text()
 check("home cam button", '"Cam "' in home4 and "runCam" in home4 and 'go("verde")' in home4)
 check("cam lane core cam restart", "core cam restart" in app4 and "srv restart" not in app4.split("fun runCam")[1].split("fun runPush")[0])
@@ -470,5 +470,17 @@ check("node bind localhost default", 'NODE_BIND", "127.0.0.1"' in nodesrc
       and '("0.0.0.0", PORT)' not in nodesrc)
 check("exec ports+cam cmds", '"ports"' in app4 and '"core cam"' in app4)
 check("conceal/guard deferred not re-added", "conceal" not in main_kt.lower())
+# v3.3.1 CI unit-test regressions (47 tests, 5 failed in v3.3.0)
+_clt=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
+check("verde tunnel-only test", "SSH TUNNEL via Tailscale :8022" in _clt
+      and "HOME LAN" not in _clt)
+check("posture flag-only test", "flagged only, left running, never auto-disabled" in _clt
+      and "no shield auto-off" not in _clt)
+check("mesh targets loopback allowed", 'it.first == "127.0.0.1"' in _clt)
+check("mesh exposed label", "Exposed — ADB flagged open" in
+      (ROOT/"app/src/main/java/com/example/secmon/core/Intuitive.kt").read_text())
+_fus=(ROOT/"app/src/main/java/com/example/secmon/core/Fusion.kt").read_text()
+check("fusion verde canonical", 'return "192.168.4.26"' in _fus
+      and "cam-tunnel" in _fus and "Source.VERDE" in _fus)
 print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

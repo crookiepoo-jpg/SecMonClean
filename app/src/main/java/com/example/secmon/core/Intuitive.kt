@@ -55,7 +55,7 @@ object IntuitiveLogic {
         val exposed = listOf(verdeAdb, tvAdb).count { it == true }
         if (exposed > 0) score = minOf(score, 40)
         val label = when {
-            exposed > 0 -> "ADB flagged open"
+            exposed > 0 -> "Exposed — ADB flagged open"
             score >= 100 -> "Mesh strong"
             score >= 60 -> "Mesh partial"
             score > 0 -> "Mesh weak"

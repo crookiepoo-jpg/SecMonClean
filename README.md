@@ -1,4 +1,4 @@
-# CORE v3.3.0 — Samsung new-ports, cam via Tailscale SSH only
+# CORE v3.3.1 — Samsung new-ports, cam via Tailscale SSH only
 Cam control/health/stream/restart/watchdog ONLY over Tailscale SSH :8022
 to verde tailnet 100.86.112.88 (MagicDNS verde); Samsung dials only the
 local tunnel end 127.0.0.1:18788. No LAN cam path, no external node
@@ -56,9 +56,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v3.3.0.zip
-unzip -o ~/downloads/core-v3.3.0.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.3.0
+ls ~/downloads/core-v3.3.1.zip
+unzip -o ~/downloads/core-v3.3.1.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.3.1
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```

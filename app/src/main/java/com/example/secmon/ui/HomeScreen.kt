@@ -13,7 +13,7 @@ import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 import kotlinx.coroutines.delay
 
-/** CORE v3.3.0 Home: ONE screen, no scroll. Live 3-device digest +
+/** CORE v3.3.1 Home: ONE screen, no scroll. Live 3-device digest +
  *  five buttons + Cam. Every capability stays reachable once, in
  *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
@@ -28,7 +28,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("CORE", color = Mx.Phosphor, fontSize = 26.sp,
             fontWeight = FontWeight.Bold)
-        Text("v3.3.0 · Samsung · verde · TV · own LAN/tailnet only",
+        Text("v3.3.1 · Samsung · verde · TV · own LAN/tailnet only",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {

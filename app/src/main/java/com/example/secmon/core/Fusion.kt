@@ -6,10 +6,20 @@ package com.example.secmon.core
 object FusionLogic {
     private val IP_RE = Regex("""\b(\d{1,3}\.){3}\d{1,3}\b""")
     private val MAC_RE = Regex("([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
-    fun keyOf(s: Signal): String =
-        IP_RE.find(s.label)?.value ?: IP_RE.find(s.id)?.value ?: IP_RE.find(s.detail)?.value
-            ?: MAC_RE.find(s.id)?.value?.lowercase() ?: MAC_RE.find(s.detail)?.value?.lowercase()
-            ?: s.id
+    fun keyOf(s: Signal): String {
+        // Cam tunnel end is Samsung loopback, but the device is verde:
+        // fuse tunnel/SSH/web sightings with verde LAN/tailnet sightings
+        // under verde's identity-seed key, never as a separate host.
+        val t = "${s.id} ${s.label} ${s.detail}".lowercase()
+        if (s.source == Source.VERDE || t.contains("verde:cam-tunnel") ||
+            t.contains("cam-ssh") || t.contains("cam-tunnel") ||
+            t.contains("192.168.4.26") || t.contains("100.86.112.88"))
+            return "192.168.4.26"
+        return IP_RE.find(s.label)?.value ?: IP_RE.find(s.id)?.value
+            ?: IP_RE.find(s.detail)?.value
+            ?: MAC_RE.find(s.id)?.value?.lowercase()
+            ?: MAC_RE.find(s.detail)?.value?.lowercase() ?: s.id
+    }
     fun fuse(signals: List<Signal>): List<Signal> =
         signals.groupBy { keyOf(it) }.values.map { group ->
             val best = group.maxByOrNull { it.confidence } ?: group.first()
