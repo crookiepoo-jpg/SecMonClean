@@ -13,6 +13,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.example.secmon.core.FloatCam
 import com.example.secmon.core.VerdeLogic
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -20,6 +22,8 @@ import org.json.JSONObject
 /** CORE Verde: Portal camera + Guard + Intrusion, one tab. Samsung-only. */
 @Composable
 fun VerdeScreen(state: AppState) {
+    val ctx = LocalContext.current
+    var floatMsg by remember { mutableStateOf("") }
     var seg by remember { mutableStateOf("camera") }
     var paste by remember { mutableStateOf("") }
     var frame by remember { mutableStateOf<Bitmap?>(null) }
@@ -43,10 +47,8 @@ fun VerdeScreen(state: AppState) {
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("VERDE", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Pill(vs.phase, if (vs.phase == "LIVE") Mx.Phosphor else Mx.Amber)
-        }
+        ScreenHeader("VERDE", pillText = vs.phase,
+            pillColor = if (vs.phase == "LIVE") Mx.Phosphor else Mx.Amber)
         Text(vs.detail, color = Mx.Dim, fontSize = 12.sp)
         Text("cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · no LAN cam path",
             color = Mx.Cyan, fontSize = 11.sp)
@@ -63,6 +65,54 @@ fun VerdeScreen(state: AppState) {
             BigButton(if (state.verdeBusy) "Working…" else "Connect",
                 { state.verdeConnect() }, Modifier.weight(1f))
             BigButton("Refresh", { state.verdeRefresh() }, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text("Floating verde cam — over other apps", color = Mx.Phosphor,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Drag header to move · corner ◢ resize · ⛶ expand · − collapse · " +
+                "📷 snapshot · BOOST/BALANCED/QUALITY. Overlay: " +
+                if (FloatCam.canOverlay(ctx)) "allowed ✓"
+                else "NOT allowed — tap FLOAT CAM, allow Display over other apps",
+                color = Mx.Dim, fontSize = 12.sp)
+            if (floatMsg.isNotBlank())
+                Text(floatMsg, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("FLOAT CAM", { floatMsg = FloatCam.start(ctx) },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Close float", { floatMsg = FloatCam.stop(ctx) },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Pin home shortcut", {
+                    floatMsg = runCatching {
+                        val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
+                        if (!sm.isRequestPinShortcutSupported)
+                            "Pin not supported — long-press home screen, Widgets, CORE Verde Cam Float"
+                        else {
+                            val info = android.content.pm.ShortcutInfo.Builder(ctx, "float_verde_cam")
+                                .setShortLabel("Float cam")
+                                .setLongLabel("Floating verde camera")
+                                .setIcon(android.graphics.drawable.Icon.createWithResource(
+                                    ctx, android.R.drawable.ic_menu_camera))
+                                .setIntent(android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("core://float"), ctx,
+                                    MainActivity::class.java))
+                                .build()
+                            if (sm.requestPinShortcut(info, null))
+                                "Shortcut pin requested — confirm on home screen"
+                            else "Pin request refused — use Widgets, CORE Verde Cam Float"
+                        }
+                    }.getOrElse { "Pin failed: " + it.message }
+                }, Modifier.weight(1f))
+                BigButton("Home widget help", {
+                    floatMsg = "Long-press home screen → Widgets → CORE → Verde Cam Float. " +
+                        "Tap widget toggles float; it stays on home screen."
+                }, Modifier.weight(1f))
+            }
         }
         if (vs.phase == "NEED TOKEN" || vs.phase == "CONNECT FAILED") {
             Spacer(Modifier.height(10.dp))

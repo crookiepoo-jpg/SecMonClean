@@ -1,4 +1,4 @@
-# CORE v3.3.1 — Samsung new-ports, cam via Tailscale SSH only
+# CORE v3.4.1 — Samsung new-ports, cam via Tailscale SSH only
 Cam control/health/stream/restart/watchdog ONLY over Tailscale SSH :8022
 to verde tailnet 100.86.112.88 (MagicDNS verde); Samsung dials only the
 local tunnel end 127.0.0.1:18788. No LAN cam path, no external node
@@ -7,6 +7,10 @@ proxy:15557 bridge:47821 cam-tunnel:18788 · verde ssh:8022 web:8080 ·
 TV ssh:8022 sshd:2222. Exec: `ports` / `cam` + `core scan|contain|
 connect|push|ftp|bt|caps|issues|doctor` (old commands = aliases).
 Home: Live 3-device digest + Scan|Contain|Connect|Push|Cam|Issues.
+Design v3.4.1: Scan-tab CoreStyle tokens + ScreenHeader on every tab, float widget colours mirror tokens. Floating verde cam: Verde tab FLOAT CAM (allow Display over other
+apps once) — drag/resize/expand/collapse/close/snapshot/modes over other
+apps; home-screen widget Widgets>CORE>Verde Cam Float tap toggles;
+Pin home shortcut in Verde tab; Exec `float` / `float stop`.
 ADB flagged only, left running. Conceal/guard deferred. See CONSOLIDATION.md.
 
 # CORE 2.9.0 — whole-Bluetooth package: classic BT discovery (headphones/speakers that never BLE-advertise) + bonded names/class, merged one row per device, nRF-style advert debugger (raw AD decode, company/service/appearance, PHY/legacy, name-source verdicts), sandboxed read-only — was 2.8.0 — sandboxed BLE dashboard + own-beacon broadcast test (HIGH tx 30s auto-off, Platco=Xbox label/pair via Settings) — was 2.7.0 all-out safe intuitive batch: DO-THIS-NEXT one-tap Home card, metric boxes, polished buttons/boxes (16dp, role=Button, centred), identity tiers + confidence bars + household seeds locked (Samsung/verde/TV/router/Xboxes), mesh health score, HUB tags tool (18 deduped), Exec tool boxes — was 2.6.0 safe overhaul
@@ -56,9 +60,9 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 
 ## Ship (exact SecMon 4-part, zip only)
 ```bash
-ls ~/downloads/core-v3.3.1.zip
-unzip -o ~/downloads/core-v3.3.1.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.3.1
+ls ~/downloads/core-v3.4.1.zip
+unzip -o ~/downloads/core-v3.4.1.zip -d ~/downloads/secmon-clean
+cat ~/downloads/secmon-clean/version.txt  # must read 3.4.1
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```

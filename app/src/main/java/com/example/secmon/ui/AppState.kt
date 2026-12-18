@@ -1160,6 +1160,10 @@ class AppState(ctx: Context) {
             cmd == "core issues" -> copyLastIssues()
             cmd == "core doctor" -> bridgeDoctor()
             cmd == "core cam" || cmd == "cam" -> runCam()
+            cmd == "float" || cmd == "cam float" || cmd == "core float" ->
+                com.example.secmon.core.FloatCam.start(appCtx)
+            cmd == "float stop" || cmd == "cam float stop" ->
+                com.example.secmon.core.FloatCam.stop(appCtx)
             cmd == "setup" -> { showSetup = true; "opening setup wizard" }
             cmd == "layout reset" -> { resetLayout(); "layout reset to defaults (undo in Home)" }
             cmd == "approve mine" || cmd == "identify mine" -> { refresh(); identifyMine() }

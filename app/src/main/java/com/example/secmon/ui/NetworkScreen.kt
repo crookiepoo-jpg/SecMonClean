@@ -27,7 +27,7 @@ fun NetworkScreen(state: AppState) {
     val fused = FusionLogic.fuse(state.signals)
     val shown = fused.filter { filter == null || it.source == filter || it.sensors.contains(filter?.name ?: "") }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Network", color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader("Network")
         Text("hardcore discovery · ${state.signals.size} signals fused to ${fused.size} devices · Wi-Fi/BLE/cell/LAN/mDNS/SSDP/Tailscale/verde/TV", color = Mx.Dim, fontSize = 12.sp)
         state.statuses.forEach { Text("${it.name}: ${it.state} · ${it.detail}", color = Mx.Dim, fontSize = 11.sp) }
         Spacer(Modifier.height(10.dp))

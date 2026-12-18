@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Shell-listener flag (v3.3.1): sniffer flag for all web/apps.
+/** Shell-listener flag (v3.4.1): sniffer flag for all web/apps.
  *  Flags when a web server/app creates/spawns a shell or a listener
  *  (React2Shell-style post-exploitation). Termux shellwatch is the
  *  evidence engine (ss/proc/log/authorized_keys, verde/TV via SSH);
@@ -111,7 +111,7 @@ object ShellWatchLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(flags: List<ShellFlag>): String = buildString {
-        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.3.1\",")
+        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.4.1\",")
         append("\"verdict\":\"${verdictOf(flags)}\",\"flags\":[")
         append(flags.joinToString(",") { f ->
             "{\"sev\":\"${f.sev}\",\"device\":\"${f.device}\"," +

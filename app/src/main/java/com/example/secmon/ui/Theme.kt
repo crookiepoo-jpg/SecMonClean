@@ -54,6 +54,51 @@ object Mx {
     val Honey = Color(0xFFFF2038); val Pink = Color(0xFFFF4D6D); val Matte = Color(0xF20A0A0C)
 }
 
+/** CORE design system (v3.4.1) — CSS-like single source, extracted from the
+ *  Scan tab (Digest), Cody's reference layout: phosphor 24sp header + verdict
+ *  Pill, Dim 12sp subtitle, MetricBox row, SectionTitle, carbon Card,
+ *  coloured row title / Dim detail / Cyan detected / Amber way-in.
+ *  Every screen (Home/Verde/Devices/Exec/Pentest/Map/Network/Packet/Panels/
+ *  Setup/Timeline) and the float widget use these tokens/components only —
+ *  change a value here, it changes everywhere. Carbon/red, high contrast. */
+object CoreStyle {
+    // spacing / shape
+    val ScreenPadding = 16.dp; val Gap = 8.dp; val GapLg = 10.dp
+    val CardRadius = 16.dp; val ChipRadius = 12.dp; val MetricRadius = 14.dp
+    val FieldRadius = 14.dp; val CardPadding = 16.dp
+    // type scale (Scan tab)
+    val Title = 24.sp; val Subtitle = 12.sp; val CardTitle = 15.sp
+    val RowTitle = 14.sp; val Body = 13.sp; val Detail = 11.sp
+    val Caption = 10.sp; val ButtonText = 15.sp; val ChipText = 13.sp
+    val SectionLabel = 12.sp; val MetricValue = 20.sp
+    // semantic colours
+    val TitleColor = Mx.Phosphor; val BodyColor = Mx.Text
+    val DetailColor = Mx.Dim; val DetectedColor = Mx.Cyan
+    val WayInColor = Mx.Amber; val OkColor = Mx.Phosphor
+    val WarnColor = Mx.Amber; val BadColor = Mx.Bad
+    val Accent = Mx.Stripe; val AccentHi = Mx.StripeHi
+}
+
+/** Scan-tab screen header for every tab: phosphor uppercase title +
+ *  optional verdict Pill right, Dim subtitle under. One layout everywhere. */
+@Composable fun ScreenHeader(title: String, subtitle: String = "",
+                           pillText: String? = null,
+                           pillColor: Color = CoreStyle.OkColor) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title.uppercase(), color = CoreStyle.TitleColor,
+            fontSize = CoreStyle.Title, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f, fill = false))
+        if (pillText != null) Pill(pillText, pillColor)
+    }
+    if (subtitle.isNotBlank())
+        Text(subtitle, color = CoreStyle.DetailColor, fontSize = CoreStyle.Subtitle)
+}
+
+/** Scan-tab empty state: amber body text inside the caller's Card. */
+@Composable fun EmptyText(text: String) =
+    Text(text, color = CoreStyle.WarnColor, fontSize = CoreStyle.Body)
+
 /** Procedural 2x2 twill carbon-fibre weave (no bitmap, crisp at 1080 HD).
  *  Subtle tonal cells + diagonal sheen; text stays pure white on top. */
 fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = drawBehind {
@@ -98,9 +143,9 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     drawLine(Mx.StripeHi.copy(alpha = 0.85f), Offset(w - band * 4.35f, -band), Offset(w + band, band * 2.65f), band * 0.28f)
 }
 @Composable fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(CoreStyle.CardRadius)
     Column(modifier.clip(shape).carbonWeave(Mx.Matte, 20f).redStripe(12f)
-        .border(1.dp, Mx.Line.copy(alpha = 0.55f), shape).padding(16.dp), content = content)
+        .border(1.dp, Mx.Line.copy(alpha = 0.55f), shape).padding(CoreStyle.CardPadding), content = content)
 }
 
 /** Small status dot: green up, amber unknown/warn, red exposed/down. */
@@ -118,47 +163,47 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
 /** Metric box: label on top, big value, one-line detail. Scan/Home headers. */
 @Composable fun MetricBox(label: String, value: String, detail: String,
                         color: Color = Mx.Phosphor, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(CoreStyle.MetricRadius)
     Column(modifier.clip(shape).background(Mx.Matte)
         .border(1.dp, Mx.Line.copy(alpha = 0.55f), shape).padding(12.dp)) {
-        Text(label.uppercase(), color = Mx.Dim, fontSize = 10.sp,
+        Text(label.uppercase(), color = CoreStyle.DetailColor, fontSize = CoreStyle.Caption,
             fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-        Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(detail, color = Mx.Dim, fontSize = 11.sp, maxLines = 2,
+        Text(value, color = color, fontSize = CoreStyle.MetricValue, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(detail, color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
     }
 }
 @Composable fun SectionTitle(text: String) =
     Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(Mx.Stripe))
-        Text("  " + text.uppercase(), color = Mx.Text, fontSize = 12.sp,
+        Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(CoreStyle.Accent))
+        Text("  " + text.uppercase(), color = CoreStyle.BodyColor, fontSize = CoreStyle.SectionLabel,
             fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
     }
 @Composable fun Pill(text: String, color: Color) =
-    Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+    Text(text, color = color, fontSize = CoreStyle.Detail, fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(Mx.Panel.copy(alpha = 0.92f)).border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp))
 @Composable fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mx.Phosphor, filled: Boolean = false) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(CoreStyle.CardRadius)
     Box(modifier.heightIn(min = 58.dp).clip(shape)
         .background(if (filled) Brush.horizontalGradient(listOf(Mx.StripeLo, Mx.Stripe)) else SolidColor(Mx.Matte))
         .border(1.dp, if (filled) Mx.Pink else color.copy(alpha = 0.65f), shape)
         .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
         .semantics { contentDescription = text; role = Role.Button },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (filled) Mx.Text else color, fontSize = 15.sp,
+        Text(text, color = if (filled) CoreStyle.BodyColor else color, fontSize = CoreStyle.ButtonText,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(CoreStyle.ChipRadius)
     Box(Modifier.heightIn(min = 42.dp).clip(shape)
         .background(if (selected) Mx.Stripe else Mx.Matte)
         .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, shape)
         .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp)
         .semantics { contentDescription = text; role = Role.Button },
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (selected) Mx.Text else Mx.Dim, fontSize = 13.sp,
+        Text(text, color = if (selected) CoreStyle.BodyColor else CoreStyle.DetailColor, fontSize = CoreStyle.ChipText,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center, maxLines = 2)
     }
@@ -167,7 +212,7 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
 @Composable fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true,
                         onSubmit: (() -> Unit)? = null, imeAction: ImeAction = ImeAction.Send) {
     Column(modifier) {
-        Text(label, color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Text(label, color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail, modifier = Modifier.padding(bottom = 4.dp))
         BasicTextField(value, onChange, singleLine = singleLine,
             keyboardOptions = KeyboardOptions(imeAction = if (singleLine) imeAction else ImeAction.Default),
             keyboardActions = KeyboardActions(
@@ -175,8 +220,8 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
                 onSearch = { onSubmit?.invoke() }, onGo = { onSubmit?.invoke() }),
             textStyle = TextStyle(color = Mx.Text, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
             cursorBrush = SolidColor(Mx.StripeHi),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(14.dp))
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(CoreStyle.FieldRadius))
+                .background(Mx.Surface2).border(1.dp, Mx.Line, RoundedCornerShape(CoreStyle.FieldRadius))
                 .padding(12.dp).semantics { contentDescription = label })
     }
 }

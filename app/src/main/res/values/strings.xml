@@ -1,2 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">CORE</string></resources>
+<resources>
+    <string name="app_name">CORE</string>
+    <string name="widget_cam_desc">Toggle floating verde camera over other apps</string>
+    <string name="shortcut_float_cam">Float cam</string>
+    <string name="shortcut_float_cam_long">Floating verde camera</string>
+</resources>

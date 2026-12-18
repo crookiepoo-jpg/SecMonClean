@@ -18,7 +18,7 @@ fun TimelineScreen(state: AppState) {
     val events = remember(tick) { state.store.timeline() }
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.US) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Timeline", color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader("Timeline")
         Text("case log · scans, shell, safe mode, console", color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

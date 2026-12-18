@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.3.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.4.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.3.1", (ROOT/"version.txt").read_text().strip() == "3.3.1")
+check("version 3.4.1", (ROOT/"version.txt").read_text().strip() == "3.4.1")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -156,11 +156,11 @@ def ratio(a,b):
 check("white on carbon contrast >15", ratio("FFFFFF","050708") > 15)
 check("dim on carbon contrast >10", ratio("D3DEE6","050708") > 10)
 check("cyan on carbon contrast >7", ratio("35D6FF","050708") > 7)
-check("red stripe glossy theme", all(x in theme for x in ["0xFFE0112B","0xFFFF6B6B","0xFF7A0014","fun Modifier.redStripe","redStripe(12f)","background(Mx.Stripe)"]))
-check("stripe nav+map accents", "redStripe(14f)" in main_src and "Mx.Stripe.copy(alpha = 0.85f)" in mp and "drawCircle(Mx.Stripe, 9f, c)" in mp)
+check("red stripe glossy theme", all(x in theme for x in ["0xFFE0112B","0xFFFF6B6B","0xFF7A0014","fun Modifier.redStripe","redStripe(12f)","background(CoreStyle.Accent)"]))
+check("stripe nav+map accents", "redStripe(14f)" in main_src and "CoreStyle.Accent.copy(alpha = 0.85f)" in mp and "drawCircle(Mx.Stripe, 9f, c)" in mp)
 check("stripe-hi on carbon contrast >5", ratio("FF6B6B","050708") > 5)
 check("honeycomb glow combined carbon stripe", all(x in theme for x in ["0xFFFF2038","0xFFFF4D6D","honeycomb","radialGradient","carbonWeave(Mx.Matte","redStripe(12f)"]))
-check("matte cards polished boxes buttons", all(x in theme for x in ["Mx.Matte","RoundedCornerShape(16.dp)","Role.Button","fun MetricBox","fun ConfidenceBar","fun StatusDot","horizontalGradient"]))
+check("matte cards polished boxes buttons", all(x in theme for x in ["Mx.Matte","RoundedCornerShape(CoreStyle.CardRadius)","Role.Button","fun MetricBox","fun ConfidenceBar","fun StatusDot","horizontalGradient"]))
 # v2.3.6 one-button self-ADB + proxy fix
 sa = (ROOT/"app/src/main/java/com/example/secmon/core/SelfAdb.kt").read_text()
 check("selfadb logic", "object SelfAdbLogic" in sa and "proxyDirty" in sa
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.3.1"]:
+              "shellwatch.json","3.4.1"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.3.1", 'VERSION = "3.3.1"' in issues)
+check("issues version 3.4.1", 'VERSION = "3.4.1"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -432,7 +432,7 @@ check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipbo
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
 check("mesh-guard v1.1.3 ref", "mesh-guard-v1.1.3.zip" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
-# v3.3.1 simplify, no capability lost
+# v3.4.0 simplify, no capability lost
 home3=(ui/"HomeScreen.kt").read_text(); scan3=(ui/"ScanScreen.kt").read_text()
 check("home buttons+cam 1 card no scroll", home3.count("BigButton(")==7 and home3.count("Card(")==1 and "verticalScroll" not in home3)
 check("home live digest", "VerdeLiveLogic.digest" in home3 and "bridgeDeviceLines" in home3)
@@ -445,7 +445,7 @@ check("restart camtunnel tv8022 verify", all(x in mg3 for x in ["RESTART_CMD","c
 check("adb never auto-disable", all(x not in (home3+scan3+es+appstate+mg3) for x in ["adb_wifi_enabled","stop adbd","adbOffCmd"]) and "left running" in home3)
 check("no unescaped HOME template", '"$HOME' not in appstate and ':$PATH' not in appstate)
 check("unit tests v3 counts", "coreFamilySimplifiedNoCapabilityLost" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-# v3.3.1 cam via Tailscale SSH tunnel only, no LAN cam probe
+# v3.4.0 cam via Tailscale SSH tunnel only, no LAN cam probe
 home4=(ui/"HomeScreen.kt").read_text(); app4=(ui/"AppState.kt").read_text()
 check("home cam button", '"Cam "' in home4 and "runCam" in home4 and 'go("verde")' in home4)
 check("cam lane core cam restart", "core cam restart" in app4 and "srv restart" not in app4.split("fun runCam")[1].split("fun runPush")[0])
@@ -470,7 +470,7 @@ check("node bind localhost default", 'NODE_BIND", "127.0.0.1"' in nodesrc
       and '("0.0.0.0", PORT)' not in nodesrc)
 check("exec ports+cam cmds", '"ports"' in app4 and '"core cam"' in app4)
 check("conceal/guard deferred not re-added", "conceal" not in main_kt.lower())
-# v3.3.1 CI unit-test regressions (47 tests, 5 failed in v3.3.0)
+# v3.4.0 CI unit-test regressions (47 tests, 5 failed in v3.3.0)
 _clt=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("verde tunnel-only test", "SSH TUNNEL via Tailscale :8022" in _clt
       and "HOME LAN" not in _clt)
@@ -482,5 +482,57 @@ check("mesh exposed label", "Exposed — ADB flagged open" in
 _fus=(ROOT/"app/src/main/java/com/example/secmon/core/Fusion.kt").read_text()
 check("fusion verde canonical", 'return "192.168.4.26"' in _fus
       and "cam-tunnel" in _fus and "Source.VERDE" in _fus)
-print(f"\n{'ALL PASS'  if not fails else 'FAILURES: '+str(fails)}")
+# v3.4.0 floating verde cam widget
+fc=(ROOT/"app/src/main/java/com/example/secmon/core/FloatCam.kt").read_text()
+check("float overlay service", all(x in fc for x in
+      ["FloatCamService","TYPE_APPLICATION_OVERLAY","canDrawOverlays",
+       "ACTION_MANAGE_OVERLAY_PERMISSION","startForeground"]))
+check("float drag resize expand collapse close", all(x in fc for x in
+      ["attachDrag","attachResize","toggleExpand","toggleCollapse","stopSelf"]))
+check("float snapshot modes", all(x in fc for x in
+      ["saveSnapshot","Pictures/CORE-verde","/camera/mode?mode=",
+       '"boost"','"balanced"','"quality"']))
+check("float tunnel only", "127.0.0.1:18788" in fc
+      and "192.168.4.26:18788" not in fc and "100.86.112.88:18788" not in fc)
+check("float widget provider", "VerdeCamWidgetProvider" in fc
+      and (ROOT/"app/src/main/res/layout/widget_verde_cam.xml").exists()
+      and (ROOT/"app/src/main/res/xml/verde_cam_widget_info.xml").exists()
+      and (ROOT/"app/src/main/res/xml/shortcuts.xml").exists())
+man=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
+check("manifest overlay+fgs+widget", all(x in man for x in
+      ["SYSTEM_ALERT_WINDOW","FOREGROUND_SERVICE_SPECIAL_USE",
+       "FloatCamService","VerdeCamWidgetProvider","specialUse",
+       "android.app.shortcuts",'android:host="float"']))
+vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
+check("verde float controls", all(x in vs for x in
+      ["FLOAT CAM","Close float","Pin home shortcut","Home widget help",
+       "Display over other apps"]))
+check("exec float cmds", all(x in app4 for x in
+      ['"float"','"cam float"','"float stop"']))
+check("float unit test", "floatCamLogic" in
+      (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("float clipboard issues", "IssuesLogic.build" in fc and "float cam" in fc)
+# v3.4.1 Scan-tab design system applied across all screens (CSS-like tokens)
+_theme=(ROOT/"app/src/main/java/com/example/secmon/ui/Theme.kt").read_text()
+check("corestyle tokens", all(x in _theme for x in
+      ["object CoreStyle","ScreenPadding","CardRadius","Title = 24.sp",
+       "TitleColor = Mx.Phosphor","DetectedColor = Mx.Cyan","WayInColor = Mx.Amber",
+       "fun ScreenHeader","fun EmptyText"]))
+_ui=ROOT/"app/src/main/java/com/example/secmon/ui"
+for _f in ["HomeScreen.kt","VerdeScreen.kt","DevicesScreen.kt","ExecutiveScreen.kt",
+           "PentestScreen.kt","NetworkScreen.kt","PacketLabScreen.kt","Panels.kt",
+           "SetupScreen.kt","TimelineScreen.kt","ScanScreen.kt"]:
+    check("screenheader "+_f, "ScreenHeader(" in (_ui/_f).read_text())
+check("no stray header sizes", all(("fontSize = 22.sp" not in (_ui/_f).read_text()
+      and "fontSize = 26.sp" not in (_ui/_f).read_text())
+      for _f in ["HomeScreen.kt","VerdeScreen.kt","DevicesScreen.kt","ExecutiveScreen.kt",
+                 "PentestScreen.kt","NetworkScreen.kt","Panels.kt","TimelineScreen.kt"]))
+_map=(_ui/"MapScreen.kt").read_text()
+check("map corestyle", "CoreStyle.ChipRadius" in _map and "CoreStyle.Accent" in _map
+      and "Color.White" not in _map)
+check("float corestyle colors", all(x in fc for x in
+      ["0x3d, 0xff, 0xa8","0xe0, 0x11, 0x2b","0xd3, 0xde, 0xe6","CoreStyle"]))
+_wid=(ROOT/"app/src/main/res/layout/widget_verde_cam.xml").read_text()
+check("widget corestyle colors", "#3DFFA8" in _wid and "#0A0A0C" in _wid and "#D3DEE6" in _wid)
+print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

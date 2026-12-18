@@ -47,6 +47,11 @@ class MainActivity : ComponentActivity() {
         if (stream != null && ::state.isInitialized) {
             state.importPacketLabUri(stream); return
         }
+        if (intent?.data?.host == "float" || intent?.getBooleanExtra("float_cam", false) == true) {
+            val msg = com.example.secmon.core.FloatCam.start(this)
+            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         val token = intent?.data?.getQueryParameter("token") ?: return
         if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
     }

@@ -21,7 +21,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
     var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     LaunchedEffect(Unit) { state.meshCheck() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("DEVICES", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader("DEVICES")
         Text("Samsung parent · verde + TV equal peers · tailnet mesh, no shield/gate",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cam_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:background="#0A0A0C" android:padding="10dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="VERDE CAM" android:textColor="#3DFFA8"
+        android:textSize="16sp" android:textStyle="bold" />
+    <TextView android:id="@+id/widget_cam_status"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="○ tap float cam" android:textColor="#FFFFFF" android:textSize="13sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="float over apps · drag · resize"
+        android:textColor="#D3DEE6" android:textSize="11sp" />
+</LinearLayout>

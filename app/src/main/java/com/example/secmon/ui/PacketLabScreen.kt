@@ -38,12 +38,9 @@ fun PacketLabView(state: AppState) {
     }
     val rows = PacketLabLogic.filter(state.packetEvents, chip, query)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("PACKET LAB", color = Mx.Phosphor, fontSize = 24.sp,
-                fontWeight = FontWeight.Bold)
-            Pill(if (state.packetPaused) "PAUSED" else "LOOP ON",
-                if (state.packetPaused) Mx.Amber else Mx.Phosphor)
-        }
+        ScreenHeader("PACKET LAB",
+            pillText = if (state.packetPaused) "PAUSED" else "LOOP ON",
+            pillColor = if (state.packetPaused) Mx.Amber else Mx.Phosphor)
         Text(PacketLabLogic.summary(state.packetEvents), color = Mx.Cyan, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth()) {

@@ -123,10 +123,8 @@ fun DigestView(state: AppState) {
             state.meshVerdeAdb, state.meshTvAdb, state.bridge.running, state.wanIp, nfcState)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DIGEST", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Pill(HubDigest.verdict(rows), severityColor(HubDigest.verdict(rows)))
-        }
+        ScreenHeader("DIGEST", pillText = HubDigest.verdict(rows),
+            pillColor = severityColor(HubDigest.verdict(rows)))
         Text(HubDigest.summaryLine(state.signals, rows), color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -321,7 +319,7 @@ fun ContainView(state: AppState) {
     val ctx = LocalContext.current
     var layoutMsg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("CONTAIN", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader("CONTAIN")
         Text("Mesh + shell-listener + remedy + toolchain, one detail. " +
             "Contain restarts cam via Tailscale SSH :8022 tunnel + TV sshd :8022 and verifies. " +
             "ADB flagged only, left running.",

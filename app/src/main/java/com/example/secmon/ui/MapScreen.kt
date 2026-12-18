@@ -73,10 +73,10 @@ private fun sourceColor(source: Source): Color = when (source) {
 @Composable
 private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(50))
-        .background(if (selected) Mx.Phosphor.copy(alpha = 0.25f) else Mx.Panel.copy(alpha = 0.92f))
-        .border(1.dp, if (selected) Mx.Phosphor else Mx.Line, RoundedCornerShape(50))
+        .background(if (selected) CoreStyle.Accent else Mx.Panel.copy(alpha = 0.92f))
+        .border(1.dp, if (selected) CoreStyle.AccentHi else Mx.Line, RoundedCornerShape(50))
         .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 5.dp)) {
-        Text(text, color = if (selected) Mx.Phosphor else Mx.Text, fontSize = 12.sp)
+        Text(text, color = if (selected) CoreStyle.BodyColor else CoreStyle.BodyColor, fontSize = CoreStyle.Subtitle)
     }
 }
 
@@ -153,9 +153,9 @@ fun MapScreen(state: AppState) {
                         textAlign = Paint.Align.CENTER
                     })
             }
-            drawCircle(Color.White, 11f, c)
+            drawCircle(Mx.Text, 11f, c)
             drawCircle(Mx.Stripe, 9f, c) // you: red-stripe accent
-            drawCircle(Color.White, 3f, c)
+            drawCircle(Mx.Text, 3f, c)
         }
 
         // Top-left: one compact status pill. Top-right: loc/scan/⚙.
@@ -185,8 +185,8 @@ fun MapScreen(state: AppState) {
 
         if (controlsOpen) {
             Column(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 8.dp)
-                .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
-                .border(1.dp, Mx.Stripe.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(10.dp),
+                .clip(RoundedCornerShape(CoreStyle.ChipRadius)).background(Mx.Panel.copy(alpha = 0.94f))
+                .border(1.dp, CoreStyle.Accent.copy(alpha = 0.85f), RoundedCornerShape(CoreStyle.ChipRadius)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MapLogic.RANGES.forEach { (m, label) ->
@@ -209,8 +209,8 @@ fun MapScreen(state: AppState) {
 
         // Bottom readout: one line, tap to expand. Never hogs the map.
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)
-            .clip(RoundedCornerShape(8.dp)).background(Mx.Panel.copy(alpha = 0.94f))
-            .border(1.dp, Mx.Stripe.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(CoreStyle.ChipRadius)).background(Mx.Panel.copy(alpha = 0.94f))
+            .border(1.dp, CoreStyle.Accent.copy(alpha = 0.85f), RoundedCornerShape(CoreStyle.ChipRadius))
             .clickable { readoutOpen = !readoutOpen }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             val head = nearest.firstOrNull()

@@ -401,7 +401,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.3.1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.4.1"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -445,7 +445,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.3.1"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.4.1"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -492,14 +492,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.3.1 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.4.1 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.3.1 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.4.1 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -564,5 +564,20 @@ class CoreLogicTest {
         assertTrue(OverhaulLogic.MESH_TARGETS.none { it.second == 8788 })
         assertTrue(OverhaulLogic.MESH_TARGETS.any {
             it.first == "127.0.0.1" && it.second == 18788 })
+    }
+    @Test fun floatCamLogic() {
+        assertEquals(1000L, FloatCamLogic.pollMs("boost"))
+        assertEquals(2500L, FloatCamLogic.pollMs("balanced"))
+        assertEquals(4000L, FloatCamLogic.pollMs("quality"))
+        assertEquals("balanced", FloatCamLogic.nextMode("boost"))
+        assertEquals("boost", FloatCamLogic.nextMode("quality"))
+        assertTrue(FloatCamLogic.ACTIONS.containsAll(listOf(
+            "expand", "collapse", "close", "snapshot", "drag", "resize")))
+        assertEquals(480, FloatCamLogic.clampW(10, 1080))
+        assertTrue(FloatCamLogic.clampW(9999, 1080) <= 1080)
+        assertTrue(FloatCamLogic.clampH(9999, 2400) <= 2400)
+        assertEquals(0, FloatCamLogic.clampX(-50, 600, 1080))
+        assertTrue(FloatCamLogic.expandedW(1080) in 1000..1080)
+        assertTrue(FloatCamLogic.expandedH(2400) in 1600..1800)
     }
 }

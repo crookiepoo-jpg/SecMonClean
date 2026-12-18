@@ -55,8 +55,9 @@ fun SetupScreen(state: AppState) {
     val titles = listOf("Location", "Bluetooth scan", "Phone state", "Notifications",
         "Scanning on", "Termux bridge", "TV Agent (optional)", "Pentest scope")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Setup", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ScreenHeader("Setup") }
             Chip("Skip setup", false) { state.finishSetup() }
         }
         Text("Plug-and-play: one step at a time, done steps are skipped automatically. " +

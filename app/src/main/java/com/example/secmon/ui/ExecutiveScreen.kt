@@ -34,7 +34,7 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
         state.meshVerdeAdb, state.meshTvAdb, state.bridge.running,
         state.scanning, crit, high, strong)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Exec", color = Mx.Phosphor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader("Exec")
         Text("core scan|contain|connect|push|ftp|bt|caps|issues|doctor · own LAN/tailnet only",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
