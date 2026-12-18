@@ -88,7 +88,7 @@ class Scanner(private val ctx: Context) {
             try {
                 val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
                 startMdns()
-                startBle() // v3.6.7: never force-restart per Refresh (Android scan throttle = 0 results)
+                startBle() // v3.6.8: never force-restart per Refresh (Android scan throttle = 0 results)
                 startClassicDiscovery()
                 val bleWait = async { delay(BleFixLogic.SCAN_WAIT_MS) }
                 val wifiD = async { wifi(st) }
@@ -197,7 +197,7 @@ class Scanner(private val ctx: Context) {
                     "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85)) }
             } }.onFailure { bleDiag = "bonded read failed: ${it.javaClass.simpleName} ${it.message ?: ""}" }
         }
-        // v3.6.7 throttle guard: keep ONE continuous scan. Restarting on
+        // v3.6.8 throttle guard: keep ONE continuous scan. Restarting on
         // every Refresh trips Android's >5-starts/30s throttle (code 6)
         // and raw BLE reads 0. Restart only dead/failed/stale, spaced out.
         val decision = BleFixLogic.restartDecision(
@@ -234,7 +234,7 @@ class Scanner(private val ctx: Context) {
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
-            // v3.6.7 weak-signal: extended adverts + all PHYs where the
+            // v3.6.8 weak-signal: extended adverts + all PHYs where the
             // radio supports them (legacy adverts still returned).
             .apply {
                 if (Build.VERSION.SDK_INT >= 26) {
@@ -313,7 +313,7 @@ class Scanner(private val ctx: Context) {
         if (!adapter.isEnabled) { classicDiag = "off: Bluetooth disabled"; return }
         if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) {
             classicDiag = "blocked: BLUETOOTH_SCAN not granted"; return }
-        // v3.6.7: classic inquiry fights BLE for the radio — don't
+        // v3.6.8: classic inquiry fights BLE for the radio — don't
         // cancel/restart it on every scan; explicit Classic scan forces.
         if (!BleFixLogic.classicDue(classicDiscovering, lastClassicAt,
                 System.currentTimeMillis(), force)) return
@@ -408,7 +408,7 @@ class Scanner(private val ctx: Context) {
         synchronized(bleDevices) { bleDevices[address] ?: bleDevices.values
             .firstOrNull { it.address.equals(address, true) } }
 
-    /** Platco PR1 identity probe (v3.6.7, explicit tap only): READ-ONLY
+    /** Platco PR1 identity probe (v3.6.8, explicit tap only): READ-ONLY
      *  GATT reads (Device Info manufacturer/model/PnP, Battery, HID
      *  info/report-map, Generic Access name/appearance). Never writes,
      *  never bonds/pairs, never enables notifications. Bonding demanded
@@ -792,7 +792,7 @@ class Scanner(private val ctx: Context) {
             "\"guide\":\"Packet Lab tab import; Termux btcap loop\"}," +
             "\"diagnostics\":${rfDiagnosticsJson()}}"
     }
-    /** v3.6.7 always-visible BLE/NFC diagnostics for Digest card. */
+    /** v3.6.8 always-visible BLE/NFC diagnostics for Digest card. */
     fun bleStatusPublic(): SourceStatus = bleStatus()
     fun missingRadioPerms(): List<String> = BleFixLogic.missingPerms(
         Build.VERSION.SDK_INT,

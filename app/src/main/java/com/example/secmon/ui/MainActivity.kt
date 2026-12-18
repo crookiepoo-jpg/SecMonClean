@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // NFC tag sniff: foreground reader mode, UID + tech list only.
         runCatching {
-            // v3.6.7 NFC reader live: all techs + NDEF text/URI read +
+            // v3.6.8 NFC reader live: all techs + NDEF text/URI read +
             // armed own-tag write. SKIP_NDEF_CHECK off so NDEF is parsed.
             android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
                 { tag -> handleNfcTag(tag) },

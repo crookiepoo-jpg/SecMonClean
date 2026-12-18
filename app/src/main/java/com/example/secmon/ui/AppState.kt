@@ -97,13 +97,13 @@ class AppState(ctx: Context) {
     var beaconOn by mutableStateOf(false)
     var tagFeedback by mutableStateOf("")
     var nfcTagText by mutableStateOf("")
-    // v3.6.7 BLE/NFC diagnostics + remedy (always-visible Digest card)
+    // v3.6.8 BLE/NFC diagnostics + remedy (always-visible Digest card)
     var radioFeedback by mutableStateOf("")
     var nfcWritePending by mutableStateOf("")
     // v2.8 sandboxed BLE dashboard + own-beacon broadcast test
     var bleLabels by mutableStateOf(BleDashboardLogic.decodeLabels(store.bleLabelsRaw))
     var bleFeedback by mutableStateOf("")
-    // v3.6.7 Platco PR1 read-only GATT identity probe
+    // v3.6.8 Platco PR1 read-only GATT identity probe
     var platcoProbeBusy by mutableStateOf(false)
     var platcoProbeFeedback by mutableStateOf(store.platcoProbeRaw)
     var beaconTestLeft by mutableStateOf(0)
@@ -152,7 +152,7 @@ class AppState(ctx: Context) {
             else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
         }
     }
-    /** v3.6.7 Cyberdeck capture import: .pcap (LAN, metadata only)
+    /** v3.6.8 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
     fun importCapture(bytes: ByteArray, name: String): String {
         deckFeedback = when {
@@ -185,7 +185,7 @@ class AppState(ctx: Context) {
             else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
         }
     }
-    /** v3.6.7 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
+    /** v3.6.8 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
      *  Bridge-queued + watched, clipboard ISSUES. */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
@@ -791,7 +791,7 @@ class AppState(ctx: Context) {
         if (OverhaulLogic.materiallyChanged(signals, next)) signals = next
     }
     fun updateScanning(on: Boolean) {
-        // v3.6.7: Start scan requests missing radio permissions first —
+        // v3.6.8: Start scan requests missing radio permissions first —
         // without Nearby devices/location BLE silently returned 0.
         if (on) requestRadioPerms()
         scanning = on; store.scanOn = on
@@ -815,7 +815,7 @@ class AppState(ctx: Context) {
             if (approved.count == before) " (already approved)" else ""
         store.log("approved", approveFeedback)
     }
-    /** v3.6.7 OSINT: lock a manual label (confidence 100%, never overwritten). */
+    /** v3.6.8 OSINT: lock a manual label (confidence 100%, never overwritten). */
     fun lockIdentity(sig: Signal, label: String): String {
         identities = IdentityLogic.lockManual(identities, sig, label)
         store.saveIdentities(identities)
@@ -1124,7 +1124,7 @@ class AppState(ctx: Context) {
     /** v3.3.0 one family dispatch; legacy tool ids still resolve
      *  as aliases (no capability lost, duplicate buttons retired). */
 
-    /** v3.6.7 Hashcat lab: queue Termux `caps hashcat` via Bridge,
+    /** v3.6.8 Hashcat lab: queue Termux `caps hashcat` via Bridge,
      *  watched, clipboard ISSUES. Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
@@ -1150,7 +1150,7 @@ class AppState(ctx: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.6.7 Cam-share SMS link + dashboard: queue Termux
+    /** v3.6.8 Cam-share SMS link + dashboard: queue Termux
      *  `cam-share` via Bridge, watched, clipboard ISSUES (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     fun queueCamShare(action: String, number: String = "",
@@ -1166,7 +1166,7 @@ class AppState(ctx: Context) {
         }
         val cmd = CamShareLogic.command(action, number, hours, deviceId)
         val digits = CamShareLogic.phoneDigits(number)
-        // v3.6.7 TEXT LINK fix: CORE (foreground) opens Messages itself
+        // v3.6.8 TEXT LINK fix: CORE (foreground) opens Messages itself
         // with ACTION_SENDTO smsto: + sms_body once verde job finishes;
         // Termux-background am sms:?body= was unreliable. Public gate:
         // never text a local/tailnet link. Clipboard: link LAST, ISSUES
@@ -1272,7 +1272,7 @@ class AppState(ctx: Context) {
         labelBle(sig, BleDashboardLogic.PLATCO_LABEL)
     }
 
-    /** Platco PR1 confirm probe (v3.6.7, explicit tap): read-only GATT
+    /** Platco PR1 confirm probe (v3.6.8, explicit tap): read-only GATT
      *  Device Info manufacturer/model/PnP + Battery + HID report-map.
      *  No write/bond/notifications; pairing Settings-only on Cody tap.
      *  Advert HID alone never confirms Xbox. Clipboard ISSUES after. */
@@ -1381,7 +1381,7 @@ class AppState(ctx: Context) {
         store.log("nfc", text)
         copyIssues("core", "nfc tag", listOf(tagFeedback, radioStatusLine()))
     }
-    /** v3.6.7 radio diagnostics line (BLE + NFC), Digest card + Exec. */
+    /** v3.6.8 radio diagnostics line (BLE + NFC), Digest card + Exec. */
     fun radioStatusLine(): String {
         val missing = scanner.missingRadioPerms()
         val ble = BleFixLogic.statusLine(scanner.btOn(), missing, scanner.locOn(),

@@ -47,7 +47,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Floating connections/status widget (v3.6.7): clear big-readable
+/** Floating connections/status widget (v3.6.8): clear big-readable
  *  overlay over other apps + home-screen widget. Samsung / verde / TV /
  *  Bridge / cam in CORE carbon/red decor (matte carbon card, glossy red
  *  stripe + border, phosphor title, white text, red pill buttons — same
@@ -56,7 +56,7 @@ import java.util.Locale
  *  Probes own LAN/tailnet ports only; cam is localhost tunnel only.
  *  Guard lanes deferred. */
 object StatusLogic {
-    const val VERSION = "3.6.7"
+    const val VERSION = "3.6.8"
     const val REPAIR_CMD = "core repair || ~/bin/core repair"
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
