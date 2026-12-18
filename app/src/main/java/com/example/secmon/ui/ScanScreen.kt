@@ -104,6 +104,13 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var showAllBle by remember { mutableStateOf(false) }
+    // v3.5.3 one-screen digest: detail tools collapsed behind tap,
+    // BLE section open by default, every other section a summary row.
+    var showTagTools by remember { mutableStateOf(false) }
+    var showSandbox by remember { mutableStateOf(false) }
+    var showBtPkg by remember { mutableStateOf(false) }
+    var showAdvert by remember { mutableStateOf(false) }
+    var openSections by remember { mutableStateOf(setOf("BLE")) }
     val ctx = LocalContext.current
     val nfcState = remember {
         val a = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
@@ -141,7 +148,79 @@ fun DigestView(state: AppState) {
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
-        SectionTitle("TAG SNIFF + BROADCAST")
+        if (state.signals.isEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Card(Modifier.fillMaxWidth()) {
+                Text("No signals yet. Start scan, Bluetooth + Location + Wi-Fi ON, then Refresh.",
+                    color = Mx.Amber, fontSize = 13.sp)
+            }
+        }
+        HubDigest.SECTIONS.forEach { section ->
+            val secRows = rows.filter { it.section == section }
+            if (secRows.isEmpty()) return@forEach
+            val worst = HubDigest.verdict(secRows)
+            SectionTitle("$section · ${secRows.size} · $worst — tap to " +
+                if (section in openSections) "collapse" else "expand")
+            Chip(if (section in openSections) "Collapse $section" else "Expand $section",
+                section in openSections) {
+                openSections = if (section in openSections)
+                    openSections - section else openSections + section }
+            Card(Modifier.fillMaxWidth()) {
+                if (section !in openSections) {
+                    Text(secRows.joinToString(" · ") { it.label },
+                        color = sectionColor(section), fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    Text("$section · detected: ${secRows.first().detected} · tap for way-in",
+                        color = Mx.Cyan, fontSize = 10.sp, maxLines = 1)
+                } else {
+                secRows.forEachIndexed { i, r ->
+                    val key = "$section-$i-${r.label}"
+                    Column(Modifier.fillMaxWidth().clickable {
+                        expanded = if (expanded == key) null else key
+                    }.padding(vertical = 5.dp)) {
+                        Row(Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text((if (r.severity == "CRITICAL") "! " else "") + r.label,
+                                color = sectionColor(section), fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                modifier = Modifier.weight(1f))
+                            Text(listOfNotNull(r.rssi?.let { "$it dBm" },
+                                r.severity.takeIf { it != "OK" }).joinToString(" · "),
+                                color = severityColor(r.severity), fontSize = 12.sp)
+                        }
+                        if (r.detail.isNotBlank())
+                            Text(r.detail, color = Mx.Dim, fontSize = 11.sp, maxLines = 2)
+                        Text(HubDigest.compactMeta(r),
+                            color = Mx.Cyan, fontSize = 10.sp, maxLines = 1)
+                        if (section == "BLE") RssiMeter(key, r.rssi, state.scanning)
+                        if (expanded == key) {
+                            Text("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
+                            Text("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
+                        }
+                    }
+                }
+                }
+            }
+        }
+        SectionTitle("All BLE (raw IDs, grouped view above is the digest)")
+        Chip(if (showAllBle) "Hide raw BLE" else "Show raw BLE (${state.signals.count { it.source == Source.BLE }})",
+            showAllBle) { showAllBle = !showAllBle }
+        if (showAllBle) {
+            Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                state.signals.filter { it.source == Source.BLE }
+                    .sortedByDescending { it.rssi ?: -999 }.forEach { s ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
+                                color = Mx.Text, fontSize = 12.sp)
+                            RssiMeter(s.id, s.rssi, state.scanning)
+                        }
+                    }
+            }
+        }
+        SectionTitle("TAG SNIFF + BROADCAST — tap detail")
+        Chip(if (showTagTools) "Hide detail" else "Show detail", showTagTools) {
+            showTagTools = !showTagTools }
+        if (showTagTools) {
         Card(Modifier.fillMaxWidth()) {
             val tagCount = state.signals.count { "TAG " in it.detail }
             Text("BLE tags seen: $tagCount · beacon: ${if (state.beaconOn) "ON CORE-SAMSUNG" else "off"}",
@@ -162,7 +241,11 @@ fun DigestView(state: AppState) {
                 }, Modifier.weight(1f))
             }
         }
-        SectionTitle("BLE SANDBOX DASHBOARD")
+        }
+        SectionTitle("BLE SANDBOX DASHBOARD — tap detail")
+        Chip(if (showSandbox) "Hide detail" else "Show detail", showSandbox) {
+            showSandbox = !showSandbox }
+        if (showSandbox) {
         Card(Modifier.fillMaxWidth()) {
             val dashRows = BleDashboardLogic.rows(state.signals, state.bleLabels)
             Text(BleDashboardLogic.summary(dashRows, state.beaconOn),
@@ -211,7 +294,11 @@ fun DigestView(state: AppState) {
                     color = Mx.Amber, fontSize = 12.sp)
         }
 
-        SectionTitle("BLUETOOTH PACKAGE — CLASSIC + nRF DEBUGGER")
+        }
+        SectionTitle("BLUETOOTH PACKAGE — CLASSIC + nRF DEBUGGER — tap detail")
+        Chip(if (showBtPkg) "Hide detail" else "Show detail", showBtPkg) {
+            showBtPkg = !showBtPkg }
+        if (showBtPkg) {
         Card(Modifier.fillMaxWidth()) {
             Text(BtPkgLogic.summary(state.classicDevices,
                 state.signals.count { it.source == Source.BLE }, state.classicDiscovering),
@@ -226,7 +313,7 @@ fun DigestView(state: AppState) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(if (state.classicDiscovering) "Classic scanning…" else "Classic scan",
                     { state.classicScan() }, Modifier.weight(1f))
-                BigButton("Advert debugger", { state.btDebug() }, Modifier.weight(1f))
+                BigButton("Advert debugger", { state.btDebug(); showAdvert = true }, Modifier.weight(1f))
             }
             state.classicDevices.take(10).forEach { c ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -249,62 +336,15 @@ fun DigestView(state: AppState) {
                     color = Mx.Amber, fontSize = 12.sp)
             if (state.btDebugText.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text("nRF-style advert inspector (raw AD decode, sandboxed read-only):",
-                    color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(state.btDebugText, color = Mx.Dim, fontSize = 10.sp)
-            }
-        }
-        if (state.signals.isEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Card(Modifier.fillMaxWidth()) {
-                Text("No signals yet. Start scan, Bluetooth + Location + Wi-Fi ON, then Refresh.",
-                    color = Mx.Amber, fontSize = 13.sp)
-            }
-        }
-        HubDigest.SECTIONS.forEach { section ->
-            val secRows = rows.filter { it.section == section }
-            if (secRows.isEmpty()) return@forEach
-            SectionTitle("$section — tap row for way-in")
-            Card(Modifier.fillMaxWidth()) {
-                secRows.forEachIndexed { i, r ->
-                    val key = "$section-$i-${r.label}"
-                    Column(Modifier.fillMaxWidth().clickable {
-                        expanded = if (expanded == key) null else key
-                    }.padding(vertical = 5.dp)) {
-                        Row(Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text((if (r.severity == "CRITICAL") "! " else "") + r.label,
-                                color = sectionColor(section), fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(listOfNotNull(r.rssi?.let { "$it dBm" },
-                                r.severity.takeIf { it != "OK" }).joinToString(" · "),
-                                color = severityColor(r.severity), fontSize = 12.sp)
-                        }
-                        if (r.detail.isNotBlank())
-                            Text(r.detail, color = Mx.Dim, fontSize = 11.sp)
-                        if (section == "BLE") RssiMeter(key, r.rssi, state.scanning)
-                        if (expanded == key) {
-                            Text("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
-                            Text("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
-                        }
-                    }
+                Chip(if (showAdvert) "Hide nRF advert detail" else "Show nRF advert detail (raw AD)",
+                    showAdvert) { showAdvert = !showAdvert }
+                if (showAdvert) {
+                    Text("nRF-style advert inspector (raw AD decode, sandboxed read-only):",
+                        color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(state.btDebugText, color = Mx.Dim, fontSize = 10.sp)
                 }
             }
         }
-        SectionTitle("All BLE (raw IDs, grouped view above is the digest)")
-        Chip(if (showAllBle) "Hide raw BLE" else "Show raw BLE (${state.signals.count { it.source == Source.BLE }})",
-            showAllBle) { showAllBle = !showAllBle }
-        if (showAllBle) {
-            Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                state.signals.filter { it.source == Source.BLE }
-                    .sortedByDescending { it.rssi ?: -999 }.forEach { s ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Text("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
-                                color = Mx.Text, fontSize = 12.sp)
-                            RssiMeter(s.id, s.rssi, state.scanning)
-                        }
-                    }
-            }
         }
         Spacer(Modifier.height(16.dp))
     }

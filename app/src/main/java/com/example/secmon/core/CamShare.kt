@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** Cam-share SMS link merged into CORE (v3.5.1): verde cam ONLY widget
+/** Cam-share SMS link merged into CORE (v3.5.3): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
  *  payload v1.2.0 pushed to verde, Bridge-watched, clipboard ISSUES).
@@ -67,7 +67,7 @@ object CamShareLogic {
         "per device/all · analytics only on explicit Allow (Cam Only = " +
         "nothing stored) · public HTTPS Funnel auto, honest setup WARN."
     fun consentLine(): String =
-        "Viewer chooses: Allow = basic device/browser analytics shared " +
+        "Viewer chooses: explicit Allow = basic device/browser analytics shared " +
         "(location only on browser prompt) · Cam Only = nothing stored. " +
         "No covert tracking."
     fun funnelLine(): String =

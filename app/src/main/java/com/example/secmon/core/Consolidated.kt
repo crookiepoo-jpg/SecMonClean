@@ -1,7 +1,7 @@
 package com.example.secmon.core
 
 /** CORE v3.3.0 consolidation: Exec shows ONE family — `core` plus
- *  scan|contain|connect|push|ftp|bt|caps|issues|doctor. The 30 legacy
+ *  scan|contain|connect|push|ftp|bt|caps|issues|doctor. The 32 legacy
  *  project tools are NOT deleted: they stay in LEGACY_TOOLS as Exec
  *  aliases (`tool <id>`, old commands) and detail access, only their
  *  duplicate All-projects buttons retire. Missing tool -> honest

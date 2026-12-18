@@ -206,7 +206,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.5.1\""))
+        assertTrue(json.contains("\"version\":\"3.5.3\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -310,7 +310,7 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.legacyTool("symbiotic") != null)
         assertTrue(ConsolidatedLogic.anyTool("mesh-fix-verde") == null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun intuitiveNextActionMeshIdentity() {
@@ -336,7 +336,7 @@ class CoreLogicTest {
         assertEquals("Locked", db["192.168.4.28"]!!.tier)
         assertTrue(db["192.168.4.1"]!!.plain().contains("Known yours"))
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
         assertTrue(ConsolidatedLogic.legacyTool("hub-tags") != null)
         assertTrue(ConsolidatedLogic.legacyTool("caps-doctor") != null)
         assertTrue(ConsolidatedLogic.legacyTool("caps-docker") != null)
@@ -460,7 +460,7 @@ class CoreLogicTest {
             listOf("192.168.4.26", "8.8.8.8"), "192.168.4.")[0])
         assertTrue(ConsolidatedLogic.legacyTool("ftp-scan") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun meshGuardDetectionContainment() {
@@ -481,10 +481,10 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.1"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.5.3"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun shellListenerFlag() {
@@ -525,10 +525,10 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.1"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.5.3"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
     @Test fun helperLifecycleAutoConnect() {
@@ -572,14 +572,14 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.1 cmd=verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.5.3 cmd=verify rc=2"))
         assertTrue(text.contains("EXPOSED="))
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.5.1 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.5.3 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -606,7 +606,7 @@ class CoreLogicTest {
         assertEquals(listOf("scan","contain","connect","push","ftp","bt",
             "caps","issues","doctor"), ConsolidatedLogic.FAMILY)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
-        assertEquals(30, ConsolidatedLogic.LEGACY_TOOLS.size)
+        assertEquals(32, ConsolidatedLogic.LEGACY_TOOLS.size)
         assertTrue(ConsolidatedLogic.TOOLS.all { it.group == "CORE" })
         // every legacy id still resolves as an alias
         assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
@@ -714,5 +714,12 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
         assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
         assertTrue(CamShareLogic.summary().contains("revoke"))
+    }
+    @Test fun digestCompactOneScreen() {
+        val r = DigestRow("BLE", "Platco PR1", "HID keyboard/mouse", -72,
+            "CRITICAL", "reject pairing, locate", "SecMon BLE advertisement scan")
+        assertEquals("BLE · detected: SecMon BLE advertisement scan · tap way-in",
+            HubDigest.compactMeta(r))
+        assertTrue(r.wayIn.isNotBlank())
     }
 }

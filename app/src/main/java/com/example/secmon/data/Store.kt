@@ -22,7 +22,7 @@ class Store(ctx: Context) {
     var mapLayerSignals: Boolean get() = prefs.getBoolean("map_layer_signals", true); set(v) = prefs.edit().putBoolean("map_layer_signals", v).apply()
     var mapLayerRings: Boolean get() = prefs.getBoolean("map_layer_rings", true); set(v) = prefs.edit().putBoolean("map_layer_rings", v).apply()
     var mapShowMine: Boolean get() = prefs.getBoolean("map_show_mine", false); set(v) = prefs.edit().putBoolean("map_show_mine", v).apply()
-    // v3.5.1 OSINT layer toggles (WiFi/BLE/Cell rings, LAN counted list)
+    // v3.5.3 OSINT layer toggles (WiFi/BLE/Cell rings, LAN counted list)
     var mapLayerWifi: Boolean get() = prefs.getBoolean("map_layer_wifi", true); set(v) = prefs.edit().putBoolean("map_layer_wifi", v).apply()
     var mapLayerBle: Boolean get() = prefs.getBoolean("map_layer_ble", true); set(v) = prefs.edit().putBoolean("map_layer_ble", v).apply()
     var mapLayerCell: Boolean get() = prefs.getBoolean("map_layer_cell", true); set(v) = prefs.edit().putBoolean("map_layer_cell", v).apply()
@@ -94,7 +94,7 @@ class Store(ctx: Context) {
     }.getOrDefault(emptyMap())
     fun saveIdentities(db: Map<String, IdentityRecord>) {
         runCatching { identityFile.writeText(IdentityLogic.encode(db)) } }
-    // v3.5.1 OSINT case notes, keyed by identity key
+    // v3.5.3 OSINT case notes, keyed by identity key
     fun caseNote(key: String): String = prefs.getString("osint_note_" + key, "") ?: ""
     fun setCaseNote(key: String, note: String) =
         prefs.edit().putString("osint_note_" + key, note.take(2000)).apply()

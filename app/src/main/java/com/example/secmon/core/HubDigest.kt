@@ -185,6 +185,10 @@ object HubDigest {
         return out
     }
 
+    /** v3.5.3 compact row meta: type · detection · way-in hint (one line). */
+    fun compactMeta(r: DigestRow): String =
+        "${r.section} · detected: ${r.detected} · tap way-in"
+
     fun summaryLine(signals: List<Signal>, rows: List<DigestRow>): String {
         fun n(src: Source) = signals.count { it.source == src }
         return "${verdict(rows)} · BLE ${n(Source.BLE)} · WiFi ${n(Source.WIFI)} · " +

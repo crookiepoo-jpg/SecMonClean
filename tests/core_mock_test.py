@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.5.1 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.5.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.5.1", (ROOT/"version.txt").read_text().strip() == "3.5.1")
+check("version 3.5.3", (ROOT/"version.txt").read_text().strip() == "3.5.3")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -361,7 +361,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.5.1"]:
+              "shellwatch.json","3.5.3"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -417,7 +417,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.5.1", 'VERSION = "3.5.1"' in issues)
+check("issues version 3.5.3", 'VERSION = "3.5.3"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -566,7 +566,7 @@ mp2=(ui/"MapScreen.kt").read_text()
 check("pointerInput IntSize no minDimension", "minOf(size.width, size.height) / 2f * scale" in mp2 and "size.minDimension / 2f" not in mp2)
 check("distFrac explicit Double", "toDouble() / half.toDouble() else -1.0" in mp2)
 
-# v3.5.1 cam-share SMS link + dashboard merged into CORE
+# v3.5.3 cam-share SMS link + dashboard merged into CORE
 _cs=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _vs=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -583,5 +583,17 @@ check("camshare funnel honest", all(x in _pay for x in ["SETUP public HTTPS","PU
 check("camshare token redacted", "/s/REDACTED" in _pay and "/s/REDACTED" in _cs)
 check("camshare unit test", "camShareLogic" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("hashcat kept", "HashcatLogic" in (ROOT/"app/src/main/java/com/example/secmon/core/Hashcat.kt").read_text() and 'CoreTool("caps-hashcat"' in cons)
+
+# v3.5.3 digest wall-text fix
+_ss=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
+_dv=_ss[_ss.index("fun DigestView"):_ss.index("fun ContainView")]
+check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _dv.index("TAG SNIFF"))
+check("digest ble open others summary", 'mutableStateOf(setOf("BLE"))' in _dv and "openSections" in _dv and "Expand $section" in _dv)
+check("digest compact meta type detected wayin", "HubDigest.compactMeta(r)" in _dv and "tap way-in" in (ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text() and "way-in: ${r.wayIn}" in _dv)
+check("digest tools collapsed behind tap", all(x in _dv for x in ["showTagTools","showSandbox","showBtPkg","Show detail"]))
+check("nrf advert behind tap", "showAdvert" in _dv and "Show nRF advert detail" in _dv and _dv.index("if (showAdvert)") < _dv.index("Text(state.btDebugText"))
+check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
+check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
 print(f"\n{'ALL PASS'   if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
