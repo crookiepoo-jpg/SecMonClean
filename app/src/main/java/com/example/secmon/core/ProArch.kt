@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** CORE v3.9.1 professional architecture — everything except mini-PC.
+/** CORE v3.9.2 professional architecture — everything except mini-PC.
  *  Samsung = control, verde = server/camera node, TV = client+sshd.
  *  Tailscale ACL tags + SSH keys primary, reverse tunnel fallback,
  *  ADB bootstrap/flag-only last (never auto-disabled). Services

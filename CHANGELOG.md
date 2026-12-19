@@ -1,4 +1,7 @@
-## v3.9.1 — professional architecture, everything except mini-PC
+## v3.9.2 — cam-share public tunnel fix (cloudflared)
+Payload v1.7.0 auto-installs cloudflared on verde, quick tunnel http2 first, route=cloudflared, verified public before text. Pair core-tools v1.4.1.
+
+## v3.9.2 — professional architecture, everything except mini-PC
 Samsung=control, verde=server/camera node, TV=client+sshd; no new hardware. Tailscale ACL tag policy (core-control/node/tv, least-privilege ports, tag-first lockout-safe apply) + SSH key aliases/hardening, desired-state reconcile (parallel probe, drift, one safe heal, re-probe), localhost/tailnet bind audit, metrics JSONL + bridge metrics, versioned deploy ledger (filename==inner version, traversal reject, sha256) + snapshot/rollback tools/config, secrets perm audit 600 (contents never read), config backup keep-7. Exec `pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup` allowlisted via Bridge v2 + Exec Pro card buttons. ARCHITECTURE.md. Pair core-tools v1.4.0 (`core pro …`). No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred, ADB flag-only, no capability lost.
 
 ## v3.8.2 — Bridge helper pipeline v2 overhaul (performance soft spot)

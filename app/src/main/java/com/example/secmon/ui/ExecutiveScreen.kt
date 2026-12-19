@@ -30,7 +30,7 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var cmd by remember { mutableStateOf("core") }
-    // v3.9.1: Run must always be tappable — command card first, keyboard
+    // v3.9.2: Run must always be tappable — command card first, keyboard
     // dismissed on run so it never covers the button/feedback.
     fun runCmd() { keyboard?.hide(); focus.clearFocus(); state.runConsole(cmd) }
     LaunchedEffect(Unit) { state.meshCheck() }

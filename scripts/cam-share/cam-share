@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.6.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.7.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
@@ -10,7 +10,7 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.6.0"
+VER = "1.7.0"
 try: sys.stdout.reconfigure(line_buffering=True)
 except Exception: pass
 HOME = os.path.expanduser("~")
@@ -310,16 +310,55 @@ def _persist_base(base, route):
         open(os.path.join(DIR, "base.txt"), "w").write(base+"\n")
         open(os.path.join(DIR, "route.txt"), "w").write(route+"\n")
     except Exception: pass
+def cloudflared_bin():
+    for c in (shutil.which("cloudflared"), os.path.expanduser("~/bin/cloudflared"),
+              "/data/data/com.termux/files/usr/bin/cloudflared"):
+        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
+    return None
+def ensure_cloudflared(notes):
+    """v3.9.2 ROOT CAUSE: cloudflared was only used if already present;
+    it was never installed on verde, so every public attempt fell
+    through to localhost.run/serveo SSH tunnels, which failed to
+    yield a verified URL. Install it from the Termux repo on verde
+    (pkg install -y cloudflared), once; warm runs skip. Install time
+    extends the public deadline so tunnel verify keeps its budget."""
+    cf = cloudflared_bin()
+    if cf:
+        notes.append("cloudflared present %s" % cf); return cf
+    if os.environ.get("CAM_SHARE_NO_INSTALL") == "1":
+        notes.append("WARN cloudflared missing, install disabled CAM_SHARE_NO_INSTALL=1")
+        return None
+    pkg = shutil.which("pkg")
+    if not pkg:
+        notes.append("WARN cloudflared missing and no pkg on verde — TAP-NEEDED pkg install -y cloudflared")
+        return None
+    print("[public] cloudflared missing on verde — installing (one time, pkg)…", flush=True)
+    t0 = time.time()
+    rc, out = run([pkg, "install", "-y", "cloudflared"], timeout=150)
+    if rc != 0 or not cloudflared_bin():
+        # stale package lists are the usual pkg failure: update once, retry
+        print("[public] pkg install rc=%d — pkg update + retry once…" % rc, flush=True)
+        run([pkg, "update", "-y"], timeout=120)
+        rc, out = run([pkg, "install", "-y", "cloudflared"], timeout=150)
+    if _DEADLINE[0] is not None:
+        _DEADLINE[0] += (time.time() - t0)  # install must not eat tunnel budget
+    cf = cloudflared_bin()
+    if cf:
+        rc2, ver = run([cf, "--version"], timeout=10)
+        notes.append("OK cloudflared installed on verde %s" %
+                     (ver.strip().splitlines()[0] if ver.strip() else cf))
+        return cf
+    tail = (out or "").strip().replace("\n", " | ")[-240:]
+    notes.append("WARN cloudflared install failed rc=%d %s — TAP-NEEDED on verde: pkg update -y && pkg install -y cloudflared" % (rc, tail))
+    return None
 def ensure_tunnel(notes):
-    """v3.7.1 public fallback when Funnel unavailable (no tailscale CLI
-    in Android Termux = the usual no-text cause): SSH reverse tunnel
-    localhost.run, then serveo. Token+EULA gated; Revoke/stop kills it.
-    Opt out: CAM_SHARE_NO_TUNNEL=1. Route is labelled, never faked."""
+    """Public fallback when Funnel unavailable (no tailscale CLI in
+    Android Termux): cloudflared quick tunnel FIRST (installed on
+    verde if missing, http2/TCP — QUIC/UDP often blocked), then
+    localhost.run, then serveo. Token+EULA gated; Revoke/stop kills
+    it. Opt out: CAM_SHARE_NO_TUNNEL=1. Route labelled, never faked."""
     if os.environ.get("CAM_SHARE_NO_TUNNEL") == "1":
         notes.append("tunnel fallback disabled CAM_SHARE_NO_TUNNEL=1"); return "", False
-    ssh = shutil.which("ssh")
-    if not ssh:
-        notes.append("WARN no ssh for tunnel fallback"); return "", False
     # reuse live tunnel if its persisted base still verifies
     pid = pidfile_pid("tunnel.pid")
     alive = False
@@ -330,26 +369,28 @@ def ensure_tunnel(notes):
         try: base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
         except Exception: base = ""
         if base and verify_public(base, tries=3):
-            notes.append("tunnel fallback already UP route=tunnel base-host=%s" %
-                         urllib.parse.urlparse(base).netloc)
+            notes.append("tunnel fallback already UP route=%s base-host=%s" %
+                         ("cloudflared" if "trycloudflare" in base else "tunnel",
+                          urllib.parse.urlparse(base).netloc))
             return base, True
         kill_pid(pid, notes, "stale tunnel")
     providers = []
-    cf = shutil.which("cloudflared")
+    cf = ensure_cloudflared(notes)
     if cf: providers.append(("cloudflared", [cf, "tunnel", "--no-autoupdate",
+        "--protocol", "http2", "--loglevel", "info",
         "--url", "http://127.0.0.1:%d" % PORT]))
-    providers += [("localhost.run", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
-                     "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
-                     "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
-                     "-R", "80:127.0.0.1:%d" % PORT, "nokey@localhost.run"]),
-                  ("serveo.net", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
-                     "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
-                     "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
-                     "-R", "80:127.0.0.1:%d" % PORT, "serveo.net"])]
-    # v3.8.2 ROOT CAUSE: ssh tunnel URL output is buffered without a
-    # PTY, so tunnel.log stayed empty and no base was ever read.
-    # -tt forces a PTY; URL line appears. Cold tunnel+TLS can take
-    # 30s+ and 503 briefly — wait/verify patiently within budget.
+    ssh = shutil.which("ssh")
+    if ssh:
+        providers += [("localhost.run", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
+                         "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
+                         "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
+                         "-R", "80:127.0.0.1:%d" % PORT, "nokey@localhost.run"]),
+                      ("serveo.net", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
+                         "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
+                         "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
+                         "-R", "80:127.0.0.1:%d" % PORT, "serveo.net"])]
+    else:
+        notes.append("WARN no ssh for tunnel fallback")
     for host, argv in providers:
         if budget_left() < 10:
             notes.append("WARN tunnel %s skipped — public budget %.0fs nearly spent (fast-fail, no hang)" % (host, BUDGET_SEC))
@@ -357,6 +398,7 @@ def ensure_tunnel(notes):
         logname = "tunnel.log"
         try: open(os.path.join(DIR, logname), "w").close()
         except Exception: pass
+        print("[public] tunnel attempt host=%s (%.0fs budget left)…" % (host, budget_left()), flush=True)
         pid = spawn(argv, logname)
         write_pid("tunnel.pid", pid)
         base = ""
@@ -370,13 +412,18 @@ def ensure_tunnel(notes):
             try: os.kill(pid, 0)
             except Exception: break
         if base and verify_public(base, tries=8):
-            _persist_base(base, "tunnel")
-            notes.append("OK public HTTPS tunnel fallback route=tunnel host=%s "
+            route = "cloudflared" if host == "cloudflared" else "tunnel"
+            _persist_base(base, route)
+            notes.append("OK public HTTPS tunnel route=%s host=%s "
                          "base-host=%s public-verified=True (Funnel unavailable; "
                          "token+EULA gated, Revoke/stop kills tunnel)" %
-                         (host, urllib.parse.urlparse(base).netloc))
+                         (route, host, urllib.parse.urlparse(base).netloc))
             return base, True
-        notes.append("WARN tunnel %s no verified public URL" % host)
+        tail = ""
+        try: tail = open(os.path.join(DIR, logname)).read().strip().replace("\n", " | ")[-240:]
+        except Exception: pass
+        notes.append("WARN tunnel %s no verified public URL%s" %
+                     (host, (" log: " + tail) if tail else " (empty log)"))
         kill_pid(pid, notes, "failed tunnel")
     return "", False
 def auto_public():
@@ -396,7 +443,7 @@ def auto_public():
         try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
         except Exception: cand = ""
         if cand.startswith("https://") and verify_public(cand, tries=1):
-            route = "tunnel" if tunnel_url_from_log(cand) else "funnel"
+            route = ("cloudflared" if "trycloudflare" in cand else "tunnel") if tunnel_url_from_log(cand) else "funnel"
             notes.append("OK prewarmed public base verified route=%s base-host=%s" %
                          (route, urllib.parse.urlparse(cand).netloc))
             return cand, True, notes, route
@@ -425,8 +472,8 @@ def auto_public():
     else:
         notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable")
     base, ok = ensure_tunnel(notes)
-    if ok: return base, True, notes, "tunnel"
-    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): 1) Tailscale admin > Access controls: allow funnel for verde 2) on a node with tailscale CLI: tailscale funnel --bg %d 3) or set CAM_SHARE_BASE=https://<public-host> 4) re-run Public HTTPS check until public-verified=True — do not text local link" % PORT)
+    if ok: return base, True, notes, ("cloudflared" if "trycloudflare" in base else "tunnel")
+    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): cloudflared quick tunnel is auto-installed on verde (pkg install -y cloudflared) and tried first; if install/tunnel failed see WARN above, fix on verde, then re-run Public HTTPS check until public-verified=True — do not text local link")
     return "http://127.0.0.1:%d" % PORT, False, notes, "none"
 
 PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>

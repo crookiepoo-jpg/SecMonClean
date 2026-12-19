@@ -10,7 +10,7 @@ package com.example.secmon.core
  *  (core-tools) which uses tshark/tcpdump only where the OS permits
  *  and otherwise reports metadata truth (ARP/connections/nmap). */
 object CyberdeckLogic {
-    const val VERSION = "3.9.1"
+    const val VERSION = "3.9.2"
     val MODULES = listOf("capture", "nmap", "hashcat", "packetlab")
     val FILTERS = listOf("all", "tcp", "udp", "dns", "mdns", "ssdp",
         "arp", "icmp", "tls", "http-meta")

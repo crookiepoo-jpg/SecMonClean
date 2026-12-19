@@ -13,7 +13,7 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 75  // v3.9.1 cold tunnel needs ~30-55s; warm prewarmed = seconds
+    const val TIMEOUT_SEC = 200  // v3.9.2 cold tunnel needs ~30-55s; warm prewarmed = seconds
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */
@@ -21,7 +21,8 @@ object CamShareLogic {
         val stage = when {
             elapsedSec < 3 -> "helper auto-heal + ssh to verde (prewarmed)"
             elapsedSec < 10 -> "public route verify (cached base first)"
-            elapsedSec < 45 -> "establishing public HTTPS tunnel on verde (cold start)"
+            elapsedSec < 45 -> "establishing cloudflared quick tunnel on verde (cold start)"
+            elapsedSec < 150 -> "first run: installing cloudflared on verde (one time)"
             elapsedSec < 65 -> "verifying public link + creating link"
             else -> "finishing — fast-fail verdict at ${TIMEOUT_SEC}s"
         }
@@ -119,7 +120,7 @@ object CamShareLogic {
     fun funnelLine(): String =
         "Viewer needs no LAN/tailnet once PUBLIC-VERIFIED. Route order: " +
         "persisted base → Tailscale Funnel → verified HTTPS tunnel fallback " +
-        "(localhost.run/serveo, token+EULA gated, Revoke kills it). " +
+        "(cloudflared quick tunnel auto-installed on verde, token+EULA gated, Revoke kills it). " +
         "NOT SENT verdict = no public route verified; use Public HTTPS " +
         "check, then Text link again. Never text a local link."
 }

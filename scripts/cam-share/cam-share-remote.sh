@@ -4,7 +4,7 @@
 # attempt; Samsung only queues control, clipboard, and SMS intent.
 # Token/link never printed (redacted); link goes clipboard/Messages only.
 set -u
-# v3.9.1 fast: direct tailnet IP (no probe ssh), multiplexed
+# v3.9.2 fast: direct tailnet IP (no probe ssh), multiplexed
 # connection reuse, 3s connect. One ssh per tap in the warm path.
 VERDE_HOST="${CAM_SHARE_VERDE_HOST:-100.86.112.88}"
 mkdir -p "$HOME/.ssh" 2>/dev/null
@@ -15,7 +15,7 @@ ACTION="${1:-dashboard}"; shift || true
 
 redact() { sed -E 's#/s/[A-Za-z0-9_-]{8,}#/s/REDACTED#g'; }
 issues() {
-  # v3.9.1: NEVER copy issues to clipboard (cam link copy allowed).
+  # v3.9.2: NEVER copy issues to clipboard (cam link copy allowed).
   # Store short redacted summary only.
   local rc="$1"; shift
   { echo "ISSUES cam-share-remote rc=$rc"; for l in "$@"; do echo "- $l"; done; } \
@@ -70,11 +70,11 @@ else
 fi
 
 echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
-# v3.9.1 hang fix: hard cap every verde ssh (was unbounded — a wedged
+# v3.9.2 hang fix: hard cap every verde ssh (was unbounded — a wedged
 # tunnel/public search hung the CORE job to 113s+/300s). timeout(1)
 # kills ssh at 55s; progress heartbeat every 5s so the job log shows
 # life; fast-fail verdict below on rc=124.
-run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.9.1 cap 12s warm
+run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.9.2 cap 12s warm
   local tmp cap="${2:-12}"; tmp=$(mktemp)
   timeout -k 2 "$cap" ssh $SSH_OPTS "$VERDE_HOST" "$1" >"$tmp" 2>&1 &
   local pid=$! waited=0
@@ -95,7 +95,7 @@ case "$ACTION" in
       --hours) HOURS="${2:-24}"; shift 2;;
       --hours=*) HOURS="${1#--hours=}"; shift;;
       *) [ -z "$NUM" ] && NUM="$1"; shift;; esac; done
-    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 70 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 190 2>&1)
     RC=$?
     # human lines redacted; ONE structured RESULT line carries the real
     # link to CORE exactly once. v3.7.1 root cause: redacting ALL output
@@ -127,7 +127,7 @@ case "$ACTION" in
     exit 2 ;;
   create|auto)
     HOURS="${2:-24}"; [ "$ACTION" = "auto" ] && HOURS="${2:-24}"
-    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 70 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 190 2>&1)
     RC=$?
     printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
     RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
@@ -144,7 +144,7 @@ case "$ACTION" in
       && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
   prewarm|public)
-    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=55 ~/bin/cam-share $ACTION" 70 2>&1 | redact
+    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=55 ~/bin/cam-share $ACTION" 190 2>&1 | redact
     RC=${PIPESTATUS[0]}
     [ "$ACTION" = "public" ] && issues "$RC" "verde public rc=$RC"
     exit "$RC" ;;

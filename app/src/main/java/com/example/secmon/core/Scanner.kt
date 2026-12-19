@@ -234,7 +234,7 @@ class Scanner(private val ctx: Context) {
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
-            // v3.9.1: plain legacy+extended default PHY — extended-only/
+            // v3.9.2: plain legacy+extended default PHY — extended-only/
             // all-PHY settings missed adverts on the A42 radio.
             .build()
         bleCallback = cb; bleStartedAt = System.currentTimeMillis(); bleFail = ""

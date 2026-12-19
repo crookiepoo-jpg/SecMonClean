@@ -3,7 +3,7 @@ package com.example.secmon.core
 import android.content.Context
 import android.widget.Toast
 
-/** v3.9.1 repeat-notification stop: one gate for every toast.
+/** v3.9.2 repeat-notification stop: one gate for every toast.
  * Same normalized message shows once, then suppressed until the
  * message CHANGES or 5 minutes pass. Volatile ids/times stripped
  * so "FAILED abc123 21s" repeats dedupe. Banner/feedback in-app

@@ -26,7 +26,7 @@ class AppState(ctx: Context) {
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     private var lastCopiedIssues = ""
-    /** v3.9.1: NO automatic clipboard copying of issues, ever.
+    /** v3.9.2: NO automatic clipboard copying of issues, ever.
      *  Every run (failure or success) only STORES the short summary
      *  in lastIssues. Clipboard is written ONLY when force=true,
      *  which is exclusively the manual Copy issues button / typed
@@ -62,7 +62,7 @@ class AppState(ctx: Context) {
             lastIssues.lines().filter { it.startsWith("- ") }
                 .map { it.removePrefix("- ") }, force = true)
     fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
-        // v3.9.1 name kept for callers; stores only, NEVER copies.
+        // v3.9.2 name kept for callers; stores only, NEVER copies.
         copyIssues(tool, cmd, lines)
     }
     var execReport by mutableStateOf(store.execReport())
@@ -1026,7 +1026,7 @@ class AppState(ctx: Context) {
         remedyWatchers[job.id] = coreScope.launch {
             var lastPhase = ""; var lastLine = ""; var lastPublish = 0L
             while (true) {
-                delay(250)  // v3.9.1 pipeline: streamed output shows live
+                delay(250)  // v3.9.2 pipeline: streamed output shows live
                 bridge.sweepStale()
                 val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
                 val now = System.currentTimeMillis()
@@ -1051,7 +1051,7 @@ class AppState(ctx: Context) {
                     store.log("remedy", CamShareLogic.redact(m))
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
-                    // v3.9.1 cam auto-repair NEVER copies/toasts ISSUES:
+                    // v3.9.2 cam auto-repair NEVER copies/toasts ISSUES:
                     // evidence v3.7.4 cam auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
                     // filtered by core-tools v1.2.5 clip-guard.
@@ -1114,7 +1114,7 @@ class AppState(ctx: Context) {
                 HelperLogic.pairingFile(store.token()))
             true
         }.getOrDefault(false)
-        // v3.9.1: pairing file is the only lane; auto-connect NEVER
+        // v3.9.2: pairing file is the only lane; auto-connect NEVER
         // writes the clipboard (manual Copy token button exists).
         val started = startTermuxHelper()
         val startSeen = bridge.helperLastSeen
@@ -1308,7 +1308,7 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
-    /** v3.9.1: Cancel a hung cam-share job — verdict now, not at cap. */
+    /** v3.9.2: Cancel a hung cam-share job — verdict now, not at cap. */
     fun cancelCamShare(): String {
         val job = bridge.jobs.firstOrNull {
             it.label.startsWith("Cam-share") &&
@@ -1324,7 +1324,7 @@ class AppState(ctx: Context) {
         copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
         return camShareFeedback
     }
-    /** v3.9.1 auto-heal helper BEFORE cam-share: evidence was helper
+    /** v3.9.2 auto-heal helper BEFORE cam-share: evidence was helper
      *  not polling (QUEUED 21s/45s stale). Force-restart helper via
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
@@ -1336,7 +1336,7 @@ class AppState(ctx: Context) {
         autoConnectBridge()
         return false
     }
-    /** v3.9.1 prewarm: opening Verde silently creates+verifies the
+    /** v3.9.2 prewarm: opening Verde silently creates+verifies the
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {
