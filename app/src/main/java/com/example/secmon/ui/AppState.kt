@@ -25,10 +25,27 @@ class AppState(ctx: Context) {
     // v3.3.0 clipboard ISSUES: paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
+    private var lastCopiedIssues = ""
+    /** v3.7.4: automatic copy ONLY on failure, short + deduped.
+     *  Success / identical repeat / cam-share link on clipboard =
+     *  clipboard untouched (stored only). Manual force=true. */
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
-                   rc: Int = 0): String {
+                   rc: Int = 0, force: Boolean = false): String {
         val text = IssuesLogic.build(tool, cmd, lines, rc)
         lastIssues = text
+        if (!force && !IssuesLogic.shouldCopy(rc, lines)) {
+            issuesFeedback = "OK — clipboard untouched (Copy issues if needed)"
+            return issuesFeedback
+        }
+        if (!force && cmd.startsWith("cam-share") &&
+                lastCamShareLink != null) {
+            issuesFeedback = "Issues stored — cam link kept on clipboard"
+            return issuesFeedback
+        }
+        if (!force && text == lastCopiedIssues) {
+            issuesFeedback = "Same issues — clipboard unchanged"
+            return issuesFeedback
+        }
         val ok = runCatching {
             val cm = appCtx.getSystemService(
                 android.content.ClipboardManager::class.java)
@@ -36,6 +53,7 @@ class AppState(ctx: Context) {
                 "CORE issues", text))
             true
         }.getOrDefault(false)
+        if (ok) lastCopiedIssues = text
         issuesFeedback = if (ok)
             "Issues copied to clipboard — paste to Bodhi"
         else "Issues ready — tap Copy issues"
@@ -50,14 +68,13 @@ class AppState(ctx: Context) {
         if (lastIssues.isBlank())
             copyIssues("core", "issues",
                 listOf(guardFeedback, shellFeedback, ftpFeedback,
-                    packetFeedback, execFeedback))
+                    packetFeedback, execFeedback), force = true)
         else copyIssues("core", "issues",
             lastIssues.lines().filter { it.startsWith("- ") }
-                .map { it.removePrefix("- ") })
+                .map { it.removePrefix("- ") }, force = true)
     fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
-        val text = IssuesLogic.build(tool, cmd, lines)
-        lastIssues = text
-        if (IssuesLogic.hasIssues(text)) copyIssues(tool, cmd, lines)
+        // Gate inside copyIssues: failure only, deduped, short.
+        copyIssues(tool, cmd, lines)
     }
     var execReport by mutableStateOf(store.execReport())
     var panel by mutableStateOf<String?>(null) // vault | netcore | apk | safe | pentest
@@ -1298,7 +1315,7 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
-    /** v3.7.3: Cancel a hung cam-share job — verdict now, not at cap. */
+    /** v3.7.4: Cancel a hung cam-share job — verdict now, not at cap. */
     fun cancelCamShare(): String {
         val job = bridge.jobs.firstOrNull {
             it.label.startsWith("Cam-share") &&
@@ -1314,7 +1331,7 @@ class AppState(ctx: Context) {
         copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
         return camShareFeedback
     }
-    /** v3.7.3 auto-heal helper BEFORE cam-share: evidence was helper
+    /** v3.7.4 auto-heal helper BEFORE cam-share: evidence was helper
      *  not polling (QUEUED 21s/45s stale). Force-restart helper via
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
@@ -1327,7 +1344,7 @@ class AppState(ctx: Context) {
         autoConnectBridge()
         return false
     }
-    /** v3.7.3 prewarm: opening Verde silently creates+verifies the
+    /** v3.7.4 prewarm: opening Verde silently creates+verifies the
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {

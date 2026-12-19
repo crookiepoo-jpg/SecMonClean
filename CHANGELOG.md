@@ -1,3 +1,6 @@
+## v3.7.4 — clipboard ISSUES: failures only, short, deduped
+- Cody: too much stuff copies to clipboard. Automatic copies now ONLY on failure (success = clipboard untouched, no toast), max 5 deduped failure lines, no OK/counts/boilerplate, identical repeat not re-copied, status-float no longer re-copies every 10s while down (change only), cam-share link never overwritten by ISSUES (link last; stored only), remote/payload/bridge-doctor success copies removed, ship failure paste capped. Manual Copy issues / `issues` still forces a short copy. Conceal/guard deferred, no capability lost.
+
 ## v3.7.3 — cam-share text simplified: one tap, fast, works
 - Evidence: helper not polling, QUEUED 21s/45s stale, slow/cumbersome. Fix: auto-heal helper BEFORE cam-share (RUN_COMMAND force-start + pairing, throttle bypassed), prewarm public link on Verde open (Text = instant Messages, or tap during warm = Messages auto-opens), cam-share priority in serial helper queue + queued cam-share superseded (no pileup), queue stale verdict 8s, run cap 15s, verde budget 8s with prewarmed persisted-base verify first, remote one-ssh warm path (direct tailnet IP, multiplexed, payload-hash cache, 12s ssh cap). Clipboard ISSUES, conceal/guard deferred, no capability lost.
 

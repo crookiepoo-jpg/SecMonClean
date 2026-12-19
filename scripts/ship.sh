@@ -92,7 +92,7 @@ for n in $(seq 1 $MAX); do
       grep -E "^> Task |Caused by:|AssertionError|Stub!|tests? (completed|failed)" $HOME/.core-fail.log | head -20
     } > $ERR
     echo "Build errors (saved to $ERR, full log ~/.core-fail.log):"; head -40 $ERR
-    command -v termux-clipboard-set >/dev/null && termux-clipboard-set < $ERR && echo "Copied to clipboard. Paste it to Claude."
+    command -v termux-clipboard-set >/dev/null && head -n 30 $ERR | termux-clipboard-set && echo "Copied to clipboard. Paste it to Claude."
     exit 2
   fi
 
@@ -114,7 +114,7 @@ for n in $(seq 1 $MAX); do
 
   grep -vE "^[[:space:]]+at " $HOME/.core-fail.log | tail -40 > $ERR
   echo "Unknown failure (stack frames stripped). Saved to $ERR:"; tail -20 $ERR
-  command -v termux-clipboard-set >/dev/null && termux-clipboard-set < $ERR && echo "Copied to clipboard."
+  command -v termux-clipboard-set >/dev/null && head -n 30 $ERR | termux-clipboard-set && echo "Copied to clipboard."
   exit 3
 done
 echo "Still failing after $MAX attempts. See $HOME/.core-fail.log"; exit 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.7.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.7.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.7.3", (ROOT/"version.txt").read_text().strip() == "3.7.3")
+check("version 3.7.4", (ROOT/"version.txt").read_text().strip() == "3.7.4")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.7.3"]:
+              "shellwatch.json","3.7.4"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.7.3", 'VERSION = "3.7.3"' in issues)
+check("issues version 3.7.4", 'VERSION = "3.7.4"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.7.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.3" and 'VERSION = "3.7.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.4" and 'VERSION = "3.7.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,7 +739,7 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.7.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.3" and 'VERSION = "3.7.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.4" and 'VERSION = "3.7.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
 # v3.7.3 cam-share text hang 113s/300s
@@ -769,6 +769,20 @@ check("373 caps 15/8", "CAMSHARE_TIMEOUT_SEC = 15" in _hl373 and "CAMSHARE_QUEUE
 check("373 remote one ssh warm", all(x in _rem373 for x in ["ControlMaster=auto","cam-share-payload-hash","hash ssh skipped","ConnectTimeout=3"]) and "ssh -o ConnectTimeout=4" not in _rem373)
 check("373 payload prewarmed base first", _pay373.index("prewarmed persisted base") < _pay373.index("env_base =") and 'CAM_SHARE_BUDGET_SEC", "8"' in _pay373 and '"prewarm"' in _pay373)
 check("373 unit asserts", "cam-share one-tap" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+
+# v3.7.4 clipboard: failures only, short, deduped, link last
+_iss374=(ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
+_app374=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_sf374=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
+_rem374=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+_pay374=(ROOT/"scripts/cam-share/cam-share").read_text()
+_hb374=(ROOT/"scripts/termux-bridge.sh").read_text()
+check("374 failures only gate", all(x in _iss374 for x in ["shouldCopy","MAX_LINES = 5","failureLines","fun norm"]) and "counts=" not in _iss374)
+check("374 success clipboard untouched", "clipboard untouched" in _app374 and "force: Boolean = false" in _app374 and "force = true" in _app374)
+check("374 dedupe repeat no recopy", "Same issues — clipboard unchanged" in _app374 and "lastCopiedIssues" in _sf374 and "no 10s re-copy" in _sf374)
+check("374 cam link last never overwritten", "cam link kept on clipboard" in _app374 and "link last: with a link, ISSUES never copies" in _rem374)
+check("374 scripts success no copy", "failures only" in _rem374 and "failures only" in _pay374 and "failures only: success leaves clipboard untouched" in _hb374)
+check("374 unit asserts", "clipboard failures only" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

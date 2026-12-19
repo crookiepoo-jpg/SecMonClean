@@ -1,14 +1,16 @@
 package com.example.secmon.core
 
-/** Clipboard ISSUES (v3.7.1): concise paste-to-Bodhi summary after runs.
- *  Same format as Termux tools: tool, version, verdict counts,
- *  EXPOSED/WARN/FAILED lines only, exact next fix. Secrets, tokens and
- *  proxy values are redacted, never copied. */
+/** Clipboard ISSUES (v3.7.4): failures only, short, deduped.
+ *  Automatic copy happens ONLY when something failed; success leaves
+ *  the clipboard untouched. Max 5 failure lines, no OK/counts/
+ *  boilerplate. Manual Copy issues still forces a short copy.
+ *  Secrets, tokens and proxy values are redacted, never copied. */
 object IssuesLogic {
-    const val VERSION = "3.7.3"
-    private val issueRe = Regex(
-        "(EXPOSED|WARN|FAILED|FAIL|PENDING|MISSING|WEAK|UNKNOWN|REFUSED|" +
-            "UNREACHABLE|SHELL-LISTENER|WEB-SHELL|VERIFY|fix:|next:)",
+    const val VERSION = "3.7.4"
+    const val MAX_LINES = 5
+    private val failRe = Regex(
+        "\\b(EXPOSED|FAILED|FAIL|PENDING|MISSING|WEAK|REFUSED|" +
+            "UNREACHABLE|SHELL-LISTENER|WEB-SHELL|NOT SENT|CANCELLED|WARN)\\b",
         RegexOption.IGNORE_CASE)
     private val secretRe = Regex(
         "((?:token|password|passwd|secret|api[_-]?key|authorization|" +
@@ -16,36 +18,43 @@ object IssuesLogic {
         RegexOption.IGNORE_CASE)
 
     fun redact(line: String): String {
-        var out = line.trim()
+        var out = line.trim().removePrefix("- ").trim()
         out = secretRe.replace(out) { it.groupValues[1] + "[redacted]" }
         out = Regex("(https?://)[^/@\\s]+@").replace(out) {
             it.groupValues[1] + "[redacted]@" }
-        return out.take(240)
+        return out.take(160)
+    }
+
+    /** Dedupe key: same failure with new pid/job/time = same issue. */
+    fun norm(line: String): String = line.lowercase()
+        .replace(Regex("pid[= ]\\d+"), "pid")
+        .replace(Regex("\\b[0-9a-f]{8}\\b"), "id")
+        .replace(Regex("\\d{2}:\\d{2}(:\\d{2})?"), "time")
+        .replace(Regex("\\s+"), " ").trim()
+
+    fun failureLines(lines: List<String>): List<String> {
+        val seen = mutableSetOf<String>(); val out = mutableListOf<String>()
+        for (raw in lines.flatMap { it.split("\n") }) {
+            val l = redact(raw)
+            if (l.isBlank() || !failRe.containsMatchIn(l)) continue
+            if (seen.add(norm(l))) out.add(l)
+            if (out.size >= MAX_LINES) break
+        }
+        return out
     }
 
     fun build(tool: String, cmd: String, lines: List<String>,
               rc: Int = 0): String {
-        val clean = lines.flatMap { it.split("\n") }
-            .map { redact(it) }.filter { it.isNotBlank() }
-        val keys = listOf("EXPOSED", "WARN", "FAILED", "WEAK", "PENDING",
-            "MISSING", "UNKNOWN", "OK", "CLOSED")
-        val counts = keys.mapNotNull { k ->
-            val n = clean.count {
-                Regex("\\b" + k + "\\b", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(it) }
-            if (n > 0) k + "=" + n else null
-        }
-        val issues = clean.filter { issueRe.containsMatchIn(it) }
-            .distinct().take(40)
-        val head = "ISSUES " + tool + " v" + VERSION + " cmd=" + cmd +
-            " rc=" + rc + " counts=" +
-            counts.joinToString(",").ifBlank { "none" }
-        val body = if (issues.isEmpty())
-            listOf("no EXPOSED/WARN/FAILED lines in this run") else issues
+        val fails = failureLines(lines)
+        val head = "ISSUES " + tool + " v" + VERSION + " " + cmd + " rc=" + rc
+        val body = if (fails.isEmpty()) listOf("OK no failures") else fails
         return head + "\n" + body.joinToString("\n") { "- " + it } + "\n"
     }
 
     fun hasIssues(text: String): Boolean =
-        Regex("\\b(EXPOSED|FAILED|WEAK)\\b", RegexOption.IGNORE_CASE)
-            .containsMatchIn(text)
+        text.lines().any { it.startsWith("- ") && failRe.containsMatchIn(it) }
+
+    /** Automatic copy gate: failure only, never on success. */
+    fun shouldCopy(rc: Int, lines: List<String>): Boolean =
+        rc != 0 || failureLines(lines).isNotEmpty()
 }

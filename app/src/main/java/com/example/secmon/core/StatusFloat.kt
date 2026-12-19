@@ -56,7 +56,7 @@ import java.util.Locale
  *  Probes own LAN/tailnet ports only; cam is localhost tunnel only.
  *  Guard lanes deferred. */
 object StatusLogic {
-    const val VERSION = "3.7.3"
+    const val VERSION = "3.7.4"
     const val REPAIR_CMD = "core repair || ~/bin/core repair"
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
@@ -463,14 +463,17 @@ class StatusFloatService : Service() {
                 StatusFloat.saveSnapshot(this@StatusFloatService, open)
                 render(open)
                 val bad = StatusLogic.issues(open)
-                if (bad.isNotEmpty()) copyIssues(bad.joinToString("\n"))
+                if (bad.isNotEmpty()) copyIssues(bad.joinToString("\n")) // change-only inside
                 delay(10000L)
             }
         }
     }
+    private var lastCopiedIssues = ""
     private fun copyIssues(line: String) {
         runCatching {
             val text = IssuesLogic.build("core", "status float", line.split("\n"), rc = 2)
+            if (text == lastCopiedIssues) return  // v3.7.4 no 10s re-copy
+            lastCopiedIssues = text
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("CORE issues", text))
         }

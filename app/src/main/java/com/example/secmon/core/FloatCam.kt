@@ -405,9 +405,12 @@ class FloatCamService : Service() {
         }
     }
 
+    private var lastCopiedIssues = ""
     private fun copyIssues(line: String) {
         runCatching {
             val text = IssuesLogic.build("core", "float cam", listOf(line), rc = 2)
+            if (text == lastCopiedIssues) return
+            lastCopiedIssues = text
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("CORE issues", text))
         }

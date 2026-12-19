@@ -26,7 +26,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
 
     fun enqueue(cmd: String, label: String = ""): ShellJob {
         sweepStale()
-        // v3.7.3 no pileup: a fresh cam-share tap supersedes queued
+        // v3.7.4 no pileup: a fresh cam-share tap supersedes queued
         // cam-share jobs (prewarm/status/public) instead of queueing
         // behind them; they are cancelled, never run late.
         if (label.startsWith("Cam-share") && label != "Cam-share prewarm") {
