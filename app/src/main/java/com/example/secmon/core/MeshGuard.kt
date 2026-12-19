@@ -125,7 +125,7 @@ object MeshGuardLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(rows: List<GuardRow>): String = buildString {
-        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.8.1\",\"rows\":[")
+        append("{\"tool\":\"core-mesh-guard\",\"version\":\"3.8.2\",\"rows\":[")
         rows.forEachIndexed { i, r ->
             if (i > 0) append(",")
             append("{\"id\":\"${r.id}\",\"name\":\"${esc(r.name)}\",")

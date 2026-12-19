@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.5.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.6.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
@@ -10,7 +10,9 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.5.0"
+VER = "1.6.0"
+try: sys.stdout.reconfigure(line_buffering=True)
+except Exception: pass
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
@@ -166,6 +168,13 @@ def watchdog_loop():
     while True:
         try:
             if not health(): ensure_serve()
+            if os.path.exists(os.path.join(DIR, "public.enabled")):
+                pid = pidfile_pid("tunnel.pid"); alive = False
+                if pid:
+                    try: os.kill(pid, 0); alive = True
+                    except Exception: alive = False
+                if not alive:
+                    budget_start(); ensure_tunnel([])
         except Exception: pass
         time.sleep(15)
 
@@ -254,7 +263,7 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.8 prewarmed: text verdict <15s total
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "55"))  # v3.8.2 cold tunnel 30-55s; warm cached base ~2s
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
@@ -267,12 +276,14 @@ def verify_public(base, tries=2):
         left = budget_left()
         if left < 1.5: return False
         try:
-            with urllib.request.urlopen(base+"/healthz",
-                    timeout=max(1.0, min(2.0, left))) as r:
-                if r.status == 200 and VER in r.read().decode(errors="replace"):
+            req = urllib.request.Request(base+"/healthz",
+                headers={"User-Agent": "cam-share-verify"})
+            with urllib.request.urlopen(req,
+                    timeout=max(1.0, min(5.0, left))) as r:
+                if r.status == 200 and "cam-share" in r.read().decode(errors="replace"):
                     return True
         except Exception: pass
-        if i+1 < tries and budget_left() > 3: time.sleep(1)
+        if i+1 < tries and budget_left() > 3: time.sleep(2)
     return False
 def funnel_status(ts):
     dns, on = "", False
@@ -291,7 +302,7 @@ def funnel_status(ts):
             for k in d.get("Web", {}): dns = k.split(":")[0]; break
     return dns, on
 def tunnel_url_from_log(text):
-    m = re.findall(r"https://[A-Za-z0-9-]+\.(?:lhr\.life|serveo\.net|localhost\.run)", text or "")
+    m = re.findall(r"https://[A-Za-z0-9-]+\.(?:lhr\.life|serveo\.net|localhost\.run|trycloudflare\.com)", text or "")
     return m[-1] if m else ""
 def _persist_base(base, route):
     try:
@@ -318,29 +329,39 @@ def ensure_tunnel(notes):
     if alive:
         try: base = open(os.path.join(DIR, "base.txt")).read().strip().rstrip("/")
         except Exception: base = ""
-        if base and verify_public(base, tries=1):
+        if base and verify_public(base, tries=3):
             notes.append("tunnel fallback already UP route=tunnel base-host=%s" %
                          urllib.parse.urlparse(base).netloc)
             return base, True
         kill_pid(pid, notes, "stale tunnel")
-    for host, user in (("localhost.run", "nokey"), ("serveo.net", None)):
-        if budget_left() < 4:
+    providers = []
+    cf = shutil.which("cloudflared")
+    if cf: providers.append(("cloudflared", [cf, "tunnel", "--no-autoupdate",
+        "--url", "http://127.0.0.1:%d" % PORT]))
+    providers += [("localhost.run", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
+                     "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
+                     "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
+                     "-R", "80:127.0.0.1:%d" % PORT, "nokey@localhost.run"]),
+                  ("serveo.net", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
+                     "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
+                     "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
+                     "-R", "80:127.0.0.1:%d" % PORT, "serveo.net"])]
+    # v3.8.2 ROOT CAUSE: ssh tunnel URL output is buffered without a
+    # PTY, so tunnel.log stayed empty and no base was ever read.
+    # -tt forces a PTY; URL line appears. Cold tunnel+TLS can take
+    # 30s+ and 503 briefly — wait/verify patiently within budget.
+    for host, argv in providers:
+        if budget_left() < 10:
             notes.append("WARN tunnel %s skipped — public budget %.0fs nearly spent (fast-fail, no hang)" % (host, BUDGET_SEC))
             continue
         logname = "tunnel.log"
         try: open(os.path.join(DIR, logname), "w").close()
         except Exception: pass
-        target = ("%s@%s" % (user, host)) if user else host
-        pid = spawn([ssh, "-o", "StrictHostKeyChecking=accept-new",
-                     "-o", "ServerAliveInterval=20",
-                     "-o", "ServerAliveCountMax=3",
-                     "-o", "ExitOnForwardFailure=yes",
-                     "-o", "ConnectTimeout=6",
-                     "-R", "80:127.0.0.1:%d" % PORT, target], logname)
+        pid = spawn(argv, logname)
         write_pid("tunnel.pid", pid)
         base = ""
-        for _ in range(12):  # assigned URL wait, deadline-aware
-            if budget_left() < 2.5: break
+        for _ in range(35):  # assigned URL wait, deadline-aware
+            if budget_left() < 8: break
             time.sleep(1)
             try: txt = open(os.path.join(DIR, logname)).read()
             except Exception: txt = ""
@@ -348,7 +369,7 @@ def ensure_tunnel(notes):
             if base: break
             try: os.kill(pid, 0)
             except Exception: break
-        if base and verify_public(base, tries=1):
+        if base and verify_public(base, tries=8):
             _persist_base(base, "tunnel")
             notes.append("OK public HTTPS tunnel fallback route=tunnel host=%s "
                          "base-host=%s public-verified=True (Funnel unavailable; "
@@ -364,6 +385,10 @@ def auto_public():
     tunnel fallback -> local (NOT public, never texted)."""
     notes = []
     budget_start()
+    try:
+        os.makedirs(DIR, exist_ok=True)
+        open(os.path.join(DIR, "public.enabled"), "w").write("1\n")
+    except Exception: pass
     print("[public] route search start — hard budget %.0fs, fast-fail verdict after" % BUDGET_SEC, flush=True)
     # v3.7.8 fast path FIRST: prewarmed persisted base, one 2s verify.
     # Warm route = verdict in ~2s; cold search only if this fails.
@@ -532,10 +557,11 @@ def create(hours=24, base=None):
     save(d)
     link = "%s/s/%s" % ((base or "http://127.0.0.1:%d" % PORT), tok)
     print("OK cam-share link (cam widget only, expires %sh):" % hours); print(link)
-    try:
-        subprocess.run(["termux-clipboard-set"], input=link, text=True, timeout=5)
-        print("link copied to clipboard")
-    except Exception: pass
+    if os.environ.get("CAM_SHARE_CLIP") == "1":
+        try:
+            subprocess.run(["termux-clipboard-set"], input=link, text=True, timeout=5)
+            print("link copied to clipboard")
+        except Exception: pass
     return link
 def text_intent(link, num=""):
     am = os.environ.get("CAM_SHARE_AM_BIN") or shutil.which("am") or "am"
@@ -586,6 +612,8 @@ def auto(a, want_text=False):
     return 0 if public_ok else 2
 def stop_all():
     notes = []
+    try: os.remove(os.path.join(DIR, "public.enabled"))
+    except Exception: pass
     tp = pidfile_pid("tunnel.pid")
     if tp: kill_pid(tp, notes, "public tunnel")
     for role in ("watchdog", "serve"):

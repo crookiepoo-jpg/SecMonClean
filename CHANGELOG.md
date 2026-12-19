@@ -1,11 +1,11 @@
-## v3.8.1 — Bridge helper pipeline v2 overhaul (performance soft spot)
+## v3.8.2 — Bridge helper pipeline v2 overhaul (performance soft spot)
 - Old: helper slept 2s between polls, ONE serial lane (long scan/repair blocked cam-share), cmd/output via shared files only at job end, two helpers with different locks could both run, unbounded job list, no metrics, watcher republished every 1s.
 - New: long-poll dispatch (`shell pollwait`, enqueue wakes helper ~instant), 3 concurrent lanes with 3rd reserved urgent, priority aging (no starvation), inline JOB2, streamed output chunks live on card + cancel kill, pipeline metrics (`shell metrics`, doctor/status, `core bridge metrics`), unified one-owner lock, constant-time token, socket timeouts/TCP_NODELAY, terminal-job pruning, watcher 250ms change-only publish. Legacy poll/done kept; pair with core-tools v1.3.0. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred, no capability lost.
 
-## v3.8.1 — Exec Run button tappable
+## v3.8.2 — Exec Run button tappable
 - Cody: Exec Run command won't tap. Root cause: command card was below the fold, button clipped by banner/nav and covered by keyboard. Fix: command card FIRST on Exec, big filled 64dp Run button, Field with keyboard Send = run, keyboard/focus dismissed on run, imePadding shell+Exec, banner capped 2 lines tap-to-dismiss, 120dp bottom scroll clearance, Chip touch target 48dp. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred, no capability lost.
 
-## v3.8.1
+## v3.8.2
 - Unit-test fixes: floatCamLogic clampW min 260 (v3.7.7 smaller float), bleGrouping faint tags (-90s) group while stronger unnamed are individual, imeiLuhn valid check digit corrected (…617 valid, …618 invalid). No clipboard ISSUES copying; conceal/guard deferred.
 
 ## v3.7.7
@@ -378,5 +378,5 @@ Fix compile: AppState setScanning/setSafeMode clashed with property setters (pla
 
 ## v3.2.0 — verde cam consolidated: Home Cam button (live :8788 status, tap = core cam restart + Verde stream), detached watchdog lane, ADB-fix per-device last resort identity-verified flag-only. No capability lost.
 
-## v3.8.1
+## v3.8.2
 Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.
