@@ -254,7 +254,7 @@ class AppState(ctx: Context) {
     private var wanFetchedAt = 0L // v2.6 WAN cache
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    fun verdeConnect(token: String? = null, autoRepair: Boolean = true) {
+    fun verdeConnect(token: String? = null, autoRepair: Boolean = false) {
         if (verdeBusy) { verdeState = verdeState.copy(banner =
             "Verde busy — current connect/command still running, wait for verdict")
             toast("Verde busy — wait for verdict"); return }
@@ -264,12 +264,10 @@ class AppState(ctx: Context) {
             verdeState = runCatching { verde.connect(token) }
                 .getOrElse { VerdeState("CONNECT FAILED", "", it.message ?: "failed") }
             verdeBusy = false; store.log("verde", verdeState.phase + " " + verdeState.base)
-            // Cam tunnel 18788 down: auto-repair once (core repair), retry.
-            if (autoRepair && verdeState.phase != "LIVE") {
+            // v3.9.4 MANUAL ONLY: cam down never auto-repairs/retries.
+            if (verdeState.phase != "LIVE") {
                 verdeState = verdeState.copy(banner =
-                    "Cam tunnel down — auto-repair queued (core repair), retrying…")
-                enqueueRemedy("core repair || ~/bin/core repair", "Cam auto-repair")
-                delay(15000); verdeConnect(token, autoRepair = false)
+                    com.example.secmon.core.ManualLoopsLogic.CAM_DOWN_HINT)
             }
         }
     }
@@ -531,9 +529,9 @@ class AppState(ctx: Context) {
      *  plus cam restart+verify via Tailscale SSH :8022 tunnel only
      *  and TV sshd :8022 via SimpleSSHD. ADB flagged only. */
     fun runConnect(): String {
+        // v3.9.4 MANUAL ONLY: explicit tap = ONE connect pass, no loop.
         val a = autoConnectBridge(); verdeConnect()
-        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Connect restart")
-        helperFeedback = "Connect: $a · restart+verify queued · $out"
+        helperFeedback = "Connect (manual, one pass): $a"
         return helperFeedback
     }
     /** v3.3.0 Cam: ONE lane — helper runs `core cam restart`:
@@ -541,9 +539,9 @@ class AppState(ctx: Context) {
      *  :8022 to verde tailnet, stream via 127.0.0.1:18788 tunnel.
      *  No LAN cam path, no ADB cam fallback. */
     fun runCam(): String {
-        verdeConnect()
-        val out = enqueueRemedy("core repair || ~/bin/core repair", "Cam auto-repair")
-        helperFeedback = "Cam: restart+verify queued · $out"
+        // v3.9.4 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
+        val out = enqueueRemedy("core repair || ~/bin/core repair", "Cam repair (manual)")
+        helperFeedback = "Cam repair (manual, one pass): $out"
         return helperFeedback
     }
     /** v3.3.0 Push: server-push via cam tunnel 127.0.0.1:18788
@@ -1021,7 +1019,7 @@ class AppState(ctx: Context) {
         val job = bridge.enqueue(cmd, label)
         val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
         publishJob(out, label); toast(HelperLogic.toastLine(label, "QUEUED"))
-        if (!bridge.isHelperAlive()) autoConnectBridge()
+        // v3.9.4 MANUAL ONLY: helper down = honest PENDING, no auto-connect.
         remedyWatchers[job.id]?.cancel()
         remedyWatchers[job.id] = coreScope.launch {
             var lastPhase = ""; var lastLine = ""; var lastPublish = 0L
@@ -1056,7 +1054,7 @@ class AppState(ctx: Context) {
                     // evidence v3.7.4 cam auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
                     // filtered by core-tools v1.2.5 clip-guard.
-                    val silentAuto = label == "Cam auto-repair"
+                    val silentAuto = label == "Cam auto-repair" || label == "Cam repair (manual)"
                     if (!silentAuto) toast(HelperLogic.toastLine(label, phase))
                     if (onDone == null && !silentAuto)
                         copyIssues("core", label, listOf(m),
@@ -1330,24 +1328,16 @@ class AppState(ctx: Context) {
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
     fun healHelperForCamShare(): Boolean {
+        // v3.9.4 MANUAL ONLY: no auto-heal; report alive, user taps Connect.
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
-        if (bridge.isHelperAlive()) return true
-        autoConnectAt = 0L
-        startTermuxHelper()
-        autoConnectBridge()
-        return false
+        return bridge.isHelperAlive()
     }
     /** v3.9.2 prewarm: opening Verde silently creates+verifies the
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {
-        val now = System.currentTimeMillis()
-        if (camShareLinkPublic && lastCamShareLink != null &&
-            now - camShareLinkAt < 10 * 60_000L) return "link ready"
-        if (camShareBusy || now - camSharePrewarmAt < 60_000L)
-            return "prewarm already running/recent"
-        camSharePrewarmAt = now; camSharePrewarming = true
-        return queueCamShare("create")
+        // v3.9.4 MANUAL ONLY: prewarm loop disabled; Text link is explicit.
+        return "prewarm off (manual only)"
     }
     fun queueCamShare(action: String, number: String = "",
                       hours: Int = CamShareLogic.DEFAULT_HOURS,

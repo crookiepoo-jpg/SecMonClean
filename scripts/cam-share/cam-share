@@ -143,19 +143,11 @@ def ensure_serve():
     return False, "FAIL serve no /healthz v%s pid=%d log: %s" % (VER, pid, tail or "empty"), notes
 
 def ensure_watchdog():
+    # v3.9.4 MANUAL ONLY: watchdog loop killed, never respawned.
     notes = []
-    keep = pidfile_pid("watchdog.pid")
-    alive = [p for p in find_camshare("watchdog")]
-    if keep in alive:
-        for pid in alive:
-            if pid != keep: kill_pid(pid, notes, "duplicate watchdog")
-        return True, "watchdog already UP pid=%d (one owner)" % keep, notes
-    for pid in alive: kill_pid(pid, notes, "stale watchdog")
-    pid = spawn([sys.executable, SELF, "watchdog"], "watchdog.log")
-    write_pid("watchdog.pid", pid)
-    time.sleep(0.4)
-    ok = is_camshare(pid, "watchdog")
-    return ok, "watchdog UP pid=%d (one owner, restarts serve)" % pid, notes
+    for pid in find_camshare("watchdog"):
+        kill_pid(pid, notes, "watchdog (manual-only)")
+    return True, "watchdog OFF (manual only, no restart loop)", notes
 
 def acquire_lock(name):
     """Hold flock for process lifetime; return fd or None if another owner."""
@@ -166,21 +158,9 @@ def acquire_lock(name):
     return fd
 
 def watchdog_loop():
-    if acquire_lock("watchdog.lock") is None:
-        print("watchdog already owned — exiting duplicate", flush=True); return 0
-    write_pid("watchdog.pid", os.getpid())
-    while True:
-        try:
-            if not health(): ensure_serve()
-            if os.path.exists(os.path.join(DIR, "public.enabled")):
-                pid = pidfile_pid("tunnel.pid"); alive = False
-                if pid:
-                    try: os.kill(pid, 0); alive = True
-                    except Exception: alive = False
-                if not alive:
-                    budget_start(); ensure_tunnel([])
-        except Exception: pass
-        time.sleep(15)
+    # v3.9.4 MANUAL ONLY: watchdog disabled, exits immediately.
+    print("watchdog OFF (manual only) — start serve manually: cam-share start", flush=True)
+    return 0
 
 
 # ---- viewer sessions / dashboard (consent-first) ----
@@ -760,7 +740,7 @@ def parse_opts(a):
     return hours, (rest[0] if rest else "")
 def auto(a, want_text=False):
     hours, num = parse_opts(a); notes = []
-    print("[1/4] background serve + watchdog (stale cleanup, one owner)")
+    print("[1/4] background serve (manual, watchdog OFF)")
     ok, note, extra = ensure_serve()
     for n in extra: print("OK "+n)
     print(("OK " if ok else "")+note); notes += extra+[note]
@@ -840,15 +820,8 @@ def main(a):
         for l in lines: print(l)
         issues(lines[:3]); return 0
     if cmd == "prewarm":
-        ok, note, extra = ensure_serve(); print(note)
-        if not ok: return 2
-        ensure_watchdog()
-        base, okp, pnotes, route = auto_public()
-        for n in pnotes: print(n)
-        print("CAM_SHARE_RESULT public-verified=%s route=%s" % (okp, route))
-        print("OK prewarmed public route" if okp else
-              "WARN prewarm public not verified route=%s" % route)
-        return 0 if okp else 2
+        print("prewarm OFF (manual only) — run: cam-share public")
+        return 0
     if cmd == "public":
         base, ok, notes, route = auto_public()
         for n in notes: print(n)

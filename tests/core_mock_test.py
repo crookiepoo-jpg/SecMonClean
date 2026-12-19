@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.9.3 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.9.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.9.3", (ROOT/"version.txt").read_text().strip() == "3.9.3")
+check("version 3.9.4", (ROOT/"version.txt").read_text().strip() == "3.9.4")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.9.3"]:
+              "shellwatch.json","3.9.4"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.9.3", 'VERSION = "3.9.3"' in issues)
+check("issues version 3.9.4", 'VERSION = "3.9.4"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.9.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.9.3" and 'VERSION = "3.9.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.9.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.9.4" and 'VERSION = "3.9.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,7 +739,7 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.9.3 everywhere", (ROOT/"version.txt").read_text().strip()=="3.9.3" and 'VERSION = "3.9.3"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.9.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.9.4" and 'VERSION = "3.9.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
 # v3.7.3 cam-share text hang 113s/300s
@@ -762,8 +762,8 @@ _hl373=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_te
 _vs373=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
 _rem373=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 _pay373=(ROOT/"scripts/cam-share/cam-share").read_text()
-check("373 helper auto-heal before camshare", all(x in _app373 for x in ["healHelperForCamShare","autoConnectAt = 0L","startTermuxHelper()"]) and _app373.index("healHelperForCamShare()\n        camShareBusy")>0)
-check("373 prewarm one tap instant", all(x in _app373 for x in ["prewarmCamShare","pendingCamShareText","prewarmed link, instant","Messages will open"]) and "state.prewarmCamShare()" in _vs373 and "One tap: enter number" in _vs373)
+check("373 helper manual-only camshare", "healHelperForCamShare" in _app373 and "MANUAL ONLY: no auto-heal" in _app373)
+check("373 prewarm manual-only", "prewarm off (manual only)" in _app373 and "state.prewarmCamShare()" not in _vs373)
 check("373 priority no pileup", "jobPriority" in _hl373 and "effectivePriority" in _br373 and "superseded by $label" in _br373)
 check("373 caps 200/20", "CAMSHARE_TIMEOUT_SEC = 200" in _hl373 and "CAMSHARE_QUEUE_TIMEOUT_SEC = 20" in _hl373 and "queueTimeoutFor" in _br373)
 check("373 remote one ssh warm", all(x in _rem373 for x in ["ControlMaster=auto","cam-share-payload-hash","hash ssh skipped","ConnectTimeout=3"]) and "ssh -o ConnectTimeout=4" not in _rem373)
@@ -800,7 +800,7 @@ _all376="\n".join(f.read_text(errors="replace") for f in ROOT.rglob("*")
 check("376 shell clipboard-set cam link only",
       _all376.count("termux-clipboard-set")==3
       and _all376.count('printf \'%s\' "$LINK" | termux-clipboard-set')==3)
-check("377 version 3.9.3", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("377 version 3.9.4", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 # v3.9.2 float drag unlock + BLE grouping/filter
 _fc377=(ROOT/"app/src/main/java/com/example/secmon/core/FloatCam.kt").read_text()
@@ -819,7 +819,7 @@ _pt378=(ROOT/"app/src/test/java/com/example/secmon/PureLogicTest.kt").read_text(
 check("378 float clampW 260", "assertEquals(260, FloatCamLogic.clampW(10, 1080))" in _ct378)
 check("378 ble faint group + strong individual", "-90 - it % 5" in _ct378 and 'strong.count { it.label == "Apple beacon"' in _ct378)
 check("378 imei luhn digit", 'imeiLuhnValid("490154203237617")' in _pt378 and 'assertFalse(Geo.imeiLuhnValid("490154203237618"))' in _pt378)
-check("378 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("378 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 # v3.9.2 repeat notifications stop
 _nt379=(ROOT/"app/src/main/java/com/example/secmon/core/Notify.kt").read_text()
@@ -837,7 +837,7 @@ check("380 run big filled + keyboard dismiss", "▶ Run command" in _ex380 and "
 check("380 ime padding + clearance", ".imePadding()" in _ex380 and ".imePadding()" in _ma380 and "height(120.dp)" in _ex380)
 check("380 banner capped dismissible", "maxLines = 2" in _ma380 and 'state.actionFeedback = ""' in _ma380)
 check("380 chip touch 48", "heightIn(min = 48.dp)" in _th380)
-check("380 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("380 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 
 # v3.9.2 Bridge pipeline v2 overhaul
@@ -856,17 +856,17 @@ check("381 unified lock", ".core-helper.lock" in _tb381 and ".core-helper122" no
 check("381 watcher 250ms change-only", "delay(250)" in _as381 and "lastPublish" in _as381 and "bridge.isHelperAlive()" in _as381)
 check("381 no clipboard in helper", "termux-clipboard-set" not in _tb381)
 check("381 unit asserts", "bridgePipelineV2" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("381 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("381 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 # v3.9.2 cam-share Text link function (PTY tunnel + cold budget)
 _pay382=(ROOT/"scripts/cam-share/cam-share").read_text()
 _rem382=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 check("382 tunnel PTY unbuffered URL", '"-tt"' in _pay382 and "cloudflared" in _pay382 and "line_buffering=True" in _pay382)
 check("382 cold budget 80 cap 190", 'CAM_SHARE_BUDGET_SEC", "80"' in _pay382 and "CAM_SHARE_BUDGET_SEC=80" in _rem382 and " 190 2>&1" in _rem382)
-check("382 watchdog keeps public tunnel", "public.enabled" in _pay382 and "ensure_tunnel([])" in _pay382)
+check("382 watchdog off manual-only", "watchdog OFF (manual only" in _pay382 and "ensure_tunnel([])" not in _pay382)
 check("382 no verde clipboard stall", 'CAM_SHARE_CLIP' in _pay382 and "CAM_SHARE_NO_CLIP=1" in _rem382)
 check("382 verify patient 503", "tries=8" in _pay382 and "cam-share-verify" in _pay382)
-check("382 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("382 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 
 # v3.9.2 professional architecture (everything except mini-PC)
@@ -891,15 +891,15 @@ check("390 unit asserts", "proArchitectureLogic" in
       (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("390 no clipboard in pro", "setPrimaryClip" not in _pa390
       and "termux-clipboard-set" not in _pa390)
-check("390 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("390 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 # v3.9.2 unit-test fixes: camShareLogic:786 + proArchitectureLogic:1024
 _t391=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("391 camshare queue cap 20", "assertEquals(20, HelperLogic.queueTimeoutFor" in _t391)
 check("391 camshare run cap 200", "assertEquals(200, HelperLogic.runTimeoutFor" in _t391
       and 'progressLine(9).contains("200s")' in _t391)
-check("391 deploy mismatch fails", 'deployVerdict("core-v3.9.3.zip", "3.9.0", false)' in _t391)
-check("391 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("391 deploy mismatch fails", 'deployVerdict("core-v3.9.4.zip", "3.9.0", false)' in _t391)
+check("391 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
 # v3.9.2 cam-share public tunnel: cloudflared auto-install on verde
 _cs392=(ROOT/"scripts/cam-share/cam-share").read_text()
@@ -916,9 +916,9 @@ check("392 caps install+tunnel", " 190 2>&1" in _rm392
       and "TIMEOUT_SEC = 200" in (ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text())
 check("392 payload ver 1.8.0", 'VER = "1.8.0"' in _cs392)
 check("392 no clipboard in tunnel fix", "termux-clipboard-set" not in _cs392.split("def ensure_cloudflared")[1].split("def auto_public")[0])
-check("392 version", (ROOT/"version.txt").read_text().strip()=="3.9.3")
+check("392 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
 
-# v3.9.3 cloudflared install ladder + pinggy + Cam website lane
+# v3.9.4 cloudflared install ladder + pinggy + Cam website lane
 _pay393=(ROOT/"scripts/cam-share/cam-share").read_text()
 _cs393=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
 _as393=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
@@ -969,9 +969,30 @@ check("393 unit asserts", "cam website lane" in
 check("393 no clipboard in ladder lane", "termux-clipboard-set" not in
       _pay393.split("def ensure_cloudflared")[1].split("def auto_public")[0]
       and "setPrimaryClip" not in _cs393)
-check("393 version", (ROOT/"version.txt").read_text().strip()=="3.9.3"
-      and 'VERSION = "3.9.3"' in
+check("393 version", (ROOT/"version.txt").read_text().strip()=="3.9.4"
+      and 'VERSION = "3.9.4"' in
       (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+
+# v3.9.4 MANUAL ONLY: cam repair + connect auto loops stopped
+_app394=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_hl394=(ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text()
+_main394=(ROOT/"app/src/main/java/com/example/secmon/ui/MainActivity.kt").read_text()
+_home394=(ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text()
+_vs394=(ROOT/"app/src/main/java/com/example/secmon/ui/VerdeScreen.kt").read_text()
+_pay394=(ROOT/"scripts/cam-share/cam-share").read_text()
+check("394 manual logic flags", all(x in _hl394 for x in ["object ManualLoopsLogic","AUTO_CAM_REPAIR = false","AUTO_CONNECT = false","AUTO_PREWARM = false","LIVE_LOOP = false","WATCHDOG_RESTART = false"]))
+check("394 no cam auto-repair retry", "Cam auto-repair\")" not in _app394 and "autoRepair: Boolean = false" in _app394 and "delay(15000); verdeConnect" not in _app394)
+check("394 cam manual one pass", "Cam repair (manual)" in _app394)
+check("394 connect manual one pass", "Connect (manual, one pass)" in _app394 and "Connect restart" not in _app394)
+check("394 no launch auto-connect", "state.autoConnectBridge()" not in _main394)
+check("394 no home live loop", "while (true) { delay(15000); state.runLive() }" not in _home394)
+check("394 no verde auto loops", "state.prewarmCamShare()" not in _vs394 and "state.verdeConnect()" not in _vs394.split("LaunchedEffect(Unit)")[1].split("LaunchedEffect(seg")[0] and "delay(15000); state.verdeRefresh()" not in _vs394)
+check("394 enqueue no auto-connect", "if (!bridge.isHelperAlive()) autoConnectBridge()" not in _app394)
+check("394 cam-share watchdog killed", "watchdog OFF (manual only" in _pay394 and "prewarm OFF (manual only)" in _pay394)
+check("394 unit asserts", "manualOnlyLoops394" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+check("394 version", (ROOT/"version.txt").read_text().strip()=="3.9.4")
+
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
+

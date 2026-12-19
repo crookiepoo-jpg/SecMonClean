@@ -1,4 +1,4 @@
-## v3.9.3 — cloudflared install ladder + pinggy + Cam website
+## v3.9.4 — cloudflared install ladder + pinggy + Cam website
 Payload v1.8.0: pkg log captured (tail in WARN) → official binary arch-mapped ~/bin --version verified; pinggy between cloudflared and localhost.run/serveo; per-provider caps; DIAG arch/dns/outbound on failure. Cam website button + Exec cam-site lane allowlist site|public|status, PENDING names cam-site-v1.1.0.zip. Pair cam-site v1.1.0 + core-tools v1.4.2.
 
 ## v3.9.2 — cam-share public tunnel fix (cloudflared)

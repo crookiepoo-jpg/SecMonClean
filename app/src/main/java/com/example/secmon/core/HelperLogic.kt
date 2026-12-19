@@ -6,8 +6,25 @@ package com.example.secmon.core
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
+/** v3.9.4 MANUAL ONLY: cam repair + connect never run on their
+ *  own. No auto-repair retry, no launch auto-connect, no prewarm,
+ *  no live/refresh loops, no watchdog restart. Every cam/connect
+ *  action is one explicit tap/command, single-shot. */
+object ManualLoopsLogic {
+    const val AUTO_CAM_REPAIR = false
+    const val AUTO_CONNECT = false
+    const val AUTO_PREWARM = false
+    const val LIVE_LOOP = false
+    const val WATCHDOG_RESTART = false
+    const val CAM_DOWN_HINT =
+        "Cam down — manual only: tap Cam, one repair pass, or run: core repair"
+    const val HELPER_DOWN_HINT =
+        "Helper not polling — manual only: tap Connect or run: core bridge repair"
+    fun autoAllowed(kind: String): Boolean = false
+}
+
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.9.3"
+    const val BRIDGE_VERSION = "3.9.4"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds
@@ -103,7 +120,7 @@ object HelperLogic {
     fun toastLine(label: String, phase: String): String = when (phase) {
         "QUEUED", "RUNNING" -> "▶ $label running in Termux…"
         "DONE" -> "✓ $label done — result on card + ISSUES copied"
-        "STALE" -> "⚠ $label: helper not polling — tap Auto-connect, retry"
+        "STALE" -> "⚠ $label: helper not polling — manual: tap Connect, retry"
         else -> "✗ $label failed — reason on card + ISSUES copied"
     }
     /** Duplicate-tap guard: same label already queued/running = do not
@@ -123,7 +140,7 @@ object HelperLogic {
                 output: String, waitedSec: Long,
                 runTimeoutSec: Int = RUN_TIMEOUT_SEC): String = when (phase) {
         "QUEUED" -> "$label QUEUED $id · helper poll ${waitedSec}s/" +
-            "${queueTimeoutFor(label)}s — auto-healing helper, if stuck: $HELPER_CMD"
+            "${queueTimeoutFor(label)}s — manual only, if stuck: $HELPER_CMD"
         "RUNNING" -> "$label RUNNING $id in Termux · ${waitedSec}s/" +
             "${runTimeoutSec}s"
         "DONE" -> "$label DONE $id exit=${exit ?: 0} — ${outputTail(output)}"
@@ -169,7 +186,7 @@ object HelperLogic {
             "Samsung A42 bridge " + st(samsungAlive) +
                 " (default route, CORE 127.0.0.1:47821 + helper)" +
                 if (samsungAlive) "" else
-                    " fix: tap Auto-connect, run helper: " + HELPER_CMD,
+                    " fix: manual tap Connect, run helper: " + HELPER_CMD,
             "verde bridge " + st(verdeNode == true || verdeSsh == true) +
                 " (relay fallback, cam-ssh tunnel 127.0.0.1:18788 / ssh :8022 tailnet)" +
                 if (verdeNode == true || verdeSsh == true) "" else
@@ -177,7 +194,7 @@ object HelperLogic {
             "BeyondTV5 TV bridge " + st(tvSsh == true || tvAgent == true) +
                 " (relay fallback, SimpleSSHD :2222 / Termux :8022)" +
                 if (tvSsh == true || tvAgent == true) "" else
-                    " fix: core repair")
+                    " fix: manual core repair")
     }
     fun doctorLines(running: Boolean, lastSeenMs: Long, nowMs: Long,
                     verdeNode: Boolean?, verdeSsh: Boolean?,
