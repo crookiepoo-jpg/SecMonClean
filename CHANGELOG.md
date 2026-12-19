@@ -1,3 +1,6 @@
+## v3.9.9 — compile fix MainActivity:267
+- Removed try/catch around SecMonApp composable (Compose forbids it); startup failures still CrashFallback, composition crashes logged by CrashGuard uncaught handler. No clipboard, manual-only kept.
+
 ## v3.9.8 — crash guards + full ops audit overhaul
 CORE crashed with no evidence. CrashGuard installed first in MainActivity, both float services and both widget providers: uncaught handler writes redacted filesDir/crash.log + last_crash.txt (capped 64KB, secrets redacted) before delegating. Startup AppState failure and Compose failure degrade to a readable CrashFallback with the logged cause. Widget/background foreground-service starts, overlay-settings opens, overlay window adds, bridge socket handles, scan FGS start and every coroutine scope (AppState/pentest/scanner/floats) are guarded — one failure = WARN/logged, never a dead app. Exec `crash log` shows last crash. Full ops audit (user-authorized): OpsAuditLogic every lane one owner/best route + retired list (reverse tunnels, LAN fallback, auto loops, duplicate watchdogs, guard/conceal autostart, old MCP, previous zips, clipboard/repeat notify); Exec `ops audit` local report + queues `core pro audit`. No clipboard ISSUES, no repeat notifications, manual-only cam/connect, conceal/guard deferred, ADB flag-only.
 

@@ -258,16 +258,15 @@ fun SecMonApp(state: AppState) {
     }
 }
 
-/** v3.9.8: composition crash degrades to a readable fallback with
- *  the logged cause instead of a dead app. No clipboard copy. */
+/** v3.9.9: Compose forbids try/catch around composable calls
+ *  (compile error MainActivity:267 in v3.9.8). Startup/AppState
+ *  failures already degrade to CrashFallback in onCreate; a
+ *  composition crash propagates to CrashGuard's uncaught handler,
+ *  which logs the redacted cause to crash.log before Android's
+ *  handler runs. No clipboard copy, no auto-repair loop. */
 @Composable
 fun CrashBoundary(state: AppState) {
-    var err by remember { mutableStateOf<String?>(null) }
-    if (err != null) { CrashFallback(err!!); return }
-    try { SecMonApp(state) } catch (t: Throwable) {
-        com.example.secmon.core.CrashGuard.log(state.appCtxForCrash(), "compose", t)
-        err = com.example.secmon.core.CrashLogic.headline("compose", t)
-    }
+    SecMonApp(state)
 }
 
 @Composable
