@@ -1102,4 +1102,28 @@ class CoreLogicTest {
         assertEquals(null, ProArchLogic.shellCommand("reconcile; rm -rf /"))
         assertEquals(null, ProArchLogic.shellCommand("deploy check /etc/passwd"))
     }
+
+    @Test fun crashGuard398() {
+        val e = IllegalStateException("token=abc123 boom")
+        val f = CrashLogic.format("widget", e, 0L)
+        assertTrue(f.contains("CRASH widget IllegalStateException"))
+        assertFalse(f.contains("abc123"))
+        assertTrue(CrashLogic.headline("float", e).contains("[redacted]"))
+        assertEquals(CrashLogic.MAX_LOG_BYTES,
+            CrashLogic.cap("x".repeat(CrashLogic.MAX_LOG_BYTES + 500)).length)
+        assertTrue(CrashLogic.lastLine(f).contains("CRASH widget"))
+    }
+    @Test fun opsAudit398() {
+        assertEquals(9, OpsAuditLogic.LANES.size)
+        assertTrue(OpsAuditLogic.duplicateOwners().isEmpty())
+        assertTrue(OpsAuditLogic.RETIRED.any { it.contains("reverse SSH") })
+        assertTrue(OpsAuditLogic.verdict(8, 8, "").startsWith("OK"))
+        assertTrue(OpsAuditLogic.verdict(8, 8, "CRASH x").startsWith("WARN"))
+        assertTrue(OpsAuditLogic.verdict(5, 8, "").startsWith("FAIL"))
+        val r = OpsAuditLogic.report(emptyMap(), false, "")
+        assertTrue(r.contains("one owner") || r.contains("owner="))
+        assertTrue(r.contains("manual-only"))
+        assertEquals("core pro audit", ProArchLogic.shellCommand("audit"))
+        assertEquals(null, ProArchLogic.shellCommand("audit; rm -rf /"))
+    }
 }

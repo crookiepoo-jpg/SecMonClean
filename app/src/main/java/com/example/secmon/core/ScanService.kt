@@ -9,6 +9,8 @@ import androidx.core.app.NotificationCompat
 class ScanService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        CrashGuard.install(this)
+        return CrashGuard.guard(this, "scan-service", START_NOT_STICKY) {
         val ch = NotificationChannel("scan", "SecMon scanning", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         val n = NotificationCompat.Builder(this, "scan")
@@ -17,6 +19,6 @@ class ScanService : Service() {
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).build()
         startForeground(1, n)
-        return START_STICKY
+        START_STICKY }
     }
 }

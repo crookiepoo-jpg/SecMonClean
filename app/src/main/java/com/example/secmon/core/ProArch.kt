@@ -33,7 +33,8 @@ object ProArchLogic {
         "tailscale", "pro doctor", "pro reconcile", "pro reconcile --check",
         "pro acl", "pro ssh", "pro ssh harden", "pro metrics",
         "pro bind", "pro secrets", "pro secrets --fix",
-        "pro deploy list", "pro snapshot", "pro rollback", "pro backup")
+        "pro deploy list", "pro snapshot", "pro rollback", "pro backup",
+        "pro audit", "ops audit", "crash log")
 
     fun summary(): String =
         "TAILSCALE MAX (no mini-PC): Samsung=admin outbound · verde=node · TV=client · muse=MCP/SSH\n" +
@@ -128,7 +129,7 @@ object ProArchLogic {
     fun shellCommand(argRaw: String): String? {
         val arg = argRaw.trim().lowercase()
         if (arg in setOf("tailscale", "ts", "mesh")) return "core tailscale"
-        val fixed = setOf("doctor", "init", "acl", "ssh", "ssh harden",
+        val fixed = setOf("doctor", "audit", "init", "acl", "ssh", "ssh harden",
             "reconcile", "reconcile --check", "metrics", "bind",
             "secrets", "secrets --fix", "deploy list", "snapshot",
             "rollback", "backup")
@@ -144,5 +145,64 @@ object ProArchLogic {
                 return "core pro rollback $id"
         }
         return null
+    }
+}
+
+/** v3.9.8 FULL OPS AUDIT (user-authorized overhaul): every lane,
+ *  one owner, best route, retire list. Pure logic; CORE renders it
+ *  locally (Exec `ops audit`) and queues `core pro audit` for the
+ *  Termux-side half. Manual-only, no clipboard, no repeat notify,
+ *  guard lane deferred, ADB flag-only. */
+object OpsAuditLogic {
+    data class Lane(val name: String, val owner: String,
+                    val route: String, val required: Boolean)
+    val LANES = listOf(
+        Lane("samsung-admin", "CORE+core-tools", "outbound-only ACL", true),
+        Lane("bridge-helper", "core-tools boot", "127.0.0.1:47821 longpoll", true),
+        Lane("cam-tunnel", "core cam (manual)", "127.0.0.1:18788 ssh->verde", true),
+        Lane("verde-ssh-web", "verde Termux", "tailnet 8022/8080", true),
+        Lane("tv-sshd", "tv-sshd watchdog", "tailnet 8022 + SimpleSSHD 2222", true),
+        Lane("mcp", "termux-mcp-ts (manual)", "muse->samsung tcp:8795 only", false),
+        Lane("cam-site-public", "cam-site (manual)", "https tunnel, EULA gate", false),
+        Lane("homedroid", "verde app", "tailnet :8800, ssh 18022", false),
+        Lane("crash-log", "CrashGuard", "filesDir/crash.log redacted", true))
+    val RETIRED = listOf(
+        "reverse SSH tunnels (ACL-dead)",
+        "LAN control fallback (tailnet-only)",
+        "cam/connect auto-repair + auto-connect loops (manual-only)",
+        "duplicate watchdogs (one owner per lane)",
+        "guard autostart (deferred lane)",
+        "old termux-mcp :8789 (replaced :8795)",
+        "previous-edition zips (ops-prune delete-old-zips)",
+        "automatic ISSUES clipboard + repeat notifications")
+    /** One owner per function: duplicate owners = functions
+     *  bumping heads (two watchdogs/healers fighting). */
+    fun duplicateOwners(): List<String> =
+        LANES.groupBy { it.owner }.filterValues { it.size > 1 }.keys.toList()
+    fun verdict(requiredUp: Int, requiredTotal: Int,
+                lastCrash: String): String = when {
+        requiredUp >= requiredTotal && lastCrash.isBlank() ->
+            "OK ops audit $requiredUp/$requiredTotal required lanes up, no crash logged"
+        requiredUp >= requiredTotal ->
+            "WARN ops audit $requiredUp/$requiredTotal up; last crash: $lastCrash"
+        else ->
+            "FAIL ops audit $requiredUp/$requiredTotal required lanes up — core repair (manual)"
+    }
+    fun report(open: Map<String, Boolean>, helperAlive: Boolean,
+               lastCrash: String): String {
+        val req = ProArchLogic.DESIRED.filter { it.required }
+        val up = req.count { open[it.name] == true }
+        val lines = mutableListOf(verdict(up, req.size, lastCrash))
+        LANES.forEach { l ->
+            lines += (if (l.required) "REQ " else "OPT ") + l.name +
+                " owner=" + l.owner + " route=" + l.route }
+        lines += "owners unique=" + (duplicateOwners().isEmpty()) +
+            " lanes=" + LANES.size
+        lines += "helper=" + if (helperAlive) "CONNECTED" else
+            "PENDING (tap Connect, manual)"
+        lines += "retired: " + RETIRED.joinToString("; ")
+        lines += "rules: manual-only cam/connect · no clipboard ISSUES · " +
+            "change-only notify · guard lane deferred · ADB flag-only"
+        return lines.joinToString("\n")
     }
 }

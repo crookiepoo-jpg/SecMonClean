@@ -28,10 +28,14 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (::state.isInitialized) { state.scanner.startBle(); state.refresh() }
+        if (::state.isInitialized) com.example.secmon.core.CrashGuard.guard(
+                this, "perms", Unit) { state.scanner.startBle(); state.refresh() }
     }
     override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent); setIntent(intent); handleDeepLink(intent)
+        super.onNewIntent(intent); setIntent(intent)
+        com.example.secmon.core.CrashGuard.install(this)
+        com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
+            handleDeepLink(intent) }
     }
     /** Token inject compatibility: core://connect?token=… and legacy
      *  verdeportal://connect?token=… Token saved encrypted, never shown. */
@@ -76,7 +80,8 @@ class MainActivity : ComponentActivity() {
             // v3.7.1 NFC reader live: all techs + NDEF text/URI read +
             // armed own-tag write. SKIP_NDEF_CHECK off so NDEF is parsed.
             android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
-                { tag -> handleNfcTag(tag) },
+                { tag -> com.example.secmon.core.CrashGuard.guard(this, "nfc", Unit) {
+                    handleNfcTag(tag) } },
                 android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or
                 android.nfc.NfcAdapter.FLAG_READER_NFC_F or android.nfc.NfcAdapter.FLAG_READER_NFC_V or
                 android.nfc.NfcAdapter.FLAG_READER_NFC_BARCODE,
@@ -149,13 +154,22 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        state = AppState(this)
+        // v3.9.8 crash guard first: log capture before anything risky.
+        com.example.secmon.core.CrashGuard.install(this)
+        val bootErr = runCatching { state = AppState(this) }.exceptionOrNull()
+        if (bootErr != null) {
+            com.example.secmon.core.CrashGuard.log(this, "startup", bootErr)
+            setContent { CrashFallback(
+                com.example.secmon.core.CrashGuard.lastCrash(this)) }
+            return
+        }
         // Plug-and-play: wizard asks one-by-one with why; no permission blast on first run.
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
         // v3.9.7 MANUAL ONLY: no launch auto-connect; tap Connect.
         if (state.scanning) state.updateScanning(true)
-        handleDeepLink(intent)
-        setContent { SecMonApp(state) }
+        com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
+            handleDeepLink(intent) }
+        setContent { CrashBoundary(state) }
     }
 }
 
@@ -241,5 +255,30 @@ fun SecMonApp(state: AppState) {
                 }
             }
         }
+    }
+}
+
+/** v3.9.8: composition crash degrades to a readable fallback with
+ *  the logged cause instead of a dead app. No clipboard copy. */
+@Composable
+fun CrashBoundary(state: AppState) {
+    var err by remember { mutableStateOf<String?>(null) }
+    if (err != null) { CrashFallback(err!!); return }
+    try { SecMonApp(state) } catch (t: Throwable) {
+        com.example.secmon.core.CrashGuard.log(state.appCtxForCrash(), "compose", t)
+        err = com.example.secmon.core.CrashLogic.headline("compose", t)
+    }
+}
+
+@Composable
+fun CrashFallback(detail: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp)) {
+        Text("CORE recovered from a crash", fontSize = 22.sp,
+            fontWeight = FontWeight.Bold)
+        Text(detail.ifBlank { "cause logged to crash.log" },
+            fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Close and reopen CORE. Log: app files crash.log " +
+            "(Exec: crash log). No auto-repair loop was started.",
+            fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
     }
 }

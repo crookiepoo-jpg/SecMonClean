@@ -76,16 +76,19 @@ object FloatCam {
     const val ACTION_EXPAND = "com.example.secmon.FLOAT_CAM_EXPAND"
     fun canOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
     fun overlaySettings(ctx: Context) {
+        CrashGuard.guard(ctx, "float-cam-overlay-settings", Unit) {
         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:" + ctx.packageName))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     /** Returns status line; opens overlay settings if permission missing. */
     fun start(ctx: Context): String {
         if (!canOverlay(ctx)) { overlaySettings(ctx)
             return "WARN overlay permission needed — allow CORE Display over other apps, then Float cam again" }
-        ctx.startForegroundService(Intent(ctx, FloatCamService::class.java))
-        return "OK floating verde cam starting via tunnel 127.0.0.1:18788"
+        return CrashGuard.guard(ctx, "float-cam-start",
+            "WARN float-cam start blocked by Android — open CORE and tap again (logged)") {
+            ctx.startForegroundService(Intent(ctx, FloatCamService::class.java))
+            "OK float-cam starting" }
     }
     fun stop(ctx: Context): String {
         ctx.stopService(Intent(ctx, FloatCamService::class.java))
@@ -97,7 +100,8 @@ object FloatCam {
 }
 
 class FloatCamService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main +
+        CrashGuard.handler(this, "float-cam-scope"))
     private var wm: WindowManager? = null
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
@@ -117,13 +121,16 @@ class FloatCamService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashGuard.install(this)
         mode = prefs.getString("mode", "balanced") ?: "balanced"
-        startForegroundCompat()
+        CrashGuard.guard(this, "float-cam-fgs", Unit) { startForegroundCompat() }
         if (!FloatCam.canOverlay(this)) {
             copyIssues("WARN overlay permission missing fix: CORE Verde tab Float cam allow Display over other apps")
             stopSelf(); return
         }
-        showWindow()
+        val shown = CrashGuard.guard(this, "float-cam-window", false) {
+            showWindow(); true }
+        if (!shown) { stopSelf(); return }
         prefs.edit().putBoolean("running", true).apply()
         updateWidgets()
         startPolling()
@@ -434,17 +441,21 @@ class FloatCamService : Service() {
  *  screen, survives reboot as a widget; float restarts on tap). */
 class VerdeCamWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        for (id in ids) update(ctx, mgr, id)
+        CrashGuard.install(ctx)
+        for (id in ids) CrashGuard.guard(ctx, "float-cam-widget", Unit) {
+            update(ctx, mgr, id) }
     }
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
+        CrashGuard.install(ctx)
+        CrashGuard.guard(ctx, "float-cam-widget-tap", Unit) {
         if (intent.action == FloatCam.ACTION_TOGGLE) {
             if (FloatCam.running(ctx)) FloatCam.stop(ctx) else FloatCam.start(ctx)
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(
                 ComponentName(ctx, VerdeCamWidgetProvider::class.java))
             for (id in ids) update(ctx, mgr, id)
-        }
+        } }
     }
     companion object {
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {

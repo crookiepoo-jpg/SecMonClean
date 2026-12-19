@@ -137,15 +137,18 @@ object StatusFloat {
     private const val PREFS = "status_float"
     fun canOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
     fun overlaySettings(ctx: Context) {
+        CrashGuard.guard(ctx, "status-float-overlay-settings", Unit) {
         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:" + ctx.packageName))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     fun start(ctx: Context): String {
         if (!canOverlay(ctx)) { overlaySettings(ctx)
             return "WARN overlay permission needed — allow CORE Display over other apps, then STATUS FLOAT again" }
-        ctx.startForegroundService(Intent(ctx, StatusFloatService::class.java))
-        return "OK floating status starting — Samsung/verde/TV/Bridge/cam"
+        return CrashGuard.guard(ctx, "status-float-start",
+            "WARN status-float start blocked by Android — open CORE and tap again (logged)") {
+            ctx.startForegroundService(Intent(ctx, StatusFloatService::class.java))
+            "OK status-float starting" }
     }
     fun stop(ctx: Context): String {
         ctx.stopService(Intent(ctx, StatusFloatService::class.java))
@@ -191,7 +194,8 @@ object StatusFloat {
 }
 
 class StatusFloatService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main +
+        CrashGuard.handler(this, "status-float-scope"))
     private var wm: WindowManager? = null
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
@@ -210,12 +214,15 @@ class StatusFloatService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundCompat()
+        CrashGuard.install(this)
+        CrashGuard.guard(this, "status-float-fgs", Unit) { startForegroundCompat() }
         if (!StatusFloat.canOverlay(this)) {
             copyIssues("WARN overlay permission missing fix: CORE Home STATUS FLOAT allow Display over other apps")
             stopSelf(); return
         }
-        showWindow()
+        val shown = CrashGuard.guard(this, "status-float-window", false) {
+            showWindow(); true }
+        if (!shown) { stopSelf(); return }
         prefs.edit().putBoolean("running", true).apply()
         StatusFloat.updateWidgets(this)
         startPolling()
@@ -482,15 +489,19 @@ class StatusFloatService : Service() {
  *  opens CORE. Lines refresh from overlay/Home probes (snapshot). */
 class StatusWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        for (id in ids) update(ctx, mgr, id)
+        CrashGuard.install(ctx)
+        for (id in ids) CrashGuard.guard(ctx, "status-float-widget", Unit) {
+            update(ctx, mgr, id) }
     }
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
+        CrashGuard.install(ctx)
+        CrashGuard.guard(ctx, "status-float-widget-tap", Unit) {
         if (intent.action == StatusFloat.ACTION_TOGGLE) {
             if (StatusFloat.running(ctx)) StatusFloat.stop(ctx)
             else StatusFloat.start(ctx)
             StatusFloat.updateWidgets(ctx)
-        }
+        } }
     }
     companion object {
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {

@@ -40,7 +40,8 @@ import android.provider.Settings
 
 /** All discovery in one place. Each source reports honest status; failures are data, not silence. */
 class Scanner(private val ctx: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
+        CrashGuard.handler(ctx, "scanner"))
     @Volatile var signals: List<Signal> = emptyList(); private set
     @Volatile var statuses: List<SourceStatus> = emptyList(); private set
     private var bleCallback: ScanCallback? = null

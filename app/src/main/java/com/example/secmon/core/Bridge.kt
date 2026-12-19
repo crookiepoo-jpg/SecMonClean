@@ -174,9 +174,12 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                 server = ss
                 while (!ss.isClosed) {
                     val client = ss.accept()
-                    launch { handle(client) }
+                    launch { runCatching { handle(client) }.onFailure {
+                        lastError = "bridge handle " + it.javaClass.simpleName +
+                            ": " + (it.message ?: "") } }
                 }
-            }.onFailure { lastError = it.message ?: "bridge failed"; server = null }
+            }.onFailure { if (server?.isClosed != true)
+                    lastError = it.message ?: "bridge failed"; server = null }
         }
     }
     fun stop() {

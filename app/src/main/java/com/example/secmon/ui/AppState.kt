@@ -253,7 +253,8 @@ class AppState(ctx: Context) {
     private var meshCheckedAt = 0L
     private var wanFetchedAt = 0L // v2.6 WAN cache
     private var meshBusy = false
-    private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main +
+        com.example.secmon.core.CrashGuard.handler(ctx, "appstate"))
     fun verdeConnect(token: String? = null, autoRepair: Boolean = false) {
         if (verdeBusy) { verdeState = verdeState.copy(banner =
             "Verde busy — current connect/command still running, wait for verdict")
@@ -432,7 +433,8 @@ class AppState(ctx: Context) {
     var pentestScopeConfirmed by mutableStateOf(false)
     var pentestProgress by mutableStateOf(0.0)
     var pentestStartedAt by mutableStateOf(0L)
-    private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val pentestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main +
+        com.example.secmon.core.CrashGuard.handler(ctx, "pentest"))
     // v2.14 Mesh Security: detection + containment, one owner (mesh-guard)
     var guardRows by mutableStateOf<List<GuardRow>>(emptyList())
     var guardRunning by mutableStateOf(false)
@@ -793,6 +795,7 @@ class AppState(ctx: Context) {
             FtpLogic.summary(ftpRows) else "FTP export FAILED: Downloads not writable"
     }
     private val appCtx = ctx.applicationContext
+    fun appCtxForCrash(): android.content.Context = appCtx
 
     fun refresh() {
         scanner.scanOnce {
@@ -826,7 +829,8 @@ class AppState(ctx: Context) {
         if (on) requestRadioPerms()
         scanning = on; store.scanOn = on
         val intent = Intent(appCtx, ScanService::class.java)
-        if (on) { appCtx.startForegroundService(intent); scanner.startBle(); refresh() }
+        if (on) { com.example.secmon.core.CrashGuard.guard(appCtx, "scan-fgs", Unit) {
+                appCtx.startForegroundService(intent) }; scanner.startBle(); refresh() }
         else { appCtx.stopService(intent); scanner.stopBle() }
         store.log("scan", if (on) "scanning on" else "scanning off")
     }
@@ -1830,6 +1834,17 @@ class AppState(ctx: Context) {
                 runConsole(cmd.removePrefix("core "))
             cmd == "core issues" -> copyLastIssues()
             cmd == "core doctor" -> bridgeDoctor()
+            cmd == "ops audit" || cmd == "core ops audit" ||
+                cmd == "audit ops" -> {
+                val open = ProArchLogic.DESIRED.associate { d ->
+                    d.name to (meshVerdeSsh == true || d.name == "samsung-bridge" && bridge.running) }
+                OpsAuditLogic.report(open, bridge.isHelperAlive(),
+                    com.example.secmon.core.CrashGuard.lastCrash(appCtx)) +
+                    "\n" + enqueueRemedy("core pro audit", "Ops audit")
+            }
+            cmd == "crash log" || cmd == "core crash" ->
+                com.example.secmon.core.CrashGuard.lastCrash(appCtx)
+                    .ifBlank { "OK no crash logged (crash.log empty)" }
             cmd == "pro" || cmd == "core pro" || cmd == "arch" ->
                 ProArchLogic.summary()
             cmd.startsWith("pro ") || cmd.startsWith("core pro ") -> {
