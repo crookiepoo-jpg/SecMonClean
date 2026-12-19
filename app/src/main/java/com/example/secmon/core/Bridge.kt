@@ -1,20 +1,31 @@
 package com.example.secmon.core
 
+import android.util.Base64
 import com.example.secmon.data.Store
 import kotlinx.coroutines.*
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Straight Termux bridge. Localhost only, paired token, full native shell syntax
- * executed by scripts/termux-bridge.sh polling this server.
- * Protocol (one line in, lines out): "<token> <command>"
- *   shell poll            -> "JOB <id>" + command via shared file, or "NONE"
- *   shell done <id> <exit>-> records completion, output read from shared file
- *   ping                  -> "PONG"
+ * CORE <-> Termux Bridge, pipeline v2 (v3.8.1 overhaul).
+ * Localhost only, paired token (constant-time compare).
+ * Old pipeline soft spots: helper slept 2s between polls, ONE serial
+ * lane (long scan blocked cam-share), command/output via shared
+ * files only at job end, unbounded job list, no metrics.
+ * v2: `shell pollwait <ms> any|urgent` long-poll — server holds the
+ * request and wakes it the instant a job is enqueued (dispatch
+ * ~0ms). Helper runs 3 lanes, 3rd reserved urgent. `JOB2` carries
+ * prio/timeout/label/cmd inline base64 (no shared-file race).
+ * `shell chunk <id> <b64>` streams output live (CANCELLED reply =
+ * kill), `shell done2` finishes without file read, `shell metrics`
+ * reports counters/averages. Legacy `shell poll`/`shell done`
+ * (cmd.txt/out.txt) kept: old helpers keep working, new helper
+ * falls back fast-poll against old CORE.
  */
 class Bridge(private val store: Store, private val sharedDir: File, private val scanner: Scanner? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -24,11 +35,42 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     @Volatile var lastError: String = ""; private set
     val running: Boolean get() = server != null
 
+    // pipeline metrics (lock-free counters)
+    private val seqGen = AtomicLong(0)
+    private val mEnqueued = AtomicLong(0); private val mDispatched = AtomicLong(0)
+    private val mDone = AtomicLong(0); private val mFailed = AtomicLong(0)
+    private val mStale = AtomicLong(0); private val mLongpolls = AtomicLong(0)
+    private val mChunks = AtomicLong(0); private val mQueueMs = AtomicLong(0)
+    private val mRunMs = AtomicLong(0)
+    @Volatile private var helperWaiters = 0
+    private val wakeLock = Object()
+
+    /** Helper present = longpoll held open OR seen in last 15s. */
+    fun isHelperAlive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        helperWaiters > 0 || HelperLogic.helperAlive(helperLastSeen, nowMs)
+
+    fun metrics(): String {
+        val d = maxOf(1L, mDispatched.get()); val f = maxOf(1L, mDone.get() + mFailed.get())
+        return HelperLogic.metricsLine(mEnqueued.get(), mDispatched.get(),
+            mDone.get(), mFailed.get(), mStale.get(), mLongpolls.get(),
+            mChunks.get(), mQueueMs.get() / d, mRunMs.get() / f, helperWaiters)
+    }
+
+    private fun prune(nowMs: Long) {
+        // bounded memory: terminal jobs pruned after 30min / past 120
+        jobs.removeIf { j -> j.state in setOf("done", "failed", "cancelled") &&
+            j.finishedAt > 0 && nowMs - j.finishedAt > 1_800_000L }
+        if (jobs.size > 120) {
+            jobs.filter { it.state in setOf("done", "failed", "cancelled") }
+                .sortedBy { it.finishedAt }
+                .take(jobs.size - 120).forEach { jobs.remove(it) }
+        }
+    }
+
     fun enqueue(cmd: String, label: String = ""): ShellJob {
         sweepStale()
-        // v3.8.0 no pileup: a fresh cam-share tap supersedes queued
-        // cam-share jobs (prewarm/status/public) instead of queueing
-        // behind them; they are cancelled, never run late.
+        // no pileup: a fresh cam-share tap supersedes queued
+        // cam-share jobs instead of queueing behind them.
         if (label.startsWith("Cam-share") && label != "Cam-share prewarm") {
             jobs.filter { it.state == "queued" &&
                 it.label.startsWith("Cam-share") }
@@ -37,7 +79,11 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     it.output = "superseded by $label — not run" }
         }
         val job = ShellJob(UUID.randomUUID().toString().take(8), cmd, label = label)
-        jobs += job; store.log("shell", "queued ${job.id}: $cmd"); return job
+        job.seq = seqGen.incrementAndGet()
+        jobs += job; mEnqueued.incrementAndGet(); prune(System.currentTimeMillis())
+        store.log("shell", "queued ${job.id}: $cmd")
+        synchronized(wakeLock) { wakeLock.notifyAll() }  // wake longpoll now
+        return job
     }
     /** Stale recovery: queued past timeout = failed safe, never run late;
      *  running past timeout = failed, output tail kept for the card. */
@@ -51,12 +97,14 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     j.output = "STALE queued — helper not polling; " +
                         "failed safe, not executed late. Run: " +
                         HelperLogic.HELPER_CMD
+                    mStale.incrementAndGet(); mFailed.incrementAndGet()
                     store.log("shell", "stale ${j.id} failed safe"); swept++ }
                 "FAILED" -> if (j.state == "running") {
                     j.state = "failed"; j.finishedAt = nowMs
                     if (j.output.isBlank()) j.output =
                         "RUN TIMEOUT ${HelperLogic.runTimeoutFor(j.label)}s — " +
                         "helper died mid-job? doctor: " + HelperLogic.DOCTOR_CMD
+                    mFailed.incrementAndGet()
                     store.log("shell", "timeout ${j.id} failed"); swept++ }
             }
         }
@@ -65,24 +113,64 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     fun cancel(id: String?): String {
         val job = jobs.firstOrNull { it.id == id } ?: jobs.firstOrNull { it.state == "running" || it.state == "queued" }
             ?: return "no cancellable job"
-        job.state = "cancelled"; return "cancelled ${job.id}"
+        job.state = "cancelled"; job.finishedAt = System.currentTimeMillis()
+        return "cancelled ${job.id}"  // helper learns via next chunk reply
     }
     fun status(): String {
         sweepStale()
-        return HelperLogic.helperLine(running, helperLastSeen,
-            System.currentTimeMillis(),
-            jobs.count { it.state == "queued" },
-            jobs.count { it.state == "running" }) +
-            " · done ${jobs.count { it.state == "done" }}" +
-            " failed ${jobs.count { it.state == "failed" }}" +
+        var queued = 0; var runningJobs = 0; var done = 0; var failed = 0
+        jobs.forEach { when (it.state) {
+            "queued" -> queued++; "running" -> runningJobs++
+            "done" -> done++; "failed", "cancelled" -> failed++ } }
+        return HelperLogic.helperLine(running,
+            if (helperWaiters > 0) System.currentTimeMillis() else helperLastSeen,
+            System.currentTimeMillis(), queued, runningJobs) +
+            " · done $done failed $failed · " + metrics() +
             if (lastError.isNotBlank()) " · last error: $lastError" else ""
     }
+
+    /** Claim next queued job: effective priority (aging) then FIFO.
+     *  urgentOnly = reserve-lane claim (prio<=1 only). Atomic. */
+    @Synchronized
+    private fun claimNext(urgentOnly: Boolean): ShellJob? {
+        sweepStale()
+        val now = System.currentTimeMillis()
+        val job = jobs.filter { it.state == "queued" &&
+                (!urgentOnly || HelperLogic.isUrgent(it.label)) }
+            .minWithOrNull(compareBy<ShellJob>(
+                { HelperLogic.effectivePriority(it.label, (now - it.queuedAt) / 1000) },
+                { it.seq })) ?: return null
+        job.state = "running"; job.startedAt = now
+        mDispatched.incrementAndGet(); mQueueMs.addAndGet(now - job.queuedAt)
+        return job
+    }
+
+    private fun finish(job: ShellJob, exit: Int?, streamed: Boolean) {
+        job.exit = exit
+        if (!streamed) job.output = runCatching {
+            File(sharedDir, "out.txt").readText().take(HelperLogic.STREAM_CAP)
+        }.getOrDefault(job.output)
+        job.finishedAt = System.currentTimeMillis()
+        if (job.startedAt > 0) mRunMs.addAndGet(job.finishedAt - job.startedAt)
+        // exit!=0 or PENDING echo = FAILED, never fake DONE
+        job.state = if ((job.exit ?: 0) == 0 &&
+            !job.output.contains("PENDING")) "done" else "failed"
+        if (job.state == "done") mDone.incrementAndGet() else mFailed.incrementAndGet()
+        store.log("shell", "${job.state} ${job.id} exit ${job.exit}")
+        prune(job.finishedAt)
+    }
+
+    private fun b64(s: String): String =
+        Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP)
 
     fun start() {
         if (server != null) return
         scope.launch {
             runCatching {
-                val ss = ServerSocket(47821, 8, InetAddress.getByName("127.0.0.1"))
+                val ss = ServerSocket()
+                ss.reuseAddress = true
+                ss.bind(java.net.InetSocketAddress(
+                    InetAddress.getByName("127.0.0.1"), 47821), 64)
                 server = ss
                 while (!ss.isClosed) {
                     val client = ss.accept()
@@ -91,21 +179,31 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
             }.onFailure { lastError = it.message ?: "bridge failed"; server = null }
         }
     }
-    fun stop() { runCatching { server?.close() }; server = null }
+    fun stop() {
+        runCatching { server?.close() }; server = null
+        synchronized(wakeLock) { wakeLock.notifyAll() }
+    }
 
     private fun handle(client: java.net.Socket) {
         client.use { s ->
+            s.tcpNoDelay = true; s.soTimeout = 30_000
             val line = s.getInputStream().bufferedReader().readLine() ?: return
             val out = s.getOutputStream().bufferedWriter()
             val parts = line.split(" ", limit = 2)
-            if (parts.size < 2 || parts[0] != store.token()) {
-                out.write("DENIED bad token. Fix: SecMon Console [copy token], then Termux: termux-clipboard-get | tr -d '\\n' > ~/.secmon_token && chmod 600 ~/.secmon_token\n")
+            val tokenOk = parts.size >= 2 && MessageDigest.isEqual(
+                parts[0].toByteArray(), store.token().toByteArray())
+            if (!tokenOk) {
+                out.write("DENIED bad token — tap Auto-connect in CORE (no typing)\n")
                 out.flush(); return
             }
             helperLastSeen = System.currentTimeMillis()
             val cmd = parts[1].trim()
             when {
                 cmd == "ping" -> out.write("PONG\n")
+                cmd.startsWith("shell hello") ->
+                    out.write("HELLO ${HelperLogic.PROTOCOL} lanes=${HelperLogic.LANES} " +
+                        "longpoll=${HelperLogic.LONGPOLL_MS} stream=chunk\n")
+                cmd == "shell metrics" -> out.write(metrics() + "\n")
                 cmd == "rf diag" || cmd == "rf status" || cmd == "wifi scan" || cmd == "cell status" || cmd == "nfc status" -> {
                     val json = scanner?.rfSnapshotJson(0, "rf_status")
                         ?: "{\"ok\":false,\"type\":\"rf_status\",\"source\":\"secmon-rf\",\"status\":\"scanner unavailable\"}"
@@ -150,31 +248,76 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     store.log("ble", "export ${json.length} bytes scan=${secs}s")
                     out.write(json + "\n")
                 }
+                cmd.startsWith("shell pollwait") -> {
+                    // Long-poll: hold until a claimable job exists or
+                    // deadline. Enqueue notifies wakeLock -> instant.
+                    val p = cmd.split(" ")
+                    val waitMs = (p.getOrNull(2)?.toLongOrNull()
+                        ?: HelperLogic.LONGPOLL_MS.toLong())
+                        .coerceIn(0, HelperLogic.LONGPOLL_MS.toLong())
+                    val urgentOnly = p.getOrNull(3) == "urgent"
+                    mLongpolls.incrementAndGet()
+                    val deadline = System.currentTimeMillis() + waitMs
+                    var job = claimNext(urgentOnly)
+                    synchronized(wakeLock) { helperWaiters++ }
+                    try {
+                        while (job == null && server != null) {
+                            val left = deadline - System.currentTimeMillis()
+                            if (left <= 0) break
+                            synchronized(wakeLock) { wakeLock.wait(minOf(left, 1000L)) }
+                            helperLastSeen = System.currentTimeMillis()
+                            job = claimNext(urgentOnly)
+                        }
+                    } finally {
+                        synchronized(wakeLock) { helperWaiters-- }
+                    }
+                    helperLastSeen = System.currentTimeMillis()
+                    if (job == null) out.write("NONE\n") else out.write(
+                        "JOB2 ${job.id} ${HelperLogic.jobPriority(job.label)} " +
+                        "${HelperLogic.runTimeoutFor(job.label)} " +
+                        "${b64(job.label.ifBlank { "job" })} ${b64(job.cmd)}\n")
+                }
                 cmd == "shell poll" -> {
-                    sweepStale()
-                    val job = jobs.filter { it.state == "queued" }
-                        .minByOrNull { HelperLogic.jobPriority(it.label) }
+                    val job = claimNext(false)
                     if (job == null) out.write("NONE\n") else {
-                        job.state = "running"
-                        job.startedAt = System.currentTimeMillis()
                         sharedDir.mkdirs()
                         val tmp = File(sharedDir, "cmd.tmp"); val dst = File(sharedDir, "cmd.txt")
                         tmp.writeText(job.cmd); tmp.renameTo(dst)
                         out.write("JOB ${job.id}\n")
                     }
                 }
+                cmd.startsWith("shell chunk") -> {
+                    val p = cmd.split(" ", limit = 4)
+                    val job = jobs.firstOrNull { it.id == p.getOrNull(2) }
+                    when {
+                        job == null -> out.write("UNKNOWN-JOB\n")
+                        job.state == "cancelled" -> out.write("CANCELLED\n")
+                        else -> {
+                            val payload = p.getOrNull(3)
+                            if (!payload.isNullOrBlank() && payload != "-") {
+                                val text = runCatching { String(
+                                    Base64.decode(payload, Base64.NO_WRAP)) }
+                                    .getOrDefault("")
+                                if (text.isNotEmpty()) {
+                                    job.output = (job.output + text)
+                                        .takeLast(HelperLogic.STREAM_CAP)
+                                    mChunks.incrementAndGet()
+                                }
+                            }
+                            out.write("OK\n")
+                        }
+                    }
+                }
+                cmd.startsWith("shell done2") -> {
+                    val p = cmd.split(" ")
+                    jobs.firstOrNull { it.id == p.getOrNull(2) }
+                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull(), streamed = true) }
+                    out.write("OK\n")
+                }
                 cmd.startsWith("shell done") -> {
                     val p = cmd.split(" ")
-                    val job = jobs.firstOrNull { it.id == p.getOrNull(2) }
-                    if (job != null) {
-                        job.exit = p.getOrNull(3)?.toIntOrNull()
-                        job.output = runCatching { File(sharedDir, "out.txt").readText().take(512_000) }.getOrDefault("")
-                        job.finishedAt = System.currentTimeMillis()
-                        // exit!=0 or PENDING echo = FAILED, never fake DONE
-                        job.state = if ((job.exit ?: 0) == 0 &&
-                            !job.output.contains("PENDING")) "done" else "failed"
-                        store.log("shell", "${job.state} ${job.id} exit ${job.exit}")
-                    }
+                    jobs.firstOrNull { it.id == p.getOrNull(2) }
+                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull(), streamed = false) }
                     out.write("OK\n")
                 }
                 else -> out.write("UNKNOWN\n")

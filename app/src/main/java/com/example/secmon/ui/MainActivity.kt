@@ -190,7 +190,7 @@ fun SecMonApp(state: AppState) {
         // tab, so no tap ends at an invisible QUEUED/save line.
         if (state.actionFeedback.isNotBlank())
             // Capped + tap-to-dismiss: banner must never eat the viewport
-            // or block buttons under it (Exec Run, v3.8.0).
+            // or block buttons under it (Exec Run, v3.8.1).
             Text(state.actionFeedback + "  ✕", color = Mx.Cyan, fontSize = 12.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 maxLines = 2,

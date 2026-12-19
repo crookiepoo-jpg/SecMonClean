@@ -7,10 +7,10 @@ package com.example.secmon.core
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.8.0"
+    const val BRIDGE_VERSION = "3.8.1"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
-    const val CAMSHARE_TIMEOUT_SEC = 15 // v3.8.0: one-tap <15s verdict
+    const val CAMSHARE_TIMEOUT_SEC = 15 // v3.8.1: one-tap <15s verdict
     const val CAMSHARE_QUEUE_TIMEOUT_SEC = 8 // helper stale = verdict in 8s, auto-healed first
     /** Per-label run cap: cam-share must verdict fast, never 113s/300s. */
     fun runTimeoutFor(label: String): Int =
@@ -19,14 +19,36 @@ object HelperLogic {
     fun queueTimeoutFor(label: String): Int =
         if (label.startsWith("Cam-share")) CAMSHARE_QUEUE_TIMEOUT_SEC
         else QUEUE_TIMEOUT_SEC
-    /** v3.8.0 priority: cam-share text jumps the serial helper queue;
-     *  prewarm yields to everything. No queue pileup behind scans. */
+    /** v3.8.1 priority: cam-share text jumps the queue; prewarm
+     *  yields to everything. Helper runs 3 lanes, 3rd reserved for
+     *  urgent (prio<=1), so priority is real concurrency, not just
+     *  queue order behind a long scan/repair. */
     fun jobPriority(label: String): Int = when {
         label == "Cam-share text" || label == "Cam-share create" -> 0
         label == "Cam-share prewarm" -> 3
         label.startsWith("Cam-share") -> 1
         else -> 2
     }
+
+    // ---- Bridge pipeline v2 (v3.8.1 overhaul) ----
+    const val PROTOCOL = 2
+    const val LANES = 3
+    const val LONGPOLL_MS = 20_000
+    const val STREAM_CAP = 512_000
+    /** Aging: queued jobs gain priority so general work cannot
+     *  starve behind a stream of urgent taps. prio2 -> 0 in 60s. */
+    fun effectivePriority(label: String, waitedSec: Long): Int =
+        maxOf(0, jobPriority(label) - (waitedSec / 30).toInt())
+    fun isUrgent(label: String): Boolean = jobPriority(label) <= 1
+    /** One-line pipeline metrics for status/doctor/`shell metrics`. */
+    fun metricsLine(enqueued: Long, dispatched: Long, done: Long,
+                    failed: Long, stale: Long, longpolls: Long,
+                    chunks: Long, avgQueueMs: Long, avgRunMs: Long,
+                    helperWaiters: Int): String =
+        "bridge-v$PROTOCOL lanes=$LANES enqueued=$enqueued " +
+        "dispatched=$dispatched done=$done failed=$failed stale=$stale " +
+        "longpolls=$longpolls chunks=$chunks avgQueue=${avgQueueMs}ms " +
+        "avgRun=${avgRunMs}ms helperWaiters=$helperWaiters"
     const val HELPER_CMD = "core bridge repair"
     const val DOCTOR_CMD = "core bridge doctor"
     const val INSTALL_CMD = "core bridge install; core bridge doctor"
@@ -38,7 +60,7 @@ object HelperLogic {
         "grep -qs '^allow-external-apps=true' ~/.termux/termux.properties 2>/dev/null || " +
         "echo 'allow-external-apps=true' >> ~/.termux/termux.properties; " +
         "bash ~/downloads/secmon-clean/scripts/termux-bridge.sh --install --no-doctor; " +
-        "~/bin/core-helper --start"
+        "if [ -x ~/bin/core ]; then ~/bin/core bridge start; else ~/bin/core-helper --start; fi"
 
     /** Lifecycle decision for one job at [nowMs]. Pure, mock-tested.
      *  Returns QUEUED/RUNNING/DONE/FAILED/PENDING/STALE. */
@@ -155,10 +177,11 @@ object HelperLogic {
     }
     fun doctorLines(running: Boolean, lastSeenMs: Long, nowMs: Long,
                     verdeNode: Boolean?, verdeSsh: Boolean?,
-                    tvSsh: Boolean?, tvAgent: Boolean?): List<String> =
+                    tvSsh: Boolean?, tvAgent: Boolean?,
+                    aliveOverride: Boolean? = null): List<String> =
         listOf("SecMon Bridge v" + BRIDGE_VERSION + " " +
             if (running) "ON" else "OFF") +
-            deviceLines(running && helperAlive(lastSeenMs, nowMs),
+            deviceLines(running && (aliveOverride ?: helperAlive(lastSeenMs, nowMs)),
                 verdeNode, verdeSsh, tvSsh, tvAgent)
 
     fun helperAlive(lastSeenMs: Long, nowMs: Long): Boolean =
