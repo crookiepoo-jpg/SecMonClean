@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.secmon.core.ConsolidatedLogic
 import com.example.secmon.core.ExecutiveLogic
+import com.example.secmon.core.ProArchLogic
 import com.example.secmon.core.Severity
 
 /** Exec v3.3.0: ONE family — `core scan|contain|connect|push|ftp|bt|
@@ -29,7 +30,7 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var cmd by remember { mutableStateOf("core") }
-    // v3.8.2: Run must always be tappable — command card first, keyboard
+    // v3.9.0: Run must always be tappable — command card first, keyboard
     // dismissed on run so it never covers the button/feedback.
     fun runCmd() { keyboard?.hide(); focus.clearFocus(); state.runConsole(cmd) }
     LaunchedEffect(Unit) { state.meshCheck() }
@@ -71,6 +72,36 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
             if (state.execFeedback.isNotBlank())
                 Text(state.execFeedback, color = Mx.Phosphor, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp))
+        }
+        SectionTitle("Pro architecture — no mini-PC")
+        Card(Modifier.fillMaxWidth()) {
+            Text(ProArchLogic.summary(), color = Mx.Dim, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Pro doctor", { state.runConsole("pro doctor") },
+                    Modifier.weight(1f))
+                BigButton("Reconcile", { state.runConsole("pro reconcile") },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("ACL policy", { state.runConsole("pro acl") },
+                    Modifier.weight(1f))
+                BigButton("Metrics", { state.runConsole("pro metrics") },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Bind audit", { state.runConsole("pro bind") },
+                    Modifier.weight(1f))
+                BigButton("Snapshot", { state.runConsole("pro snapshot") },
+                    Modifier.weight(1f))
+            }
+            Text("TAP-NEEDED once: tag devices in Tailscale admin BEFORE " +
+                "pasting ACL (lockout-safe order in pro acl). " +
+                "Rollback: pro deploy list, then pro rollback.",
+                color = Mx.Amber, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp))
         }
         SectionTitle("core — one family")
         Card(Modifier.fillMaxWidth()) {

@@ -26,7 +26,7 @@ class AppState(ctx: Context) {
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     private var lastCopiedIssues = ""
-    /** v3.8.2: NO automatic clipboard copying of issues, ever.
+    /** v3.9.0: NO automatic clipboard copying of issues, ever.
      *  Every run (failure or success) only STORES the short summary
      *  in lastIssues. Clipboard is written ONLY when force=true,
      *  which is exclusively the manual Copy issues button / typed
@@ -62,7 +62,7 @@ class AppState(ctx: Context) {
             lastIssues.lines().filter { it.startsWith("- ") }
                 .map { it.removePrefix("- ") }, force = true)
     fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
-        // v3.8.2 name kept for callers; stores only, NEVER copies.
+        // v3.9.0 name kept for callers; stores only, NEVER copies.
         copyIssues(tool, cmd, lines)
     }
     var execReport by mutableStateOf(store.execReport())
@@ -1026,7 +1026,7 @@ class AppState(ctx: Context) {
         remedyWatchers[job.id] = coreScope.launch {
             var lastPhase = ""; var lastLine = ""; var lastPublish = 0L
             while (true) {
-                delay(250)  // v3.8.2 pipeline: streamed output shows live
+                delay(250)  // v3.9.0 pipeline: streamed output shows live
                 bridge.sweepStale()
                 val j = bridge.jobs.firstOrNull { it.id == job.id } ?: break
                 val now = System.currentTimeMillis()
@@ -1051,7 +1051,7 @@ class AppState(ctx: Context) {
                     store.log("remedy", CamShareLogic.redact(m))
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
-                    // v3.8.2 cam auto-repair NEVER copies/toasts ISSUES:
+                    // v3.9.0 cam auto-repair NEVER copies/toasts ISSUES:
                     // evidence v3.7.4 cam auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
                     // filtered by core-tools v1.2.5 clip-guard.
@@ -1114,7 +1114,7 @@ class AppState(ctx: Context) {
                 HelperLogic.pairingFile(store.token()))
             true
         }.getOrDefault(false)
-        // v3.8.2: pairing file is the only lane; auto-connect NEVER
+        // v3.9.0: pairing file is the only lane; auto-connect NEVER
         // writes the clipboard (manual Copy token button exists).
         val started = startTermuxHelper()
         val startSeen = bridge.helperLastSeen
@@ -1308,7 +1308,7 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
-    /** v3.8.2: Cancel a hung cam-share job — verdict now, not at cap. */
+    /** v3.9.0: Cancel a hung cam-share job — verdict now, not at cap. */
     fun cancelCamShare(): String {
         val job = bridge.jobs.firstOrNull {
             it.label.startsWith("Cam-share") &&
@@ -1324,7 +1324,7 @@ class AppState(ctx: Context) {
         copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
         return camShareFeedback
     }
-    /** v3.8.2 auto-heal helper BEFORE cam-share: evidence was helper
+    /** v3.9.0 auto-heal helper BEFORE cam-share: evidence was helper
      *  not polling (QUEUED 21s/45s stale). Force-restart helper via
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
@@ -1336,7 +1336,7 @@ class AppState(ctx: Context) {
         autoConnectBridge()
         return false
     }
-    /** v3.8.2 prewarm: opening Verde silently creates+verifies the
+    /** v3.9.0 prewarm: opening Verde silently creates+verifies the
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {
@@ -1792,6 +1792,16 @@ class AppState(ctx: Context) {
                 runConsole(cmd.removePrefix("core "))
             cmd == "core issues" -> copyLastIssues()
             cmd == "core doctor" -> bridgeDoctor()
+            cmd == "pro" || cmd == "core pro" || cmd == "arch" ->
+                ProArchLogic.summary()
+            cmd.startsWith("pro ") || cmd.startsWith("core pro ") -> {
+                val arg = cmd.removePrefix("core ").removePrefix("pro ").trim()
+                val shell = ProArchLogic.shellCommand(arg)
+                if (shell == null)
+                    "REFUSED pro $arg — allowlist: " +
+                        ProArchLogic.COMMANDS.joinToString(" · ")
+                else enqueueRemedy(shell, "Pro $arg")
+            }
             cmd == "core cam" || cmd == "cam" -> runCam()
             cmd == "cam-share" || cmd == "core cam-share" || cmd == "share" ->
                 queueCamShare("dashboard")
@@ -1951,7 +1961,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||
