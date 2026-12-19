@@ -143,7 +143,7 @@ def ensure_serve():
     return False, "FAIL serve no /healthz v%s pid=%d log: %s" % (VER, pid, tail or "empty"), notes
 
 def ensure_watchdog():
-    # v3.9.4 MANUAL ONLY: watchdog loop killed, never respawned.
+    # v3.9.5 MANUAL ONLY: watchdog loop killed, never respawned.
     notes = []
     for pid in find_camshare("watchdog"):
         kill_pid(pid, notes, "watchdog (manual-only)")
@@ -158,7 +158,7 @@ def acquire_lock(name):
     return fd
 
 def watchdog_loop():
-    # v3.9.4 MANUAL ONLY: watchdog disabled, exits immediately.
+    # v3.9.5 MANUAL ONLY: watchdog disabled, exits immediately.
     print("watchdog OFF (manual only) — start serve manually: cam-share start", flush=True)
     return 0
 

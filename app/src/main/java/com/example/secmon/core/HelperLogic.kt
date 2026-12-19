@@ -6,7 +6,7 @@ package com.example.secmon.core
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
-/** v3.9.4 MANUAL ONLY: cam repair + connect never run on their
+/** v3.9.5 MANUAL ONLY: cam repair + connect never run on their
  *  own. No auto-repair retry, no launch auto-connect, no prewarm,
  *  no live/refresh loops, no watchdog restart. Every cam/connect
  *  action is one explicit tap/command, single-shot. */
@@ -24,7 +24,7 @@ object ManualLoopsLogic {
 }
 
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.9.4"
+    const val BRIDGE_VERSION = "3.9.5"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds

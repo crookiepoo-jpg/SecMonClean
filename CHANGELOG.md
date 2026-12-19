@@ -1,3 +1,6 @@
+## v3.9.5 — buttonExecutionAudit test fix
+Stale assert expected Auto-connect; manual-only STALE toast says manual: tap Connect. Test aligned, no behavior change. No clipboard ISSUES, no repeat notifications, manual-only loops, conceal/guard deferred.
+
 ## v3.9.4 — cloudflared install ladder + pinggy + Cam website
 Payload v1.8.0: pkg log captured (tail in WARN) → official binary arch-mapped ~/bin --version verified; pinggy between cloudflared and localhost.run/serveo; per-provider caps; DIAG arch/dns/outbound on failure. Cam website button + Exec cam-site lane allowlist site|public|status, PENDING names cam-site-v1.1.0.zip. Pair cam-site v1.1.0 + core-tools v1.4.2.
 

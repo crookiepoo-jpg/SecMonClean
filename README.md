@@ -1,3 +1,6 @@
+## v3.9.5 — buttonExecutionAudit test fix
+CI failed CoreLogicTest:1017: stale assert expected Auto-connect in STALE toast. Manual-only loops changed it to manual: tap Connect (already asserted in manualOnlyLoops394). Aligned buttonExecutionAudit, no behavior change. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred.
+
 ## v3.9.4 — cloudflared install ladder + pinggy + Cam website
 Evidence: PUBLIC-VERIFIED False, serveo refused, cloudflared pkg outcome invisible. Fix: cam-share payload v1.8.0 — pkg install output captured to ~/.cam-share/cloudflared-install.log (tail in WARN, update+retry once), else official GitHub binary arch-mapped to ~/bin with --version verify; tunnel ladder cloudflared → pinggy (ssh -p 443 a.pinggy.io, *.pinggy.link) → localhost.run → serveo, per-provider wait/verify caps, failure DIAG arch/dns/outbound; public gate/EULA/token/revoke unchanged. Verde cam-share card gains Cam website / Site public / Site status via Bridge allowlist site|public|status (missing controller = honest PENDING naming cam-site-v1.1.0.zip); Exec `cam-site site|public|status` allowlisted, other cam-site args refused. Pair cam-site v1.1.0 + core-tools v1.4.2. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred, ADB flag-only, no capability lost.
 
