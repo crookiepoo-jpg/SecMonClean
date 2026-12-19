@@ -1036,7 +1036,8 @@ class AppState(ctx: Context) {
                 val waited = (now - j.queuedAt) / 1000
                 val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
                     j.output, waited, cap) +
-                    if (phase == "RUNNING" && label.startsWith("Cam-share"))
+                    if (phase == "RUNNING" && (label.startsWith("Cam-share") ||
+                        label.startsWith("Cam website")))
                         " · " + CamShareLogic.progressLine(waited) else ""
                 // publish on real change (phase/streamed tail), else
                 // 5s countdown refresh — no 1s recompose churn
@@ -1483,6 +1484,32 @@ class AppState(ctx: Context) {
         store.log("cam-share", "$action: queued")
         return camShareFeedback
     }
+    /** Cam website button/lane: Bridge allowlist site/public/status
+     *  only (CamShareLogic.siteCommand); missing controller returns
+     *  honest PENDING naming cam-site-v1.1.0.zip. Feedback lands on
+     *  the cam-share card; ISSUES stored only, never clipboard. */
+    fun queueCamSite(action: String = "site"): String {
+        val cmd = CamShareLogic.siteCommand(action) ?: run {
+            val refused = "REFUSED cam-site $action — allowlist: " +
+                "cam-site site|public|status"
+            camShareFeedback = refused; actionFeedback = refused
+            toast(refused); return refused
+        }
+        healHelperForCamShare()
+        camShareFeedback = "▶ Cam website $action running via Bridge…"
+        actionFeedback = camShareFeedback
+        val out = enqueueRemedy(cmd, "Cam website $action") { raw, done ->
+            camShareFeedback = CamShareLogic.redact(
+                HelperLogic.jobLine("Cam website $action", "",
+                    if (done) "DONE" else "FAILED", null, raw, 0))
+            actionFeedback = camShareFeedback; toast(camShareFeedback)
+            copyIssues("core", "cam-site $action",
+                listOf(camShareFeedback), if (done) 0 else 2)
+        }
+        camShareFeedback = CamShareLogic.redact(out)
+        store.log("cam-site", "$action: queued")
+        return camShareFeedback
+    }
     fun queueTool(id: String): String {
         val out = when (id) {
             "scan" -> { updateScanning(true); runLive(); runGuardScan() }
@@ -1818,6 +1845,17 @@ class AppState(ctx: Context) {
                     cmd.removePrefix("cam-share revoke-device ").trim())
             cmd == "cam-share log" -> queueCamShare("log")
             cmd == "cam-share stop" -> queueCamShare("stop")
+            cmd == "cam-site" || cmd == "core cam-site" ||
+                cmd == "cam website" -> queueCamSite("site")
+            cmd == "cam-site site" || cmd == "core cam-site site" ->
+                queueCamSite("site")
+            cmd == "cam-site public" || cmd == "core cam-site public" ->
+                queueCamSite("public")
+            cmd == "cam-site status" || cmd == "core cam-site status" ->
+                queueCamSite("status")
+            cmd.startsWith("cam-site ") ||
+                cmd.startsWith("core cam-site ") ->
+                "REFUSED $cmd — allowlist: cam-site site|public|status"
             cmd == "float" || cmd == "cam float" || cmd == "core float" ->
                 com.example.secmon.core.FloatCam.start(appCtx)
             cmd == "float stop" || cmd == "cam float stop" ->
@@ -1961,7 +1999,7 @@ class AppState(ctx: Context) {
                 "{}", tokenHeader = true); "CHECK NODE sent" }
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge connect" || cmd == "helper connect" ||

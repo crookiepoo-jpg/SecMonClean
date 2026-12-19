@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""cam-share 1.7.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.8.0 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
-IP/UA/meta. Public HTTPS via Tailscale Funnel auto-attempt, honest WARN
-if unavailable (viewer then needs setup, never faked public).
+IP/UA/meta. Public HTTPS via Tailscale Funnel, else verified tunnel
+ladder cloudflared -> pinggy -> localhost.run -> serveo; honest WARN
++ DIAG if none verifies (viewer then needs setup, never faked public).
+Cloudflared install ladder: pkg (output captured to install log, tail
+in WARN) -> official GitHub binary, arch-mapped to ~/bin, --version
+verified before use.
 Conceal/guard deferred."""
 import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.7.0"
+VER = "1.8.0"
 try: sys.stdout.reconfigure(line_buffering=True)
 except Exception: pass
 HOME = os.path.expanduser("~")
@@ -263,17 +267,19 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "55"))  # v3.8.2 cold tunnel 30-55s; warm cached base ~2s
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "80"))  # v3.9.3 four-provider ladder caps fit; warm cached base ~2s
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
 def budget_left():
     if _DEADLINE[0] is None: budget_start()
     return _DEADLINE[0] - time.time()
-def verify_public(base, tries=2):
+def verify_public(base, tries=2, cap_sec=None):
     if os.environ.get("CAM_SHARE_SKIP_PUBLIC_VERIFY") == "1": return True
+    cap_end = time.time() + cap_sec if cap_sec else None
     for i in range(max(1, tries)):
         left = budget_left()
+        if cap_end is not None: left = min(left, cap_end - time.time())
         if left < 1.5: return False
         try:
             req = urllib.request.Request(base+"/healthz",
@@ -283,7 +289,8 @@ def verify_public(base, tries=2):
                 if r.status == 200 and "cam-share" in r.read().decode(errors="replace"):
                     return True
         except Exception: pass
-        if i+1 < tries and budget_left() > 3: time.sleep(2)
+        if i+1 < tries and budget_left() > 3 and \
+                (cap_end is None or cap_end - time.time() > 3): time.sleep(2)
     return False
 def funnel_status(ts):
     dns, on = "", False
@@ -302,7 +309,7 @@ def funnel_status(ts):
             for k in d.get("Web", {}): dns = k.split(":")[0]; break
     return dns, on
 def tunnel_url_from_log(text):
-    m = re.findall(r"https://[A-Za-z0-9-]+\.(?:lhr\.life|serveo\.net|localhost\.run|trycloudflare\.com)", text or "")
+    m = re.findall(r"https://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)?\.(?:lhr\.life|serveo\.net|localhost\.run|trycloudflare\.com|pinggy\.link)", text or "")
     return m[-1] if m else ""
 def _persist_base(base, route):
     try:
@@ -315,47 +322,162 @@ def cloudflared_bin():
               "/data/data/com.termux/files/usr/bin/cloudflared"):
         if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
     return None
+INSTALL_LOG = os.path.join(DIR, "cloudflared-install.log")
+def _log_tail(path, limit=240):
+    try: return open(path).read().strip().replace("\n", " | ")[-limit:]
+    except Exception: return ""
+def run_logged(cmd, timeout, logpath):
+    """Run cmd with output captured to logpath as it happens (pkg
+    outcome was invisible before: capture-in-memory died with the
+    job). Returns rc; log tail is shown in WARN on failure."""
+    os.makedirs(DIR, exist_ok=True)
+    try:
+        with open(logpath, "ab") as lf:
+            lf.write(("\n$ " + " ".join(cmd) + "\n").encode()); lf.flush()
+            p = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL)
+            try: return p.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                try: p.wait(timeout=5)
+                except Exception: pass
+                lf.write(b"\nTIMEOUT killed\n")
+                return 124
+    except Exception as e:
+        try:
+            with open(logpath, "ab") as lf: lf.write(("ERR %s\n" % e).encode())
+        except Exception: pass
+        return 1
+def cloudflared_arch():
+    """uname -m -> official cloudflared release asset arch, or ''."""
+    m = (os.uname().machine or "").lower()
+    return {"aarch64": "arm64", "arm64": "arm64",
+            "armv7l": "arm", "armv8l": "arm", "armhf": "arm",
+            "x86_64": "amd64", "amd64": "amd64",
+            "i386": "386", "i686": "386"}.get(m, "")
+def _cloudflared_version_ok(path):
+    rc, out = run([path, "--version"], timeout=10)
+    return (rc == 0 and "cloudflared" in out.lower()), out.strip()
+def install_cloudflared_binary(notes):
+    """Ladder step 2: official GitHub release binary, arch-mapped,
+    to ~/bin/cloudflared; only kept if --version verifies."""
+    arch = cloudflared_arch()
+    if not arch:
+        notes.append("WARN cloudflared binary skipped: unknown arch=%s" %
+                     (os.uname().machine or "?"))
+        return None
+    url = ("https://github.com/cloudflare/cloudflared/releases/latest/"
+           "download/cloudflared-linux-" + arch)
+    bindir = os.path.expanduser("~/bin"); os.makedirs(bindir, exist_ok=True)
+    tmp = os.path.join(bindir, "cloudflared.tmp")
+    dest = os.path.join(bindir, "cloudflared")
+    print("[public] cloudflared ladder: official binary arch=%s -> ~/bin ..." % arch, flush=True)
+    curl = shutil.which("curl")
+    if curl:
+        rc = run_logged([curl, "-fL", "--connect-timeout", "10",
+                         "--max-time", "60", "-o", tmp, url], 70, INSTALL_LOG)
+    else:
+        rc = 1
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as o:
+                shutil.copyfileobj(r, o, 262144)
+            rc = 0
+        except Exception as e:
+            try:
+                with open(INSTALL_LOG, "ab") as lf:
+                    lf.write(("binary download ERR %s\n" % e).encode())
+            except Exception: pass
+    if rc != 0 or not os.path.isfile(tmp) or os.path.getsize(tmp) < 1000000:
+        notes.append("WARN cloudflared binary download failed rc=%d arch=%s log-tail: %s" %
+                     (rc, arch, _log_tail(INSTALL_LOG) or "empty"))
+        try: os.remove(tmp)
+        except Exception: pass
+        return None
+    try: os.chmod(tmp, 0o755)
+    except Exception: pass
+    ok, ver = _cloudflared_version_ok(tmp)
+    if not ok:
+        notes.append("WARN cloudflared binary --version verify failed arch=%s %s" %
+                     (arch, (ver.replace("\n", " | ")[:160] or "no output")))
+        try: os.remove(tmp)
+        except Exception: pass
+        return None
+    os.replace(tmp, dest)
+    notes.append("OK cloudflared installed official binary arch=%s %s" %
+                 (arch, ver.splitlines()[0] if ver else dest))
+    return dest
 def ensure_cloudflared(notes):
-    """v3.9.2 ROOT CAUSE: cloudflared was only used if already present;
-    it was never installed on verde, so every public attempt fell
-    through to localhost.run/serveo SSH tunnels, which failed to
-    yield a verified URL. Install it from the Termux repo on verde
-    (pkg install -y cloudflared), once; warm runs skip. Install time
-    extends the public deadline so tunnel verify keeps its budget."""
+    """v3.9.3 install ladder (pkg outcome was invisible, serveo
+    refused, public never verified): present+version-ok -> reuse;
+    else pkg install with output captured to INSTALL_LOG (tail in
+    WARN, pkg update+retry once); else official GitHub binary
+    arch-mapped to ~/bin, --version verified. Install time extends
+    the public deadline (capped) so tunnel verify keeps budget."""
     cf = cloudflared_bin()
     if cf:
-        notes.append("cloudflared present %s" % cf); return cf
+        ok, ver = _cloudflared_version_ok(cf)
+        if ok:
+            notes.append("cloudflared present %s" % cf); return cf
+        notes.append("WARN cloudflared present but --version failed %s — reinstall ladder" % cf)
     if os.environ.get("CAM_SHARE_NO_INSTALL") == "1":
         notes.append("WARN cloudflared missing, install disabled CAM_SHARE_NO_INSTALL=1")
         return None
-    pkg = shutil.which("pkg")
-    if not pkg:
-        notes.append("WARN cloudflared missing and no pkg on verde — TAP-NEEDED pkg install -y cloudflared")
-        return None
-    print("[public] cloudflared missing on verde — installing (one time, pkg)…", flush=True)
     t0 = time.time()
-    rc, out = run([pkg, "install", "-y", "cloudflared"], timeout=150)
-    if rc != 0 or not cloudflared_bin():
-        # stale package lists are the usual pkg failure: update once, retry
-        print("[public] pkg install rc=%d — pkg update + retry once…" % rc, flush=True)
-        run([pkg, "update", "-y"], timeout=120)
-        rc, out = run([pkg, "install", "-y", "cloudflared"], timeout=150)
+    pkg = shutil.which("pkg")
+    if pkg:
+        print("[public] cloudflared missing on verde — ladder pkg install (log captured)…", flush=True)
+        rc = run_logged([pkg, "install", "-y", "cloudflared"], 90, INSTALL_LOG)
+        if rc != 0 or not cloudflared_bin():
+            print("[public] pkg install rc=%d — pkg update + retry once…" % rc, flush=True)
+            run_logged([pkg, "update", "-y"], 60, INSTALL_LOG)
+            rc = run_logged([pkg, "install", "-y", "cloudflared"], 90, INSTALL_LOG)
+        cf = cloudflared_bin()
+        if cf and _cloudflared_version_ok(cf)[0]:
+            if _DEADLINE[0] is not None:
+                _DEADLINE[0] += (time.time() - t0)  # install must not eat tunnel budget
+                _DEADLINE[0] = min(_DEADLINE[0], t0 + 160)
+            notes.append("OK cloudflared installed on verde via pkg %s" % cf)
+            return cf
+        notes.append("WARN cloudflared pkg install failed rc=%d log=%s tail: %s" %
+                     (rc, INSTALL_LOG, _log_tail(INSTALL_LOG) or "empty"))
+    else:
+        notes.append("WARN cloudflared missing and no pkg on verde — binary ladder next")
+    cf = install_cloudflared_binary(notes)
     if _DEADLINE[0] is not None:
         _DEADLINE[0] += (time.time() - t0)  # install must not eat tunnel budget
-    cf = cloudflared_bin()
-    if cf:
-        rc2, ver = run([cf, "--version"], timeout=10)
-        notes.append("OK cloudflared installed on verde %s" %
-                     (ver.strip().splitlines()[0] if ver.strip() else cf))
-        return cf
-    tail = (out or "").strip().replace("\n", " | ")[-240:]
-    notes.append("WARN cloudflared install failed rc=%d %s — TAP-NEEDED on verde: pkg update -y && pkg install -y cloudflared" % (rc, tail))
+        _DEADLINE[0] = min(_DEADLINE[0], t0 + 160)
+    if cf: return cf
+    notes.append("WARN cloudflared unavailable after pkg+binary ladder — "
+                 "TAP-NEEDED on verde: pkg update -y && pkg install -y cloudflared "
+                 "(see %s)" % INSTALL_LOG)
     return None
+# per-provider caps (wait-for-URL sec, verify sec): maxima, overall
+# BUDGET_SEC still hard — cloudflared+pinggy get first claim.
+PROVIDER_CAPS = {"cloudflared": (24, 14), "pinggy": (16, 10),
+                 "localhost.run": (10, 8), "serveo.net": (10, 8)}
+def diag_note():
+    """Failure DIAG: arch / dns / outbound, each check bounded."""
+    arch = os.uname().machine or "?"
+    rc, _ = run([sys.executable, "-c",
+                 "import socket,sys;socket.getaddrinfo(sys.argv[1],443)",
+                 "a.pinggy.io"], timeout=3)
+    dns = "ok" if rc == 0 else "FAIL"
+    def outbound(host):
+        try:
+            s = socket.create_connection((host, 443), timeout=2); s.close()
+            return "ok"
+        except Exception: return "FAIL"
+    return ("DIAG arch=%s dns-a.pinggy.io=%s outbound443-pinggy=%s "
+            "outbound443-github=%s cloudflared=%s" %
+            (arch, dns, outbound("a.pinggy.io"), outbound("github.com"),
+             cloudflared_bin() or "missing"))
 def ensure_tunnel(notes):
     """Public fallback when Funnel unavailable (no tailscale CLI in
-    Android Termux): cloudflared quick tunnel FIRST (installed on
-    verde if missing, http2/TCP — QUIC/UDP often blocked), then
-    localhost.run, then serveo. Token+EULA gated; Revoke/stop kills
+    Android Termux): cloudflared quick tunnel FIRST (install ladder
+    on verde, http2/TCP — QUIC/UDP often blocked), then pinggy
+    (ssh -p 443 a.pinggy.io, *.pinggy.link), then localhost.run,
+    then serveo (refused before, last). Per-provider wait/verify
+    caps. Token+EULA gated; Revoke/stop kills
     it. Opt out: CAM_SHARE_NO_TUNNEL=1. Route labelled, never faked."""
     if os.environ.get("CAM_SHARE_NO_TUNNEL") == "1":
         notes.append("tunnel fallback disabled CAM_SHARE_NO_TUNNEL=1"); return "", False
@@ -370,7 +492,8 @@ def ensure_tunnel(notes):
         except Exception: base = ""
         if base and verify_public(base, tries=3):
             notes.append("tunnel fallback already UP route=%s base-host=%s" %
-                         ("cloudflared" if "trycloudflare" in base else "tunnel",
+                         ("cloudflared" if "trycloudflare" in base else
+                          "pinggy" if "pinggy.link" in base else "tunnel",
                           urllib.parse.urlparse(base).netloc))
             return base, True
         kill_pid(pid, notes, "stale tunnel")
@@ -381,7 +504,12 @@ def ensure_tunnel(notes):
         "--url", "http://127.0.0.1:%d" % PORT]))
     ssh = shutil.which("ssh")
     if ssh:
-        providers += [("localhost.run", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
+        providers += [("pinggy", [ssh, "-tt", "-p", "443",
+                         "-o", "StrictHostKeyChecking=accept-new",
+                         "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
+                         "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
+                         "-R", "0:127.0.0.1:%d" % PORT, "a.pinggy.io"]),
+                      ("localhost.run", [ssh, "-tt", "-o", "StrictHostKeyChecking=accept-new",
                          "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3",
                          "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=8",
                          "-R", "80:127.0.0.1:%d" % PORT, "nokey@localhost.run"]),
@@ -392,18 +520,20 @@ def ensure_tunnel(notes):
     else:
         notes.append("WARN no ssh for tunnel fallback")
     for host, argv in providers:
-        if budget_left() < 10:
+        wait_cap, verify_cap = PROVIDER_CAPS.get(host, (12, 8))
+        if budget_left() < 8:
             notes.append("WARN tunnel %s skipped — public budget %.0fs nearly spent (fast-fail, no hang)" % (host, BUDGET_SEC))
             continue
         logname = "tunnel.log"
         try: open(os.path.join(DIR, logname), "w").close()
         except Exception: pass
-        print("[public] tunnel attempt host=%s (%.0fs budget left)…" % (host, budget_left()), flush=True)
+        print("[public] tunnel attempt host=%s wait-cap=%ds verify-cap=%ds (%.0fs budget left)…" %
+              (host, wait_cap, verify_cap, budget_left()), flush=True)
         pid = spawn(argv, logname)
         write_pid("tunnel.pid", pid)
         base = ""
-        for _ in range(35):  # assigned URL wait, deadline-aware
-            if budget_left() < 8: break
+        for _ in range(wait_cap):  # assigned URL wait, per-provider cap
+            if budget_left() < 6: break
             time.sleep(1)
             try: txt = open(os.path.join(DIR, logname)).read()
             except Exception: txt = ""
@@ -411,8 +541,8 @@ def ensure_tunnel(notes):
             if base: break
             try: os.kill(pid, 0)
             except Exception: break
-        if base and verify_public(base, tries=8):
-            route = "cloudflared" if host == "cloudflared" else "tunnel"
+        if base and verify_public(base, tries=8, cap_sec=verify_cap):
+            route = host if host in ("cloudflared", "pinggy") else "tunnel"
             _persist_base(base, route)
             notes.append("OK public HTTPS tunnel route=%s host=%s "
                          "base-host=%s public-verified=True (Funnel unavailable; "
@@ -425,6 +555,7 @@ def ensure_tunnel(notes):
         notes.append("WARN tunnel %s no verified public URL%s" %
                      (host, (" log: " + tail) if tail else " (empty log)"))
         kill_pid(pid, notes, "failed tunnel")
+    notes.append(diag_note())
     return "", False
 def auto_public():
     """Returns (base, public_ok, notes, route). Route order: explicit
@@ -443,7 +574,8 @@ def auto_public():
         try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")
         except Exception: cand = ""
         if cand.startswith("https://") and verify_public(cand, tries=1):
-            route = ("cloudflared" if "trycloudflare" in cand else "tunnel") if tunnel_url_from_log(cand) else "funnel"
+            route = ("cloudflared" if "trycloudflare" in cand else
+                     "pinggy" if "pinggy.link" in cand else "tunnel") if tunnel_url_from_log(cand) else "funnel"
             notes.append("OK prewarmed public base verified route=%s base-host=%s" %
                          (route, urllib.parse.urlparse(cand).netloc))
             return cand, True, notes, route
@@ -472,8 +604,9 @@ def auto_public():
     else:
         notes.append("WARN no tailscale CLI in Termux — Funnel cannot auto-enable")
     base, ok = ensure_tunnel(notes)
-    if ok: return base, True, notes, ("cloudflared" if "trycloudflare" in base else "tunnel")
-    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): cloudflared quick tunnel is auto-installed on verde (pkg install -y cloudflared) and tried first; if install/tunnel failed see WARN above, fix on verde, then re-run Public HTTPS check until public-verified=True — do not text local link")
+    if ok: return base, True, notes, ("cloudflared" if "trycloudflare" in base else
+                                      "pinggy" if "pinggy.link" in base else "tunnel")
+    notes.append("SETUP public HTTPS (viewer needs no LAN/tailnet): ladder cloudflared (pkg log captured, else official binary ~/bin) -> pinggy -> localhost.run -> serveo; see WARN + DIAG above (arch/dns/outbound), fix on verde, then re-run Public HTTPS check until public-verified=True — do not text local link")
     return "http://127.0.0.1:%d" % PORT, False, notes, "none"
 
 PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>

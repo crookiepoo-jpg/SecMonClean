@@ -181,6 +181,20 @@ fun VerdeScreen(state: AppState) {
                     Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Cam website", { state.queueCamSite("site") },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Site public", { state.queueCamSite("public") },
+                    Modifier.weight(1f))
+                BigButton("Site status", { state.queueCamSite("status") },
+                    Modifier.weight(1f))
+            }
+            Text("Cam website = cam-site v1.1.0 controller via Bridge " +
+                "(allowlist site/public/status); missing controller " +
+                "shows PENDING naming cam-site-v1.1.0.zip.",
+                color = Mx.Dim, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Consented log", { state.queueCamShare("log") }, Modifier.weight(1f))
                 BigButton(if (confirmAction == "share-revoke") "TAP AGAIN: REVOKE ALL"

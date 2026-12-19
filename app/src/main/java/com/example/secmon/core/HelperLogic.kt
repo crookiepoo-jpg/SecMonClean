@@ -7,17 +7,19 @@ package com.example.secmon.core
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.9.2"
+    const val BRIDGE_VERSION = "3.9.3"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds
     const val CAMSHARE_QUEUE_TIMEOUT_SEC = 20 // helper stale = verdict in 8s, auto-healed first
     /** Per-label run cap: cam-share must verdict fast, never 113s/300s. */
     fun runTimeoutFor(label: String): Int =
-        if (label.startsWith("Cam-share")) CAMSHARE_TIMEOUT_SEC
+        if (label.startsWith("Cam-share") ||
+            label.startsWith("Cam website")) CAMSHARE_TIMEOUT_SEC
         else RUN_TIMEOUT_SEC
     fun queueTimeoutFor(label: String): Int =
-        if (label.startsWith("Cam-share")) CAMSHARE_QUEUE_TIMEOUT_SEC
+        if (label.startsWith("Cam-share") ||
+            label.startsWith("Cam website")) CAMSHARE_QUEUE_TIMEOUT_SEC
         else QUEUE_TIMEOUT_SEC
     /** v3.9.2 priority: cam-share text jumps the queue; prewarm
      *  yields to everything. Helper runs 3 lanes, 3rd reserved for
@@ -26,7 +28,8 @@ object HelperLogic {
     fun jobPriority(label: String): Int = when {
         label == "Cam-share text" || label == "Cam-share create" -> 0
         label == "Cam-share prewarm" -> 3
-        label.startsWith("Cam-share") -> 1
+        label.startsWith("Cam-share") ||
+            label.startsWith("Cam website") -> 1
         else -> 2
     }
 
@@ -85,7 +88,8 @@ object HelperLogic {
      *  job (auto-repair, mesh) overwrite cam-share/hashcat/deck results
      *  every second, so taps looked save/queued-only with no outcome. */
     fun feedbackRoute(label: String): String = when {
-        label.startsWith("Cam-share") -> "camshare"
+        label.startsWith("Cam-share") ||
+            label.startsWith("Cam website") -> "camshare"
         label.startsWith("Hashcat") -> "hashcat"
         label.startsWith("Cyberdeck") -> "deck"
         label.startsWith("Mesh contain") -> "guard"

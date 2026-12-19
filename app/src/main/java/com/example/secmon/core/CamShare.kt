@@ -13,7 +13,7 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 200  // v3.9.2 cold tunnel needs ~30-55s; warm prewarmed = seconds
+    const val TIMEOUT_SEC = 200  // v3.9.3 install ladder + 4-provider caps; warm prewarmed = seconds
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */
@@ -21,9 +21,9 @@ object CamShareLogic {
         val stage = when {
             elapsedSec < 3 -> "helper auto-heal + ssh to verde (prewarmed)"
             elapsedSec < 10 -> "public route verify (cached base first)"
-            elapsedSec < 45 -> "establishing cloudflared quick tunnel on verde (cold start)"
-            elapsedSec < 150 -> "first run: installing cloudflared on verde (one time)"
-            elapsedSec < 65 -> "verifying public link + creating link"
+            elapsedSec < 60 -> "cloudflared ladder on verde: pkg (log captured) -> official binary ~/bin, then quick tunnel"
+            elapsedSec < 120 -> "pinggy -> localhost.run -> serveo fallback tunnels (per-provider caps)"
+            elapsedSec < 170 -> "verifying public link + creating link (DIAG arch/dns/outbound if none verifies)"
             else -> "finishing — fast-fail verdict at ${TIMEOUT_SEC}s"
         }
         return "stage: $stage · ${elapsedSec}s/${TIMEOUT_SEC}s hard cap · Cancel below stops it"
@@ -63,6 +63,22 @@ object CamShareLogic {
             else -> "dashboard"
         }
         return REMOTE + body
+    }
+
+    /** Cam website (cam-site v1.1.0 controller on Samsung, website
+     *  on verde): Bridge allowlist ONLY site/public/status — no
+     *  free-form shell through this lane. Missing controller is an
+     *  honest PENDING naming the zip, never a dead button. */
+    val SITE_ACTIONS = listOf("site", "public", "status")
+    const val SITE_PENDING =
+        "PENDING cam-site controller not installed — install " +
+        "cam-site-v1.1.0.zip (unzip to ~/downloads, run its " +
+        "install.sh), then tap Cam website again"
+    fun siteCommand(action: String): String? {
+        if (action !in SITE_ACTIONS) return null
+        return "export PATH=\"\$HOME/bin:\$PATH\"; " +
+            "command -v cam-site >/dev/null 2>&1 && cam-site $action || " +
+            "{ echo '$SITE_PENDING'; exit 3; }"
     }
 
     /** Token/link/number never displayed unnecessarily in CORE/ISSUES. */
@@ -119,8 +135,9 @@ object CamShareLogic {
         "decline = no cam, nothing stored. No covert tracking."
     fun funnelLine(): String =
         "Viewer needs no LAN/tailnet once PUBLIC-VERIFIED. Route order: " +
-        "persisted base → Tailscale Funnel → verified HTTPS tunnel fallback " +
-        "(cloudflared quick tunnel auto-installed on verde, token+EULA gated, Revoke kills it). " +
+        "persisted base → Tailscale Funnel → verified HTTPS tunnel ladder " +
+        "(cloudflared pkg-log/binary install → pinggy → localhost.run → serveo, " +
+        "per-provider caps, token+EULA gated, Revoke kills it). " +
         "NOT SENT verdict = no public route verified; use Public HTTPS " +
         "check, then Text link again. Never text a local link."
 }

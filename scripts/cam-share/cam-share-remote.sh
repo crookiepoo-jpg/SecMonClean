@@ -72,7 +72,7 @@ fi
 echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
 # v3.9.2 hang fix: hard cap every verde ssh (was unbounded — a wedged
 # tunnel/public search hung the CORE job to 113s+/300s). timeout(1)
-# kills ssh at 55s; progress heartbeat every 5s so the job log shows
+# kills ssh at cap; progress heartbeat every 5s so the job log shows
 # life; fast-fail verdict below on rc=124.
 run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.9.2 cap 12s warm
   local tmp cap="${2:-12}"; tmp=$(mktemp)
@@ -87,7 +87,7 @@ run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.9.2 cap 12s warm
   [ $rc -eq 124 ] && echo "FAIL verde $ACTION timed out at ${cap}s hard cap — NOT SENT, retry Text link (prewarm + helper auto-heal)"
   return $rc
 }
-REMOTE_ENV="CAM_SHARE_NO_CLIP=1 CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=55"
+REMOTE_ENV="CAM_SHARE_NO_CLIP=1 CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=80"
 case "$ACTION" in
   text)
     NUM=""; HOURS=24
@@ -144,7 +144,7 @@ case "$ACTION" in
       && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
   prewarm|public)
-    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=55 ~/bin/cam-share $ACTION" 190 2>&1 | redact
+    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=80 ~/bin/cam-share $ACTION" 190 2>&1 | redact
     RC=${PIPESTATUS[0]}
     [ "$ACTION" = "public" ] && issues "$RC" "verde public rc=$RC"
     exit "$RC" ;;
