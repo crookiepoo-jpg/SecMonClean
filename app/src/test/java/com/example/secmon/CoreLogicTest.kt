@@ -217,7 +217,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.9.5\""))
+        assertTrue(json.contains("\"version\":\"3.9.6\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -492,7 +492,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.5"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.6"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -536,7 +536,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.5"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.6"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -594,6 +594,24 @@ class CoreLogicTest {
     }
 
 
+    @Test fun helperReliability396() {
+        // alive window exceeds 20s longpoll (no PENDING flap)
+        assertTrue(HelperLogic.HELPER_ALIVE_MS > HelperLogic.LONGPOLL_MS)
+        assertTrue(HelperLogic.helperAlive(1_000, 1_000 + 30_000))
+        assertFalse(HelperLogic.helperAlive(1_000, 1_000 + 60_000))
+        // start cmd: no reinstall every start, one-owner lanes kept
+        assertTrue(HelperLogic.TERMUX_START_CMD.contains("core bridge start"))
+        assertTrue(HelperLogic.TERMUX_START_CMD.contains("core-helper --start"))
+        assertTrue(HelperLogic.TERMUX_START_CMD.indexOf("--install") >
+            HelperLogic.TERMUX_START_CMD.indexOf("core bridge start"))
+        // toasts never claim clipboard copying
+        assertFalse(HelperLogic.toastLine("Scan", "DONE").contains("copied"))
+        assertFalse(HelperLogic.toastLine("Scan", "FAILED").contains("copied"))
+        // manual-only cam/connect unchanged
+        assertFalse(ManualLoopsLogic.AUTO_CAM_REPAIR)
+        assertFalse(ManualLoopsLogic.AUTO_CONNECT)
+    }
+
     @Test fun bridgePipelineV2() {
         // longpoll + lanes + aging + metrics (v3.9.2 overhaul)
         assertEquals(2, HelperLogic.PROTOCOL)
@@ -618,7 +636,7 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.5 verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.6 verify rc=2"))
         assertFalse(text.contains("counts="))
         assertTrue(text.lines().size <= 7)
         assertFalse(text.contains("203.0.113"))
@@ -638,7 +656,7 @@ class CoreLogicTest {
         assertFalse(IssuesLogic.shouldCopy(0, listOf("WARN x")))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.9.5 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.9.6 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -812,7 +830,7 @@ class CoreLogicTest {
         assertEquals("RUNNING", HelperLogic.phase("running", 0, 1000,
             1000 + 113_000, HelperLogic.runTimeoutFor("Cyberdeck status")))
         assertTrue(CamShareLogic.progressLine(9).contains("200s"))
-        // v3.9.5 cam website lane: allowlist site/public/status only
+        // v3.9.6 cam website lane: allowlist site/public/status only
         assertTrue(CamShareLogic.siteCommand("site")!!.contains("cam-site site"))
         assertTrue(CamShareLogic.siteCommand("public")!!.contains("cam-site public"))
         assertTrue(CamShareLogic.siteCommand("status")!!.contains("cam-site status"))
@@ -1045,17 +1063,17 @@ class CoreLogicTest {
         assertEquals("WARN", ProArchLogic.bindVerdict(5555, "lan"))
         assertTrue(ProArchLogic.reconcileVerdict(8, 8, 1).startsWith("OK"))
         assertTrue(ProArchLogic.reconcileVerdict(7, 8, 0).startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.5.zip", "3.9.5", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.6", false)
             .startsWith("OK"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.5.zip", "3.9.0", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.0", false)
             .startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.5.zip", "3.9.5", true)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.6", true)
             .contains("traversal"))
         assertTrue(ProArchLogic.secretModeOk(0b110000000)) // 0o600
         assertFalse(ProArchLogic.secretModeOk(0b110100100)) // 0o644
         assertEquals("core pro reconcile", ProArchLogic.shellCommand("reconcile"))
-        assertEquals("core pro deploy check ~/downloads/core-v3.9.5.zip",
-            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.5.zip"))
+        assertEquals("core pro deploy check ~/downloads/core-v3.9.6.zip",
+            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.6.zip"))
         assertEquals(null, ProArchLogic.shellCommand("reconcile; rm -rf /"))
         assertEquals(null, ProArchLogic.shellCommand("deploy check /etc/passwd"))
     }

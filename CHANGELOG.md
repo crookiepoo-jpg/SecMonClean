@@ -1,3 +1,6 @@
+## v3.9.6 — Bridge helper reliability
+Helper was terrible: manual-only v3.9.4/5 stripped helper Boot/wake-lock/autostart so Android reaping Termux killed it and nothing restarted it; button jobs queued against a dead helper and went STALE; alive window 15s < 20s longpoll flapped PENDING; start cmd reinstalled helper every start. Fix: explicit tap starts helper if dead (throttled, user-initiated, no loop; cam/connect manual-only unchanged), alive window 45s, token-mismatch named in status, start cmd one-owner without reinstall, embedded engine state metrics + heartbeat. Pair core-tools v1.4.4. No clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v3.9.5 — buttonExecutionAudit test fix
 Stale assert expected Auto-connect; manual-only STALE toast says manual: tap Connect. Test aligned, no behavior change. No clipboard ISSUES, no repeat notifications, manual-only loops, conceal/guard deferred.
 

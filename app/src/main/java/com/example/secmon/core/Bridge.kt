@@ -193,10 +193,12 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
             val tokenOk = parts.size >= 2 && MessageDigest.isEqual(
                 parts[0].toByteArray(), store.token().toByteArray())
             if (!tokenOk) {
+                lastError = "helper token mismatch — tap Connect in CORE"
                 out.write("DENIED bad token — tap Auto-connect in CORE (no typing)\n")
                 out.flush(); return
             }
             helperLastSeen = System.currentTimeMillis()
+            if (lastError.startsWith("helper token mismatch")) lastError = ""
             val cmd = parts[1].trim()
             when {
                 cmd == "ping" -> out.write("PONG\n")

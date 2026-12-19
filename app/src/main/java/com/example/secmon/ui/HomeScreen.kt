@@ -22,11 +22,11 @@ import kotlinx.coroutines.delay
 fun HomeScreen(state: AppState, go: (String) -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
-        // v3.9.5 MANUAL ONLY: one check on open, no live loop.
+        // v3.9.6 MANUAL ONLY: one check on open, no live loop.
         state.meshCheck(); state.runLive()
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenHeader("CORE", "v3.9.5 · Samsung · verde · TV · own LAN/tailnet only")
+        ScreenHeader("CORE", "v3.9.6 · Samsung · verde · TV · own LAN/tailnet only")
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,

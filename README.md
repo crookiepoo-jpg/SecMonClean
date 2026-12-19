@@ -1,4 +1,4 @@
-## v3.9.5 — buttonExecutionAudit test fix
+## v3.9.6 — buttonExecutionAudit test fix
 CI failed CoreLogicTest:1017: stale assert expected Auto-connect in STALE toast. Manual-only loops changed it to manual: tap Connect (already asserted in manualOnlyLoops394). Aligned buttonExecutionAudit, no behavior change. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred.
 
 ## v3.9.4 — cloudflared install ladder + pinggy + Cam website

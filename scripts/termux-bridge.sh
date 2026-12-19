@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v3.9.2 pipeline v2: Samsung first, 47821.
+# CORE <-> Termux Bridge helper v3.9.6 pipeline v2: Samsung first, 47821.
 # Long-poll dispatch (no 2s sleep), 3 lanes (3rd urgent-reserved),
 # streamed output chunks, metrics ~/.core-helper-metrics.json, one
 # owner flock ~/.core-helper.lock (shared with core-tools helper —
@@ -60,7 +60,7 @@ PY
 
 ISSUES_FILE="$HOME/.bridge-issues.txt"
 copy_issues() {
-  # v3.9.2: NEVER copy issues to clipboard. Store only; manual
+  # v3.9.6: NEVER copy issues to clipboard. Store only; manual
   # copy is CORE Copy issues button / `core issues` in Termux.
   mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
     && echo "[ISSUES stored ~/downloads/issues.txt — clipboard untouched]" \
@@ -69,15 +69,15 @@ copy_issues() {
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v3.9.2 doctor rc=$rc"
+  { echo "ISSUES bridge v3.9.6 doctor rc=$rc"
     printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|WARN' | awk '!seen[$0]++' | sed 's/^/- /' | head -n 5
   } > "$ISSUES_FILE"
-  # v3.9.2: no automatic clipboard copying, failure or success
+  # v3.9.6: no automatic clipboard copying, failure or success
   copy_issues
   return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v3.9.2 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
+  echo "SecMon Bridge v3.9.6 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun core bridge doctor"
@@ -116,11 +116,11 @@ install_helper() {
   [ "${1:-}" = "--no-doctor" ] || doctor
 }
 start_helper() {
-  install_helper --no-doctor >/dev/null 2>&1 || true
+  [ -x "$HOME/bin/core-helper" ] || install_helper --no-doctor >/dev/null 2>&1 || true
   termux-wake-lock 2>/dev/null || true
   if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
     echo "helper already running pid=$(cat "$LOCK") — one owner"; return 0; fi
-  rm -f "$LOCK"
+  # never unlink flock file (two-owner race)
   setsid nohup bash "$HOME/bin/core-helper" --watchdog >>"$LOG" 2>&1 < /dev/null &
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null && break; sleep 0.25; done
@@ -132,7 +132,7 @@ case "${1:-}" in
   --install) install_helper "${2:-}"; exit 0 ;;
   --start) start_helper; exit $? ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.9.2 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.9.6 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup) pkg install -y tmux termux-api python 2>/dev/null || true; install_helper; start_helper; exit 0 ;;
   --watchdog) ;;  # fall through to poll loop with restart wrapper below
@@ -169,7 +169,8 @@ class HelperEngine:
         self.home = home; self.token_file = token_file
         self.candidates = candidates; self.lock_path = lock_path
         self.metrics_path = metrics_path; self.log = log
-        self.protocol = 0; self.active = 0
+        self.protocol = 0; self.active = 0; self.state = "starting"
+        self._state_logged = ""
         self._cond = threading.Condition()
         self._poll_sock = None; self._wake = False
         self._tok = ""; self._tok_mtime = 0; self._pair_check = 0
@@ -283,6 +284,7 @@ class HelperEngine:
         jobs = max(1, self.m["jobs"])
         snap = dict(self.m)
         snap.update({"protocol": self.protocol, "lanes": self.LANES,
+                     "state": self.state,
                      "active": self.active, "pid": os.getpid(),
                      "avg_job_ms": self.m["job_ms_total"] // jobs,
                      "updated": int(now)})
@@ -414,6 +416,10 @@ class HelperEngine:
                  f"protocol={self.protocol} lanes={self.LANES} "
                  f"longpoll={self.LONGPOLL_MS}ms queue={self.shared_dir()}")
         self.metrics_write(force=True)
+        def _heartbeat():
+            while True:
+                time.sleep(10); self.metrics_write(force=True)
+        threading.Thread(target=_heartbeat, daemon=True).start()
         pool = _Pool(max_workers=self.LANES)
         submitted = 0; backoff = 0.5
         try:
@@ -432,9 +438,14 @@ class HelperEngine:
                     continue
                 self.import_pairing()
                 if not self.token():
-                    time.sleep(0.5); continue
+                    self.state = "no-token"
+                    if self._state_logged != self.state:
+                        self._state_logged = self.state
+                        self.log("no token — tap Connect in CORE (pairing file)")
+                    time.sleep(2); continue
                 if self.protocol == 0:
                     self.negotiate()
+                self.state = "polling" if self.protocol == 2 else "legacy-polling"
                 urgent = active >= self.RESERVE_AT
                 if self.protocol == 2:
                     self.m["longpolls"] += 1
@@ -451,6 +462,7 @@ class HelperEngine:
                     if woke:
                         continue  # lane freed; re-poll in any mode now
                     self.m["reconnects"] += 1; self.protocol = 0
+                    self.state = "bridge-down"
                     self.log(f"[{time.strftime('%H:%M:%S')}] bridge "
                              f"down/no token, retry {backoff:.1f}s")
                     time.sleep(backoff + _random.uniform(0, 0.25))
@@ -480,8 +492,11 @@ class HelperEngine:
                         time.sleep(0.3)  # fast-poll fallback, no 2s lag
                     continue
                 elif reply.startswith("DENIED"):
-                    self.log("DENIED — tap Auto-connect in CORE")
-                    self.import_pairing(force=True); time.sleep(1); continue
+                    self.state = "denied-token-mismatch"
+                    if self._state_logged != self.state:
+                        self._state_logged = self.state
+                        self.log("DENIED token mismatch — tap Connect in CORE")
+                    self.import_pairing(force=True); time.sleep(5); continue
                 else:
                     # UNKNOWN on hello-era server: drop to legacy once
                     if self.protocol == 2:

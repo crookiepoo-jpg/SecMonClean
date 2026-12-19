@@ -6,7 +6,7 @@ package com.example.secmon.core
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
-/** v3.9.5 MANUAL ONLY: cam repair + connect never run on their
+/** v3.9.6 MANUAL ONLY: cam repair + connect never run on their
  *  own. No auto-repair retry, no launch auto-connect, no prewarm,
  *  no live/refresh loops, no watchdog restart. Every cam/connect
  *  action is one explicit tap/command, single-shot. */
@@ -24,7 +24,7 @@ object ManualLoopsLogic {
 }
 
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.9.5"
+    const val BRIDGE_VERSION = "3.9.6"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds
@@ -76,11 +76,16 @@ object HelperLogic {
      *  one-owner helper watchdog itself. Requires allow-external-apps=true
      *  (tools install sets it) + RUN_COMMAND permission grant once. */
     const val TERMUX_START_CMD =
+        // v3.9.6: no reinstall on every start (slow, rewrote Boot,
+        // raced the running helper). Wake-lock + allow-external-apps
+        // + one-owner start; install script only as first-time fallback.
         "termux-wake-lock; mkdir -p ~/bin ~/.termux/boot; " +
         "grep -qs '^allow-external-apps=true' ~/.termux/termux.properties 2>/dev/null || " +
         "echo 'allow-external-apps=true' >> ~/.termux/termux.properties; " +
-        "bash ~/downloads/secmon-clean/scripts/termux-bridge.sh --install --no-doctor; " +
-        "if [ -x ~/bin/core ]; then ~/bin/core bridge start; else ~/bin/core-helper --start; fi"
+        "if [ -x ~/bin/core ]; then ~/bin/core bridge start; " +
+        "elif [ -x ~/bin/core-helper ]; then ~/bin/core-helper --start; " +
+        "else bash ~/downloads/secmon-clean/scripts/termux-bridge.sh --install --no-doctor; " +
+        "~/bin/core-helper --start; fi"
 
     /** Lifecycle decision for one job at [nowMs]. Pure, mock-tested.
      *  Returns QUEUED/RUNNING/DONE/FAILED/PENDING/STALE. */
@@ -119,9 +124,9 @@ object HelperLogic {
      *  No button may end at a silent QUEUED/save line below the fold. */
     fun toastLine(label: String, phase: String): String = when (phase) {
         "QUEUED", "RUNNING" -> "▶ $label running in Termux…"
-        "DONE" -> "✓ $label done — result on card + ISSUES copied"
+        "DONE" -> "✓ $label done — result on card"
         "STALE" -> "⚠ $label: helper not polling — manual: tap Connect, retry"
-        else -> "✗ $label failed — reason on card + ISSUES copied"
+        else -> "✗ $label failed — reason on card"
     }
     /** Duplicate-tap guard: same label already queued/running = do not
      *  queue a second serial job behind it (helper runs one at a time;
@@ -205,8 +210,11 @@ object HelperLogic {
             deviceLines(running && (aliveOverride ?: helperAlive(lastSeenMs, nowMs)),
                 verdeNode, verdeSsh, tvSsh, tvAgent)
 
+    // v3.9.6: window must exceed LONGPOLL_MS (20s) + margin, else a
+    // healthy longpolling helper flaps PENDING between polls.
+    const val HELPER_ALIVE_MS = 45_000L
     fun helperAlive(lastSeenMs: Long, nowMs: Long): Boolean =
-        lastSeenMs > 0 && nowMs - lastSeenMs < 15_000L
+        lastSeenMs > 0 && nowMs - lastSeenMs < HELPER_ALIVE_MS
 
     fun helperLine(running: Boolean, lastSeenMs: Long, nowMs: Long,
                    queued: Int, runningJobs: Int): String {

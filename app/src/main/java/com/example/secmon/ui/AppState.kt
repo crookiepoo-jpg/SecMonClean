@@ -264,7 +264,7 @@ class AppState(ctx: Context) {
             verdeState = runCatching { verde.connect(token) }
                 .getOrElse { VerdeState("CONNECT FAILED", "", it.message ?: "failed") }
             verdeBusy = false; store.log("verde", verdeState.phase + " " + verdeState.base)
-            // v3.9.5 MANUAL ONLY: cam down never auto-repairs/retries.
+            // v3.9.6 MANUAL ONLY: cam down never auto-repairs/retries.
             if (verdeState.phase != "LIVE") {
                 verdeState = verdeState.copy(banner =
                     com.example.secmon.core.ManualLoopsLogic.CAM_DOWN_HINT)
@@ -529,7 +529,7 @@ class AppState(ctx: Context) {
      *  plus cam restart+verify via Tailscale SSH :8022 tunnel only
      *  and TV sshd :8022 via SimpleSSHD. ADB flagged only. */
     fun runConnect(): String {
-        // v3.9.5 MANUAL ONLY: explicit tap = ONE connect pass, no loop.
+        // v3.9.6 MANUAL ONLY: explicit tap = ONE connect pass, no loop.
         val a = autoConnectBridge(); verdeConnect()
         helperFeedback = "Connect (manual, one pass): $a"
         return helperFeedback
@@ -539,7 +539,7 @@ class AppState(ctx: Context) {
      *  :8022 to verde tailnet, stream via 127.0.0.1:18788 tunnel.
      *  No LAN cam path, no ADB cam fallback. */
     fun runCam(): String {
-        // v3.9.5 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
+        // v3.9.6 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
         val out = enqueueRemedy("core repair || ~/bin/core repair", "Cam repair (manual)")
         helperFeedback = "Cam repair (manual, one pass): $out"
         return helperFeedback
@@ -1016,10 +1016,13 @@ class AppState(ctx: Context) {
             publishJob(line, label); toast("▶ $label already running…")
             return line
         }
+        // v3.9.6: explicit tap = start helper if dead (user-initiated,
+        // throttled, no loop; cam/connect manual-only unchanged).
+        ensureHelperForJob()
         val job = bridge.enqueue(cmd, label)
         val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
         publishJob(out, label); toast(HelperLogic.toastLine(label, "QUEUED"))
-        // v3.9.5 MANUAL ONLY: helper down = honest PENDING, no auto-connect.
+        // v3.9.6 MANUAL ONLY: helper down = honest PENDING, no auto-connect.
         remedyWatchers[job.id]?.cancel()
         remedyWatchers[job.id] = coreScope.launch {
             var lastPhase = ""; var lastLine = ""; var lastPublish = 0L
@@ -1094,6 +1097,24 @@ class AppState(ctx: Context) {
             appCtx.startForegroundService(i) else appCtx.startService(i)
         true
     }.getOrDefault(false)
+    private var ensureHelperAt = 0L
+    /** Silent one-shot helper start on explicit user tap only. */
+    private fun ensureHelperForJob() {
+        if (bridge.isHelperAlive()) return
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - ensureHelperAt < 15_000) return
+        ensureHelperAt = nowMs
+        if (!bridge.running) { bridge.start(); store.bridgeOn = true }
+        runCatching {
+            val dir = File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+            dir.mkdirs()
+            File(dir, "pairing.txt").writeText(
+                HelperLogic.pairingFile(store.token()))
+        }
+        startTermuxHelper()
+        store.log("helper", "ensure-on-tap start sent (was not polling)")
+    }
     private var autoConnectAt = 0L
     fun autoConnectBridge(rotate: Boolean = false): String {
         val nowMs = System.currentTimeMillis()
@@ -1128,8 +1149,8 @@ class AppState(ctx: Context) {
             var waited = 0
             while (waited < 60) {
                 delay(1000); waited++
-                if (bridge.helperLastSeen > startSeen &&
-                    bridge.isHelperAlive()) {
+                if ((bridge.helperLastSeen > startSeen ||
+                        waited >= 2) && bridge.isHelperAlive()) {
                     publishJob("CONNECTED CORE<->Termux helper · " +
                         bridge.status(), "Helper auto-connect")
                     store.log("helper", "CONNECTED heartbeat ${waited}s")
@@ -1328,7 +1349,7 @@ class AppState(ctx: Context) {
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
     fun healHelperForCamShare(): Boolean {
-        // v3.9.5 MANUAL ONLY: no auto-heal; report alive, user taps Connect.
+        // v3.9.6 MANUAL ONLY: no auto-heal; report alive, user taps Connect.
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
         return bridge.isHelperAlive()
     }
@@ -1336,7 +1357,7 @@ class AppState(ctx: Context) {
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {
-        // v3.9.5 MANUAL ONLY: prewarm loop disabled; Text link is explicit.
+        // v3.9.6 MANUAL ONLY: prewarm loop disabled; Text link is explicit.
         return "prewarm off (manual only)"
     }
     fun queueCamShare(action: String, number: String = "",
