@@ -18,12 +18,24 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+
+/** v4.0.2 audit: AppState held in a ViewModel - survives rotation /
+ *  dark-mode / font-scale recreation; onCleared cancels its scopes. */
+class CoreViewModel(app: android.app.Application) :
+    androidx.lifecycle.AndroidViewModel(app) {
+    val state = AppState(app)
+    override fun onCleared() { state.close() }
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
@@ -156,7 +168,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // v3.9.8 crash guard first: log capture before anything risky.
         com.example.secmon.core.CrashGuard.install(this)
-        val bootErr = runCatching { state = AppState(this) }.exceptionOrNull()
+        val bootErr = runCatching { state = androidx.lifecycle.ViewModelProvider(this)[CoreViewModel::class.java].state }.exceptionOrNull()
         if (bootErr != null) {
             com.example.secmon.core.CrashGuard.log(this, "startup", bootErr)
             setContent { CrashFallback(
@@ -176,7 +188,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 // CORE unified shell
 fun SecMonApp(state: AppState) {
-    var tab by remember { mutableStateOf("home") }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("home") }
     val labels = mapOf("home" to "Home", "scan" to "Scan", "verde" to "Verde",
         "devices" to "Devices", "exec" to "Exec",
         "network" to "Network", "map" to "OSINT", "timeline" to "Timeline")
@@ -211,6 +223,8 @@ fun SecMonApp(state: AppState) {
                 modifier = Modifier.fillMaxWidth()
                     .carbonWeave(Mx.Panel, 20f)
                     .clickable { state.actionFeedback = "" }
+                    .semantics { liveRegion =
+                        androidx.compose.ui.semantics.LiveRegionMode.Polite }
                     .padding(horizontal = 14.dp, vertical = 8.dp))
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
         Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {
@@ -246,10 +260,10 @@ fun SecMonApp(state: AppState) {
                             }
                         }
                     }
-                    .semantics { contentDescription = "$label — long-press drag to reorder" },
+                    .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Tab; selected = sel },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    Text(if (sel) "●" else "○", color = if (sel) Mx.StripeHi else Mx.Dim, fontSize = 12.sp)
+                    Text(if (sel) "●" else "○", color = if (sel) Mx.StripeHi else Mx.Dim, fontSize = 12.sp, modifier = Modifier.clearAndSetSemantics { })
                     Text(label, color = if (sel) Mx.Text else Mx.Dim, fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }

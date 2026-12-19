@@ -10,7 +10,9 @@ import java.io.File
 import kotlinx.coroutines.*
 
 /** One state holder, hoisted to MainActivity. Screens are stateless readers + callbacks. */
-class AppState(ctx: Context) {
+class AppState(ctxIn: Context) {
+    // v4.0.2 audit: application context only — never retain an Activity.
+    private val ctx: Context = ctxIn.applicationContext
     val store = Store(ctx)
     val scanner = Scanner(ctx)
     val vault = Vault(ctx)
@@ -160,7 +162,7 @@ class AppState(ctx: Context) {
             return packetFeedback
         }
         val parsed = PacketLabLogic.parseBtsnoop(bytes)
-        packetEvents = (parsed + packetEvents.filter { it.proto == "live" }).takeLast(2000)
+        packetEvents = (parsed + packetEvents.filter { it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
         packetFeedback = "Imported $name: ${parsed.size} packets · " +
             PacketLabLogic.summary(parsed) + " · filter btsmp for pairing"
         store.log("packetlab", packetFeedback)
@@ -184,7 +186,7 @@ class AppState(ctx: Context) {
                 val parsed = com.example.secmon.core.CyberdeckLogic
                     .parsePcap(bytes)
                 packetEvents = (parsed + packetEvents.filter {
-                    it.proto == "live" }).takeLast(2000)
+                    it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
                 "Imported $name: ${parsed.size} packets · " +
                     com.example.secmon.core.CyberdeckLogic.summary(parsed) +
                     " · headers/metadata only, payload not decoded"
@@ -547,12 +549,17 @@ class AppState(ctx: Context) {
         return helperFeedback
     }
     /** v3.3.0 Push: server-push via cam tunnel 127.0.0.1:18788
-     *  (SHA verified by server-push.sh); PENDING if script missing. */
+     *  (SHA verified by old push script); PENDING if script missing. */
     fun runPush(): String {
+        // v4.0.1: Push = verde-node v1.5.0 bootstrap over Tailscale SSH
+        // (core node push installs payload + restarts node, then cam
+        // tunnel). Old old push script required pre-v1.5 /update/status
+        // on the RUNNING node + a script in ~/downloads — both dead ends
+        // in screenshots. Manual one pass, no loop.
         val out = enqueueRemedy(
-            "bash ~/downloads/server-push.sh || echo 'PENDING server-push.sh missing in ~/downloads'",
+            "core node push && core cam restart || ~/bin/core node push && ~/bin/core cam restart",
             "Push")
-        execFeedback = "Push queued (via cam tunnel 127.0.0.1:18788) · $out"
+        execFeedback = "Push queued (verde-node v1.5.0 via Tailscale SSH, manual) · $out"
         return execFeedback
     }
     // Verde Live: home connections/positioning, Termux verde-live engine
@@ -796,6 +803,12 @@ class AppState(ctx: Context) {
     }
     private val appCtx = ctx.applicationContext
     fun appCtxForCrash(): android.content.Context = appCtx
+    /** v4.0.2 audit: ViewModel onCleared — cancel scopes, stop scanner/bridge. */
+    fun close() {
+        runCatching { scanner.stopBle() }
+        runCatching { bridge.stop() }
+        coreScope.cancel(); pentestScope.cancel()
+    }
 
     fun refresh() {
         scanner.scanOnce {
@@ -1214,7 +1227,7 @@ class AppState(ctx: Context) {
             "mesh-verify" -> { meshCheck(force = true)
                 "mesh verify running: cam tunnel 127.0.0.1:18788 · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
             "server-push" -> enqueueRemedy(
-                "bash ~/downloads/server-push.sh --status || echo 'server-push.sh missing in ~/downloads'", "Server-push status")
+                "core node status; core cam status", "Server-push status")
             "stream" -> { verdeConnect(); "verde stream connecting via cam tunnel 127.0.0.1:18788 — camera in Verde tab" }
             "report" -> { generateExecutiveReport(); "executive report generated below" }
             "mesh-proxy-start" -> enqueueRemedy(

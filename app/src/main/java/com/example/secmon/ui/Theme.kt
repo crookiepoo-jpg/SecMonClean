@@ -3,6 +3,7 @@ package com.example.secmon.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -20,6 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -30,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -101,36 +109,51 @@ object CoreStyle {
 
 /** Procedural 2x2 twill carbon-fibre weave (no bitmap, crisp at 1080 HD).
  *  Subtle tonal cells + diagonal sheen; text stays pure white on top. */
-fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = drawBehind {
-    drawRect(base)
+fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = drawWithCache {
+    // v4.0.2 audit: weave+honeycomb drawn ONCE into a tile bitmap,
+    // repeated via ImageShader - not thousands of primitives per frame.
+    val tilePx = 208
+    val bmp = android.graphics.Bitmap.createBitmap(tilePx, tilePx,
+        android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun argb(col: Color, a: Float) = android.graphics.Color.argb(
+        (a * 255).toInt(), (col.red * 255).toInt(),
+        (col.green * 255).toInt(), (col.blue * 255).toInt())
     var y = 0f; var row = 0
-    while (y < size.height) {
+    while (y < tilePx) {
         var x = 0f; var col = 0
-        while (x < size.width) {
+        while (x < tilePx) {
             val hi = (row + col) % 2 == 0
-            drawRect(if (hi) Mx.CarbonHi else Mx.CarbonLo,
-                Offset(x, y), Size(cell, cell), alpha = 0.62f)
-            // fibre sheen: one bright diagonal strand per cell
-            drawLine(Mx.Glow.copy(alpha = if (hi) 0.10f else 0.04f),
-                Offset(x, y + cell), Offset(x + cell, y), strokeWidth = 2f)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = argb(if (hi) Mx.CarbonHi else Mx.CarbonLo, 0.62f)
+            c.drawRect(x, y, x + cell, y + cell, paint)
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 2f
+            paint.color = argb(Mx.Glow, if (hi) 0.10f else 0.04f)
+            c.drawLine(x, y + cell, x + cell, y, paint)
             x += cell; col++
         }
         y += cell; row++
     }
-    // Red honeycomb mesh glow (photo ref): faint hex-dot grid + soft centre
-    // glow over the carbon weave. Accent only — never a full red wash.
-    drawRect(Brush.radialGradient(
-        listOf(Mx.Honey.copy(alpha = 0.16f), Color.Transparent),
-        center = Offset(size.width / 2f, size.height / 2f),
-        radius = maxOf(size.width, size.height) * 0.62f))
     val hr = 13f; var hy = hr; var hrow = 0
-    while (hy < size.height) {
+    paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 1.4f
+    paint.color = argb(Mx.Honey, 0.20f)
+    while (hy < tilePx + hr) {
         var hx = if (hrow % 2 == 0) hr else hr * 2f
-        while (hx < size.width) {
-            drawCircle(Mx.Honey.copy(alpha = 0.20f), hr * 0.42f, Offset(hx, hy), style = Stroke(1.4f))
-            hx += hr * 2f
+        while (hx < tilePx + hr) {
+            c.drawCircle(hx, hy, hr * 0.42f, paint); hx += hr * 2f
         }
         hy += hr * 1.55f; hrow++
+    }
+    val brush = ShaderBrush(ImageShader(bmp.asImageBitmap(),
+        TileMode.Repeated, TileMode.Repeated))
+    onDrawBehind {
+        drawRect(base)
+        drawRect(brush)
+        drawRect(Brush.radialGradient(
+            listOf(Mx.Honey.copy(alpha = 0.16f), Color.Transparent),
+            center = Offset(size.width / 2f, size.height / 2f),
+            radius = maxOf(size.width, size.height) * 0.62f))
     }
 }
 
@@ -174,7 +197,7 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     }
 }
 @Composable fun SectionTitle(text: String) =
-    Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 18.dp, bottom = 6.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(CoreStyle.Accent))
         Text("  " + text.uppercase(), color = CoreStyle.BodyColor, fontSize = CoreStyle.SectionLabel,
             fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
@@ -188,8 +211,8 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     Box(modifier.heightIn(min = 58.dp).clip(shape)
         .background(if (filled) Brush.horizontalGradient(listOf(Mx.StripeLo, Mx.Stripe)) else SolidColor(Mx.Matte))
         .border(1.dp, if (filled) Mx.Pink else color.copy(alpha = 0.65f), shape)
-        .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp)
-        .semantics { contentDescription = text; role = Role.Button },
+        .clickable(role = Role.Button) { onClick() }
+        .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (filled) CoreStyle.BodyColor else color, fontSize = CoreStyle.ButtonText,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
@@ -200,8 +223,8 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
     Box(Modifier.heightIn(min = 48.dp).clip(shape)
         .background(if (selected) Mx.Stripe else Mx.Matte)
         .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, shape)
-        .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp)
-        .semantics { contentDescription = text; role = Role.Button },
+        .selectable(selected = selected, role = Role.Tab) { onClick() }
+        .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (selected) CoreStyle.BodyColor else CoreStyle.DetailColor, fontSize = CoreStyle.ChipText,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -212,7 +235,7 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
 @Composable fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true,
                         onSubmit: (() -> Unit)? = null, imeAction: ImeAction = ImeAction.Send) {
     Column(modifier) {
-        Text(label, color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail, modifier = Modifier.padding(bottom = 4.dp))
+        Text(label, color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail, modifier = Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
         BasicTextField(value, onChange, singleLine = singleLine,
             keyboardOptions = KeyboardOptions(imeAction = if (singleLine) imeAction else ImeAction.Default),
             keyboardActions = KeyboardActions(

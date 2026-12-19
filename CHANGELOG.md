@@ -1,3 +1,9 @@
+## v4.0.2 — audit top fixes
+- AppState in CoreViewModel (AndroidViewModel, applicationContext only, onCleared cancels scopes/stops scanner+bridge); tab rememberSaveable. carbonWeave drawWithCache tile bitmap + ImageShader repeat. BigButton clickable(role=Button), Chip selectable(selected, Role.Tab), Field label clearAndSetSemantics, SectionTitle heading, banner liveRegion, nav Tab semantics. Packet import one cap MAX_EVENTS=2000, imported packets never live-trimmed (LIVE_CAP=500 live only) + unit test. Lint abortOnError/checkReleaseBuilds true + app/lint-baseline.xml. No clipboard ISSUES, no repeat notifications, manual-only cam/connect, conceal/guard deferred.
+
+## v4.0.1 — Push FAILED pre-v1.5 fix
+- Push/server-push now queue `core node push && core cam restart` (verde-node v1.5.0 over Tailscale SSH) instead of missing server-push.sh requiring /update/status on old running node. Manual one pass; no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.0 — CoreLogicTest:639 stale version assert fix
 - CI testReleaseUnitTest failed 1/65: assert expected ISSUES v3.9.7 while IssuesLogic.VERSION had moved on. Assert now interpolates IssuesLogic.VERSION so it cannot go stale on version bumps. Version 4.0.0. No behavior change; no clipboard ISSUES, no repeat notifications, manual-only cam/connect, conceal/guard deferred.
 

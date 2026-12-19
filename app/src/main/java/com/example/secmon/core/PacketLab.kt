@@ -166,13 +166,19 @@ object PacketLabLogic {
                 e.detail.contains(text, true) || e.address.contains(text, true))
         }
 
-    /** Live loop merge: append only new seq/ids, cap ring at 500. */
+    /** v4.0.2 audit: ONE cap for import + live loop. Imported capture
+     *  packets (proto != "live") are never trimmed by a live tick;
+     *  only live rows ring-trim to LIVE_CAP. */
+    const val MAX_EVENTS = 2000
+    const val LIVE_CAP = 500
     fun mergeLoop(current: List<PacketEvent>, incoming: List<PacketEvent>,
                   paused: Boolean): List<PacketEvent> {
         if (paused) return current
         val seen = current.map { it.seq to it.summary }.toSet()
-        return (current + incoming.filter { (it.seq to it.summary) !in seen })
-            .takeLast(500)
+        val merged = current + incoming.filter { (it.seq to it.summary) !in seen }
+        val imported = merged.filter { it.proto != "live" }.takeLast(MAX_EVENTS)
+        val live = merged.filter { it.proto == "live" }.takeLast(LIVE_CAP)
+        return (imported + live).takeLast(MAX_EVENTS + LIVE_CAP)
     }
 
     fun liveEvent(seq: Int, label: String, address: String, detail: String,

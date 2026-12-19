@@ -441,6 +441,13 @@ class CoreLogicTest {
         assertTrue(PacketLabLogic.cveVerdict(events).startsWith("VALIDATION LIKELY PASS"))
         assertTrue(PacketLabLogic.exportJson(events).contains("core-packetlab"))
         assertTrue(PacketLabLogic.mergeLoop(events, events, paused = true) == events)
+        // v4.0.2 audit: imported capture survives live ticks past 500
+        val imported = (1..1500).map { PacketEvent(it, it.toLong(), "RX",
+            "btsmp", "Public Key", "pkt$it", "", "") }
+        val live = listOf(PacketLabLogic.liveEvent(100000, "tag", "AA", "", -60))
+        val merged = PacketLabLogic.mergeLoop(imported, live, paused = false)
+        assertEquals(1500, merged.count { it.proto == "btsmp" })
+        assertEquals(1, merged.count { it.proto == "live" })
     }
     @Test fun ftpProbeScanAndCycle() {
         assertEquals("EXPOSED", FtpLogic.verdictFor("allowed", true))
