@@ -33,7 +33,7 @@ class CoreLogicTest {
         assertTrue(rows.any { it.label == "Unknown HID" && it.severity == "CRITICAL" })
         assertTrue(rows.any { it.label == "Galaxy Watch" && it.approved })
         assertFalse(rows.any { it.label.contains("AA:BB") })
-        // v3.9.0: stronger unnamed devices are individual rows, not grouped away
+        // v3.9.1: stronger unnamed devices are individual rows, not grouped away
         val strong = HubDigest.bleRows((1..3).map { ble("ble:AA:BB:CC:DD:EE:%02X".format(it), "AA:BB:CC:DD:EE:%02X".format(it), "Apple device/beacon", -70) }, top = 12)
         assertEquals(3, strong.count { it.label == "Apple beacon" && it.count == 1 })
     }
@@ -217,7 +217,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.9.0\""))
+        assertTrue(json.contains("\"version\":\"3.9.1\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -492,7 +492,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.0"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.1"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -536,7 +536,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.0"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.1"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -582,7 +582,7 @@ class CoreLogicTest {
 
 
     @Test fun bridgePipelineV2() {
-        // longpoll + lanes + aging + metrics (v3.9.0 overhaul)
+        // longpoll + lanes + aging + metrics (v3.9.1 overhaul)
         assertEquals(2, HelperLogic.PROTOCOL)
         assertEquals(3, HelperLogic.LANES)
         assertEquals(20_000, HelperLogic.LONGPOLL_MS)
@@ -605,13 +605,13 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.0 verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.1 verify rc=2"))
         assertFalse(text.contains("counts="))
         assertTrue(text.lines().size <= 7)
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
-        // v3.9.0 NO automatic clipboard copy: short, deduped, gate shut
+        // v3.9.1 NO automatic clipboard copy: short, deduped, gate shut
         val dup = IssuesLogic.build("core", "repair", listOf(
             "OK bridge CONNECTED",
             "PENDING bridge down pid=111",
@@ -625,7 +625,7 @@ class CoreLogicTest {
         assertFalse(IssuesLogic.shouldCopy(0, listOf("WARN x")))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.9.0 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.9.1 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -782,25 +782,25 @@ class CoreLogicTest {
         assertEquals("tunnel", CamShareLogic.publicRoute(
             "CAM_SHARE_RESULT public-verified=True route=tunnel link=https://x/s/t"))
         assertTrue(CamShareLogic.publicVerified("public-verified=true"))
-        // v3.9.0 cam-share one-tap: <15s, priority, queue stale 8s
-        assertEquals(8, HelperLogic.queueTimeoutFor("Cam-share text"))
+        // v3.9.1 cam-share: cold tunnel budget, priority, queue stale 20s
+        assertEquals(20, HelperLogic.queueTimeoutFor("Cam-share text"))
         assertEquals(45, HelperLogic.queueTimeoutFor("Cyberdeck status"))
         assertTrue(HelperLogic.jobPriority("Cam-share text") <
             HelperLogic.jobPriority("Cyberdeck status"))
         assertTrue(HelperLogic.jobPriority("Cam-share prewarm") >
             HelperLogic.jobPriority("Cyberdeck status"))
         assertEquals("STALE", HelperLogic.phase("queued", 1000, 0,
-            1000 + 9_000, 15, HelperLogic.queueTimeoutFor("Cam-share text")))
+            1000 + 21_000, 75, HelperLogic.queueTimeoutFor("Cam-share text")))
         // v3.7.2 cam-share hang: fast-fail cap + stage progress
-        assertEquals(15, HelperLogic.runTimeoutFor("Cam-share text"))
+        assertEquals(75, HelperLogic.runTimeoutFor("Cam-share text"))
         assertEquals(300, HelperLogic.runTimeoutFor("Cyberdeck status"))
         assertEquals("FAILED", HelperLogic.phase("running", 0, 1000,
-            1000 + 16_000, HelperLogic.runTimeoutFor("Cam-share text")))
+            1000 + 76_000, HelperLogic.runTimeoutFor("Cam-share text")))
         assertEquals("RUNNING", HelperLogic.phase("running", 0, 1000,
             1000 + 113_000, HelperLogic.runTimeoutFor("Cyberdeck status")))
-        assertTrue(CamShareLogic.progressLine(9).contains("15s"))
+        assertTrue(CamShareLogic.progressLine(9).contains("75s"))
         assertTrue(HelperLogic.jobLine("Cam-share text", "x", "RUNNING",
-            null, "", 9, 15).contains("9s/15s"))
+            null, "", 9, 75).contains("9s/75s"))
     }
     @Test fun digestCompactOneScreen() {
         val r = DigestRow("BLE", "Platco PR1", "HID keyboard/mouse", -72,
@@ -1004,7 +1004,7 @@ class CoreLogicTest {
     }
 
     @Test fun proArchitectureLogic() {
-        // v3.9.0 professional architecture, everything except mini-PC
+        // v3.9.1 professional architecture, everything except mini-PC
         assertEquals(9, ProArchLogic.DESIRED.size)
         assertEquals(8, ProArchLogic.DESIRED.count { it.required })
         assertTrue(ProArchLogic.aclPolicy().contains("tag:core-control"))
@@ -1019,17 +1019,17 @@ class CoreLogicTest {
         assertEquals("WARN", ProArchLogic.bindVerdict(5555, "lan"))
         assertTrue(ProArchLogic.reconcileVerdict(8, 8, 1).startsWith("OK"))
         assertTrue(ProArchLogic.reconcileVerdict(7, 8, 0).startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.0.zip", "3.9.0", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.1.zip", "3.9.1", false)
             .startsWith("OK"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.0.zip", "3.9.0", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.1.zip", "3.9.0", false)
             .startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.0.zip", "3.9.0", true)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.1.zip", "3.9.1", true)
             .contains("traversal"))
         assertTrue(ProArchLogic.secretModeOk(0b110000000)) // 0o600
         assertFalse(ProArchLogic.secretModeOk(0b110100100)) // 0o644
         assertEquals("core pro reconcile", ProArchLogic.shellCommand("reconcile"))
-        assertEquals("core pro deploy check ~/downloads/core-v3.9.0.zip",
-            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.0.zip"))
+        assertEquals("core pro deploy check ~/downloads/core-v3.9.1.zip",
+            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.1.zip"))
         assertEquals(null, ProArchLogic.shellCommand("reconcile; rm -rf /"))
         assertEquals(null, ProArchLogic.shellCommand("deploy check /etc/passwd"))
     }

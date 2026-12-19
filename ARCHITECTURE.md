@@ -1,4 +1,4 @@
-# CORE pro architecture — everything except mini-PC (v3.9.0 / tools v1.4.0)
+# CORE pro architecture — everything except mini-PC (v3.9.1 / tools v1.4.0)
 
 Samsung = control plane. Verde = server/camera node (wall USB-C,
 Termux wake-lock foreground service, Boot+watchdog, screensaver).

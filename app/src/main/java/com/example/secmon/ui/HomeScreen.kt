@@ -26,7 +26,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         while (true) { delay(15000); state.runLive() }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenHeader("CORE", "v3.9.0 · Samsung · verde · TV · own LAN/tailnet only")
+        ScreenHeader("CORE", "v3.9.1 · Samsung · verde · TV · own LAN/tailnet only")
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,

@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * CORE <-> Termux Bridge, pipeline v2 (v3.9.0 overhaul).
+ * CORE <-> Termux Bridge, pipeline v2 (v3.9.1 overhaul).
  * Localhost only, paired token (constant-time compare).
  * Old pipeline soft spots: helper slept 2s between polls, ONE serial
  * lane (long scan blocked cam-share), command/output via shared
