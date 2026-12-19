@@ -75,11 +75,14 @@ object HubDigest {
     }
 
     /** Named/critical/approved individual; unnamed background grouped by kind. */
-    fun bleRows(signals: List<Signal>, top: Int = 5): List<DigestRow> {
+    fun bleRows(signals: List<Signal>, top: Int = 12): List<DigestRow> {
         val ble = signals.filter { it.source == Source.BLE }
             .sortedWith(compareByDescending<Signal> { bleSeverity(it) == "CRITICAL" }
                 .thenByDescending { it.rssi ?: -999 })
-        val individual = ble.filter { isNamedBle(it) || bleSeverity(it) == "CRITICAL" || it.approved }
+        // v3.7.7: only unnamed FAINT background groups — grouping every
+        // unnamed device by kind collapsed the list to 1 row.
+        val individual = ble.filter { isNamedBle(it) || bleSeverity(it) == "CRITICAL" ||
+            it.approved || (it.rssi ?: -999) >= -85 }
         val background = ble - individual.toSet()
         val rows = individual.map { s ->
             DigestRow("BLE", bleLabel(s),
@@ -95,7 +98,7 @@ object HubDigest {
             .forEach { (kind, group) ->
                 val best = group.maxByOrNull { it.rssi ?: -999 }!!
                 rows += DigestRow("BLE", "${group.size}x $kind (grouped)",
-                    "strongest of ${group.size} · ${distanceLabel(best.rssi, bleTx(best))}",
+                    "${group.size} faint devices grouped · strongest ${best.rssi} dBm · ${distanceLabel(best.rssi, bleTx(best))} · raw IDs in All BLE below",
                     best.rssi, "OK", "background advertisements — expand in Scan for raw IDs",
                     "SecMon BLE advertisement scan", count = group.size)
             }

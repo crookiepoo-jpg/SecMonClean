@@ -30,7 +30,7 @@ def save(d):
     except Exception: pass
 def h(t): return hashlib.sha256(t.encode()).hexdigest()
 def issues(lines, rc=0):
-    # v3.7.6: NEVER copy issues to clipboard (cam link copy allowed).
+    # v3.7.7: NEVER copy issues to clipboard (cam link copy allowed).
     # Store short redacted summary only.
     import re as _re
     lines = list(dict.fromkeys(
@@ -254,7 +254,7 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.6 prewarmed: text verdict <15s total
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.7 prewarmed: text verdict <15s total
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
@@ -365,7 +365,7 @@ def auto_public():
     notes = []
     budget_start()
     print("[public] route search start — hard budget %.0fs, fast-fail verdict after" % BUDGET_SEC, flush=True)
-    # v3.7.6 fast path FIRST: prewarmed persisted base, one 2s verify.
+    # v3.7.7 fast path FIRST: prewarmed persisted base, one 2s verify.
     # Warm route = verdict in ~2s; cold search only if this fails.
     for fname in ("base.txt", "magicdns.txt"):
         try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")

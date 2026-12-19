@@ -234,16 +234,8 @@ class Scanner(private val ctx: Context) {
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
-            // v3.7.1 weak-signal: extended adverts + all PHYs where the
-            // radio supports them (legacy adverts still returned).
-            .apply {
-                if (Build.VERSION.SDK_INT >= 26) {
-                    setLegacy(false)
-                    if (runCatching { adapter.isLeCodedPhySupported }.getOrDefault(false) ||
-                        runCatching { adapter.isLe2MPhySupported }.getOrDefault(false))
-                        setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
-                }
-            }
+            // v3.7.7: plain legacy+extended default PHY — extended-only/
+            // all-PHY settings missed adverts on the A42 radio.
             .build()
         bleCallback = cb; bleStartedAt = System.currentTimeMillis(); bleFail = ""
         runCatching { scanner.startScan(null, settings, cb) }

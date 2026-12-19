@@ -192,7 +192,7 @@ fun DigestView(state: AppState) {
             val secRows = rows.filter { it.section == section }
             if (secRows.isEmpty()) return@forEach
             val worst = HubDigest.verdict(secRows)
-            SectionTitle("$section · ${secRows.size} · $worst — tap to " +
+            SectionTitle("$section · ${if (section == "BLE") state.signals.count { it.source == Source.BLE } else secRows.size} · $worst — tap to " +
                 if (section in openSections) "collapse" else "expand")
             Chip(if (section in openSections) "Collapse $section" else "Expand $section",
                 section in openSections) {

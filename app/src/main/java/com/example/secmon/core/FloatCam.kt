@@ -59,9 +59,9 @@ object FloatCamLogic {
     fun nextMode(mode: String): String =
         MODES[(MODES.indexOf(mode).coerceAtLeast(0) + 1) % MODES.size]
     fun clampW(w: Int, screenW: Int): Int =
-        w.coerceIn(480, maxOf(480, (screenW * 0.98).toInt()))
+        w.coerceIn(260, maxOf(260, (screenW * 0.98).toInt()))
     fun clampH(h: Int, screenH: Int): Int =
-        h.coerceIn(360, maxOf(360, (screenH * 0.92).toInt()))
+        h.coerceIn(200, maxOf(200, (screenH * 0.92).toInt()))
     fun clampX(x: Int, w: Int, screenW: Int): Int =
         x.coerceIn(0, maxOf(0, screenW - w / 2))
     fun clampY(y: Int, screenH: Int): Int =
@@ -248,13 +248,14 @@ class FloatCamService : Service() {
         val grip = TextView(this).apply {
             text = "◢"; textSize = 20f; setTextColor(Color.rgb(0xff, 0x55, 0x66))
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(dp(44), dp(44),
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56),
                 Gravity.BOTTOM or Gravity.END) }
         frame.addView(grip)
         root = frame
-        attachDrag(header)
-        attachResize(grip)
-        image!!.setOnClickListener { if (collapsed) toggleCollapse() }
+        // v3.7.7 drag anywhere (header/image/body); buttons still click.
+        attachDrag(header); attachDrag(col); attachDrag(title); attachDrag(status!!)
+        attachDrag(image!!) { if (collapsed) toggleCollapse() }
+        attachResize(grip); grip.bringToFront()
         wm!!.addView(frame, params)
     }
 
@@ -269,19 +270,25 @@ class FloatCamService : Service() {
             .putInt("w", p.width).putInt("h", p.height).apply()
     }
 
-    private fun attachDrag(v: View) {
+    private fun attachDrag(v: View, onTap: (() -> Unit)? = null) {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         v.setOnTouchListener { _, e ->
             val p = params ?: return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; false }
+                    // v3.7.7: claim the gesture — returning false here
+                    // meant MOVE was never delivered (float locked).
+                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; true }
                 MotionEvent.ACTION_MOVE -> {
                     p.x = startX + (e.rawX - downX).toInt()
                     p.y = startY + (e.rawY - downY).toInt()
                     applyParams(save = false); true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    applyParams(); true }
+                    applyParams()
+                    if (e.actionMasked == MotionEvent.ACTION_UP &&
+                        kotlin.math.abs(e.rawX - downX) < dp(8) &&
+                        kotlin.math.abs(e.rawY - downY) < dp(8)) onTap?.invoke()
+                    true }
                 else -> false
             }
         }
@@ -405,7 +412,7 @@ class FloatCamService : Service() {
 
     private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
-        // v3.7.6: store only — floats NEVER copy issues to clipboard.
+        // v3.7.7: store only — floats NEVER copy issues to clipboard.
         // Manual Copy issues button in CORE is the only copy path.
         runCatching {
             lastStoredIssues =
