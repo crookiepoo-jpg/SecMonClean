@@ -217,7 +217,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.9.6\""))
+        assertTrue(json.contains("\"version\":\"3.9.7\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -492,7 +492,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.6"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.7"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -536,7 +536,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.6"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.7"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -636,7 +636,7 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.6 verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.7 verify rc=2"))
         assertFalse(text.contains("counts="))
         assertTrue(text.lines().size <= 7)
         assertFalse(text.contains("203.0.113"))
@@ -656,7 +656,7 @@ class CoreLogicTest {
         assertFalse(IssuesLogic.shouldCopy(0, listOf("WARN x")))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.9.6 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.9.7 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -717,6 +717,24 @@ class CoreLogicTest {
             "verde", "cam-ssh", "192.168.4.26", "100.86.112.88"))
         assertTrue(Ports.mapLine().contains("receiver:8787"))
         assertTrue(Ports.mapLine().contains("cam-tunnel:18788"))
+        // v3.9.7 tailnet-only probes: LAN never a control fallback
+        assertEquals(8795, Ports.MCP)
+        assertEquals(listOf("100.86.112.88"), Ports.probeHosts(
+            "verde", "ssh", "192.168.4.26", "100.86.112.88"))
+        assertEquals(listOf("100.80.21.46"), Ports.probeHosts(
+            "tv", "ssh", "192.168.4.23", "100.80.21.46"))
+        assertEquals(listOf("127.0.0.1"), Ports.probeHosts(
+            "samsung", "bridge", "192.168.4.28", "100.68.211.98"))
+        assertTrue(Ports.aclAllows("samsung", "verde", 8022))
+        assertTrue(Ports.aclAllows("samsung", "tv", 8022))
+        assertTrue(Ports.aclAllows("muse", "verde", 8022))
+        assertTrue(Ports.aclAllows("muse", "tv", 8022))
+        assertTrue(Ports.aclAllows("muse", "samsung", 8795))
+        assertFalse(Ports.aclAllows("muse", "samsung", 8022))
+        assertFalse(Ports.aclAllows("verde", "samsung", 8795))
+        assertFalse(Ports.aclAllows("tv", "samsung", 22))
+        assertTrue(OverhaulLogic.MESH_TARGETS.none {
+            it.first.startsWith("192.168.") })
         assertTrue(VerdeLiveLogic.DEVICES[1].ports.any {
             it.first == "cam-ssh" && it.second == 18788 })
         assertTrue(OverhaulLogic.MESH_TARGETS.none { it.second == 8788 })
@@ -830,7 +848,7 @@ class CoreLogicTest {
         assertEquals("RUNNING", HelperLogic.phase("running", 0, 1000,
             1000 + 113_000, HelperLogic.runTimeoutFor("Cyberdeck status")))
         assertTrue(CamShareLogic.progressLine(9).contains("200s"))
-        // v3.9.6 cam website lane: allowlist site/public/status only
+        // v3.9.7 cam website lane: allowlist site/public/status only
         assertTrue(CamShareLogic.siteCommand("site")!!.contains("cam-site site"))
         assertTrue(CamShareLogic.siteCommand("public")!!.contains("cam-site public"))
         assertTrue(CamShareLogic.siteCommand("status")!!.contains("cam-site status"))
@@ -1048,13 +1066,20 @@ class CoreLogicTest {
     }
 
     @Test fun proArchitectureLogic() {
-        // v3.9.2 professional architecture, everything except mini-PC
-        assertEquals(9, ProArchLogic.DESIRED.size)
+        // v3.9.7 Tailscale-max: saved host-grant ACL, no tags/reverse
+        assertEquals(11, ProArchLogic.DESIRED.size)
         assertEquals(8, ProArchLogic.DESIRED.count { it.required })
-        assertTrue(ProArchLogic.aclPolicy().contains("tag:core-control"))
-        assertTrue(ProArchLogic.aclPolicy().contains("tag:core-node:8022,8080,8800"))
-        assertFalse(ProArchLogic.aclPolicy().contains("\"*\""))
-        assertTrue(ProArchLogic.aclSteps()[0].contains("FIRST"))
+        assertTrue(ProArchLogic.DESIRED.any {
+            it.name == "samsung-mcp" && it.port == 8795 && !it.required })
+        assertTrue(ProArchLogic.aclPolicy().contains("\"muse\": \"100.80.90.121\""))
+        assertTrue(ProArchLogic.aclPolicy().contains("\"tcp:8795\""))
+        assertFalse(ProArchLogic.aclPolicy().contains("tag:core"))
+        assertFalse(ProArchLogic.aclPolicy().contains("\"ssh\""))
+        assertTrue(ProArchLogic.aclSteps()[0].contains("already saved"))
+        assertTrue(ProArchLogic.summary().contains("inbound Samsung blocked"))
+        assertEquals("core tailscale", ProArchLogic.shellCommand("tailscale"))
+        assertEquals("OK", ProArchLogic.bindVerdict(8795, "tailnet"))
+        assertEquals("EXPOSED", ProArchLogic.bindVerdict(8795, "lan"))
         assertEquals("loopback", ProArchLogic.classifyBind("127.0.0.1"))
         assertEquals("tailnet", ProArchLogic.classifyBind("100.86.112.88"))
         assertEquals("lan", ProArchLogic.classifyBind("192.168.4.28"))
@@ -1063,17 +1088,17 @@ class CoreLogicTest {
         assertEquals("WARN", ProArchLogic.bindVerdict(5555, "lan"))
         assertTrue(ProArchLogic.reconcileVerdict(8, 8, 1).startsWith("OK"))
         assertTrue(ProArchLogic.reconcileVerdict(7, 8, 0).startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.6", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.7.zip", "3.9.7", false)
             .startsWith("OK"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.0", false)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.7.zip", "3.9.0", false)
             .startsWith("FAIL"))
-        assertTrue(ProArchLogic.deployVerdict("core-v3.9.6.zip", "3.9.6", true)
+        assertTrue(ProArchLogic.deployVerdict("core-v3.9.7.zip", "3.9.7", true)
             .contains("traversal"))
         assertTrue(ProArchLogic.secretModeOk(0b110000000)) // 0o600
         assertFalse(ProArchLogic.secretModeOk(0b110100100)) // 0o644
         assertEquals("core pro reconcile", ProArchLogic.shellCommand("reconcile"))
-        assertEquals("core pro deploy check ~/downloads/core-v3.9.6.zip",
-            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.6.zip"))
+        assertEquals("core pro deploy check ~/downloads/core-v3.9.7.zip",
+            ProArchLogic.shellCommand("deploy check ~/downloads/core-v3.9.7.zip"))
         assertEquals(null, ProArchLogic.shellCommand("reconcile; rm -rf /"))
         assertEquals(null, ProArchLogic.shellCommand("deploy check /etc/passwd"))
     }

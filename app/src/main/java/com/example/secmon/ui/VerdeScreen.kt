@@ -34,7 +34,7 @@ fun VerdeScreen(state: AppState) {
     var shareHours by remember { mutableStateOf(CamShareLogic.DEFAULT_HOURS) }
     val vs = state.verdeState
     LaunchedEffect(Unit) {
-        // v3.9.6 MANUAL ONLY: no prewarm, no auto-connect, no refresh loop.
+        // v3.9.7 MANUAL ONLY: no prewarm, no auto-connect, no refresh loop.
         // Tap Connect / Refresh explicitly.
     }
     LaunchedEffect(seg, vs.phase) {

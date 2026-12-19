@@ -35,7 +35,7 @@ object VerdeLiveLogic {
                 up > 0 -> "WARN"
                 else -> "DOWN"
             }
-            lines += verdict + " " + d.name + " " + d.lan + " · " + d.tail +
+            lines += verdict + " " + d.name + " tailnet " + d.tail +
                 "  " + states.joinToString(" ")
         }
         lines += "Position: " + position + " · Wi-Fi " + ring(rssi) +
@@ -53,7 +53,7 @@ object VerdeLiveLogic {
         DEVICES.flatMap { d ->
             d.ports.filter { open[d.id + ":" + it.second] != true }.map {
                 "WARN " + d.name + " " + it.first + " :" + it.second +
-                    " unreachable fix: verde-optimize / mesh-guard contain" } }
+                    " unreachable fix: core tailscale / core repair (manual)" } }
     const val PENDING_LIVE =
         "PENDING verde-live not installed — download verde-live-v1.0.0.zip, " +
         "unzip to ~/downloads, run install.sh (places ~/bin/live direct), retry"

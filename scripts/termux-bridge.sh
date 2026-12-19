@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v3.9.6 pipeline v2: Samsung first, 47821.
+# CORE <-> Termux Bridge helper v3.9.7 pipeline v2: Samsung first, 47821.
 # Long-poll dispatch (no 2s sleep), 3 lanes (3rd urgent-reserved),
 # streamed output chunks, metrics ~/.core-helper-metrics.json, one
 # owner flock ~/.core-helper.lock (shared with core-tools helper —
@@ -60,7 +60,7 @@ PY
 
 ISSUES_FILE="$HOME/.bridge-issues.txt"
 copy_issues() {
-  # v3.9.6: NEVER copy issues to clipboard. Store only; manual
+  # v3.9.7: NEVER copy issues to clipboard. Store only; manual
   # copy is CORE Copy issues button / `core issues` in Termux.
   mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
     && echo "[ISSUES stored ~/downloads/issues.txt — clipboard untouched]" \
@@ -69,15 +69,15 @@ copy_issues() {
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v3.9.6 doctor rc=$rc"
+  { echo "ISSUES bridge v3.9.7 doctor rc=$rc"
     printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|WARN' | awk '!seen[$0]++' | sed 's/^/- /' | head -n 5
   } > "$ISSUES_FILE"
-  # v3.9.6: no automatic clipboard copying, failure or success
+  # v3.9.7: no automatic clipboard copying, failure or success
   copy_issues
   return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v3.9.6 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
+  echo "SecMon Bridge v3.9.7 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun core bridge doctor"
@@ -132,7 +132,7 @@ case "${1:-}" in
   --install) install_helper "${2:-}"; exit 0 ;;
   --start) start_helper; exit $? ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.9.6 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.9.7 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup) pkg install -y tmux termux-api python 2>/dev/null || true; install_helper; start_helper; exit 0 ;;
   --watchdog) ;;  # fall through to poll loop with restart wrapper below

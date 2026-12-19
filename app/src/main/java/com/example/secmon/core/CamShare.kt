@@ -13,7 +13,7 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 200  // v3.9.6 install ladder + 4-provider caps; warm prewarmed = seconds
+    const val TIMEOUT_SEC = 200  // v3.9.7 install ladder + 4-provider caps; warm prewarmed = seconds
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */

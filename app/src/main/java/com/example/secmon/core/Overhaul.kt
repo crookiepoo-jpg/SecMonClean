@@ -33,16 +33,17 @@ object OverhaulLogic {
 
     /** Mesh probes: own Samsung/TV/verde only, run in parallel by caller.
      *  One list = one truth for Exec, Home and remedy verify (dedupe). */
+    // v3.9.7 tailnet-only control probes: no LAN fallback route.
+    // (LAN ADB exposure is a scan finding, not a control target.)
     val MESH_TARGETS = listOf(
-        "192.168.4.26" to 5555,   // verde ADB exposure (want closed)
-        "192.168.4.23" to 5555,   // TV ADB exposure (want closed)
         "127.0.0.1" to Ports.CAM_TUNNEL, // cam tunnel local end ONLY
+        "127.0.0.1" to Ports.BRIDGE,     // Samsung Bridge loopback
+        "127.0.0.1" to Ports.RECEIVER,   // Samsung receiver loopback
+        "127.0.0.1" to Ports.PROXY,      // Samsung proxy loopback
         "100.86.112.88" to Ports.VERDE_SSH, // verde SSH tailnet
         "100.86.112.88" to Ports.VERDE_WEB, // verde web tailnet
         "100.80.21.46" to Ports.TV_SSH,  // TV Termux sshd tailnet
-        "192.168.4.23" to Ports.TV_SSHD, // TV SimpleSSHD
-        "192.168.4.28" to Ports.RECEIVER, // Samsung receiver
-        "100.68.211.98" to Ports.PROXY,  // Samsung mesh proxy status
+        "100.80.21.46" to Ports.TV_SSHD, // TV SimpleSSHD tailnet
     )
 
     /** WAN IP changes rarely: cache 5 min instead of an HTTPS call on

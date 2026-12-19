@@ -33,10 +33,10 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
         if (seg == "timeline") { TimelineScreen(state); return@Column }
         SectionTitle("Core group")
         Card(Modifier.fillMaxWidth()) {
-            KV("☀ Samsung (parent)", "192.168.4.28 · 100.68.211.98 · receiver:8787 proxy:15557 bridge:47821")
+            KV("☀ Samsung (admin)", "tailnet 100.68.211.98 · inbound blocked except muse MCP:8795 · receiver:8787 proxy:15557 bridge:47821")
             KV("Verde .26 (peer)", "tailnet 100.86.112.88 / verde · ssh:8022 web:8080 cam-ssh:18788 · " +
                 if (state.verdeState.phase == "LIVE") "UP" else state.verdeState.phase)
-            KV("TV .23 TCL (peer)", "192.168.4.23 · Cast/receiver · 2 Xbox / 4 TV household")
+            KV("TV TCL (client)", "tailnet 100.80.21.46 / tv · ssh:8022 sshd:2222 · 2 Xbox / 4 TV household")
             KV("Router .1", "192.168.4.1 · eero gateway · UPnP/remote-admin OFF")
             KV("Xbox .24 + .30", "approved/mine · manual🔒 ID 100% · Xbox OS")
             KV("Roku .161", "192.168.4.161 · streaming (SSDP Roku, not eero)")

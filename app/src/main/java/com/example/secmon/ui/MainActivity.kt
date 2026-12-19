@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
         state = AppState(this)
         // Plug-and-play: wizard asks one-by-one with why; no permission blast on first run.
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
-        // v3.9.6 MANUAL ONLY: no launch auto-connect; tap Connect.
+        // v3.9.7 MANUAL ONLY: no launch auto-connect; tap Connect.
         if (state.scanning) state.updateScanning(true)
         handleDeepLink(intent)
         setContent { SecMonApp(state) }
