@@ -636,7 +636,7 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.9.7 verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v${IssuesLogic.VERSION} verify rc=2"))
         assertFalse(text.contains("counts="))
         assertTrue(text.lines().size <= 7)
         assertFalse(text.contains("203.0.113"))

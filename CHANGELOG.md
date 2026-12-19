@@ -1,3 +1,6 @@
+## v4.0.0 — CoreLogicTest:639 stale version assert fix
+- CI testReleaseUnitTest failed 1/65: assert expected ISSUES v3.9.7 while IssuesLogic.VERSION had moved on. Assert now interpolates IssuesLogic.VERSION so it cannot go stale on version bumps. Version 4.0.0. No behavior change; no clipboard ISSUES, no repeat notifications, manual-only cam/connect, conceal/guard deferred.
+
 ## v3.9.9 — compile fix MainActivity:267
 - Removed try/catch around SecMonApp composable (Compose forbids it); startup failures still CrashFallback, composition crashes logged by CrashGuard uncaught handler. No clipboard, manual-only kept.
 
