@@ -4,7 +4,7 @@
 # attempt; Samsung only queues control, clipboard, and SMS intent.
 # Token/link never printed (redacted); link goes clipboard/Messages only.
 set -u
-# v3.7.8 fast: direct tailnet IP (no probe ssh), multiplexed
+# v3.7.9 fast: direct tailnet IP (no probe ssh), multiplexed
 # connection reuse, 3s connect. One ssh per tap in the warm path.
 VERDE_HOST="${CAM_SHARE_VERDE_HOST:-100.86.112.88}"
 mkdir -p "$HOME/.ssh" 2>/dev/null
@@ -15,7 +15,7 @@ ACTION="${1:-dashboard}"; shift || true
 
 redact() { sed -E 's#/s/[A-Za-z0-9_-]{8,}#/s/REDACTED#g'; }
 issues() {
-  # v3.7.8: NEVER copy issues to clipboard (cam link copy allowed).
+  # v3.7.9: NEVER copy issues to clipboard (cam link copy allowed).
   # Store short redacted summary only.
   local rc="$1"; shift
   { echo "ISSUES cam-share-remote rc=$rc"; for l in "$@"; do echo "- $l"; done; } \
@@ -70,11 +70,11 @@ else
 fi
 
 echo "[3/3] verde compute: cam-share $ACTION (Samsung dashboard control only)"
-# v3.7.8 hang fix: hard cap every verde ssh (was unbounded — a wedged
+# v3.7.9 hang fix: hard cap every verde ssh (was unbounded — a wedged
 # tunnel/public search hung the CORE job to 113s+/300s). timeout(1)
 # kills ssh at 55s; progress heartbeat every 5s so the job log shows
 # life; fast-fail verdict below on rc=124.
-run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.7.8 cap 12s warm
+run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.7.9 cap 12s warm
   local tmp cap="${2:-12}"; tmp=$(mktemp)
   timeout -k 2 "$cap" ssh $SSH_OPTS "$VERDE_HOST" "$1" >"$tmp" 2>&1 &
   local pid=$! waited=0

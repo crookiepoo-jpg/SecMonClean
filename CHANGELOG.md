@@ -1,4 +1,4 @@
-## v3.7.8
+## v3.7.9
 - Unit-test fixes: floatCamLogic clampW min 260 (v3.7.7 smaller float), bleGrouping faint tags (-90s) group while stronger unnamed are individual, imeiLuhn valid check digit corrected (…617 valid, …618 invalid). No clipboard ISSUES copying; conceal/guard deferred.
 
 ## v3.7.7
@@ -370,3 +370,6 @@ Analyzer quick-look with jadx via Bridge, Timeline case log.
 Fix compile: AppState setScanning/setSafeMode clashed with property setters (platform declaration clash) — renamed updateScanning/updateSafeMode.
 
 ## v3.2.0 — verde cam consolidated: Home Cam button (live :8788 status, tap = core cam restart + Verde stream), detached watchdog lane, ADB-fix per-device last resort identity-verified flag-only. No capability lost.
+
+## v3.7.9
+Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.

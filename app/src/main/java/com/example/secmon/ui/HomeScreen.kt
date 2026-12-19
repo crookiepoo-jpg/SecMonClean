@@ -93,9 +93,8 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
         BigButton("STATUS FLOAT — connections over apps", {
-            android.widget.Toast.makeText(ctx,
-                com.example.secmon.core.StatusFloat.start(ctx),
-                android.widget.Toast.LENGTH_LONG).show()
+            com.example.secmon.core.Notify.toast(ctx,
+                com.example.secmon.core.StatusFloat.start(ctx))
         }, Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
         BigButton("Issues", { state.copyLastIssues() },

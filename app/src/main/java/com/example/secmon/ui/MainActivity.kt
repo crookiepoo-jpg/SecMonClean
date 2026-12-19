@@ -49,21 +49,21 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.data?.host == "status" || intent?.getBooleanExtra("status_float", false) == true) {
             val msg = com.example.secmon.core.StatusFloat.start(this)
-            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            com.example.secmon.core.Notify.toast(this, msg)
             return
         }
         if (intent?.data?.host == "repair" || intent?.getBooleanExtra("core_repair", false) == true) {
             if (::state.isInitialized) {
                 val out = state.enqueueRemedy(
                     com.example.secmon.core.StatusLogic.REPAIR_CMD, "Status widget repair")
-                android.widget.Toast.makeText(this,
-                    "REPAIR queued · $out", android.widget.Toast.LENGTH_LONG).show()
+                com.example.secmon.core.Notify.toast(this,
+                    "REPAIR queued · $out")
             }
             return
         }
         if (intent?.data?.host == "float" || intent?.getBooleanExtra("float_cam", false) == true) {
             val msg = com.example.secmon.core.FloatCam.start(this)
-            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            com.example.secmon.core.Notify.toast(this, msg)
             return
         }
         val token = intent?.data?.getQueryParameter("token") ?: return

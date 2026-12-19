@@ -54,7 +54,7 @@ import java.util.Locale
  *  Probes own LAN/tailnet ports only; cam is localhost tunnel only.
  *  Guard lanes deferred. */
 object StatusLogic {
-    const val VERSION = "3.7.8"
+    const val VERSION = "3.7.9"
     const val REPAIR_CMD = "core repair || ~/bin/core repair"
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
@@ -251,7 +251,7 @@ class StatusFloatService : Service() {
             .setContentTitle("CORE status floating")
             .setContentText("Samsung · verde · TV · Bridge · cam — drag to move")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setOngoing(true).setContentIntent(open)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)
             .addAction(android.R.drawable.ic_menu_rotate, "Refresh",
                 pi(StatusFloat.ACTION_REFRESH, 11))
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close",
@@ -396,7 +396,7 @@ class StatusFloatService : Service() {
             val p = params ?: return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; true } // v3.7.8 claim gesture
+                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; true } // v3.7.9 claim gesture
                 MotionEvent.ACTION_MOVE -> {
                     p.x = startX + (e.rawX - downX).toInt()
                     p.y = startY + (e.rawY - downY).toInt()
@@ -468,7 +468,7 @@ class StatusFloatService : Service() {
     }
     private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
-        // v3.7.8: store only — floats NEVER copy issues to clipboard.
+        // v3.7.9: store only — floats NEVER copy issues to clipboard.
         // Manual Copy issues button in CORE is the only copy path.
         runCatching {
             lastStoredIssues =

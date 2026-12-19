@@ -13,7 +13,7 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 15  // v3.7.8 one-tap: <15s verdict, prewarmed route
+    const val TIMEOUT_SEC = 15  // v3.7.9 one-tap: <15s verdict, prewarmed route
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */

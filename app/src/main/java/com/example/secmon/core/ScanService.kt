@@ -15,7 +15,7 @@ class ScanService : Service() {
             .setContentTitle("SecMon scanning")
             .setContentText("Wi-Fi / BLE / cell / LAN discovery active")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setOngoing(true).build()
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).build()
         startForeground(1, n)
         return START_STICKY
     }

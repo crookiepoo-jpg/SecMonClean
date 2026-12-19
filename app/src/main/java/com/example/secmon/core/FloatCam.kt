@@ -161,7 +161,7 @@ class FloatCamService : Service() {
             .setContentTitle("Verde cam floating")
             .setContentText("Tunnel 127.0.0.1:18788 · drag to move · corner to resize")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setOngoing(true).setContentIntent(open)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)
             .addAction(android.R.drawable.ic_menu_zoom, "Expand",
                 pi(FloatCam.ACTION_EXPAND, 1))
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close",
@@ -252,7 +252,7 @@ class FloatCamService : Service() {
                 Gravity.BOTTOM or Gravity.END) }
         frame.addView(grip)
         root = frame
-        // v3.7.8 drag anywhere (header/image/body); buttons still click.
+        // v3.7.9 drag anywhere (header/image/body); buttons still click.
         attachDrag(header); attachDrag(col); attachDrag(title); attachDrag(status!!)
         attachDrag(image!!) { if (collapsed) toggleCollapse() }
         attachResize(grip); grip.bringToFront()
@@ -276,7 +276,7 @@ class FloatCamService : Service() {
             val p = params ?: return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    // v3.7.8: claim the gesture — returning false here
+                    // v3.7.9: claim the gesture — returning false here
                     // meant MOVE was never delivered (float locked).
                     downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; true }
                 MotionEvent.ACTION_MOVE -> {
@@ -360,7 +360,7 @@ class FloatCamService : Service() {
     private fun saveSnapshot() {
         val bmp = lastFrame
         if (bmp == null) {
-            Toast.makeText(this, "No frame yet", Toast.LENGTH_SHORT).show(); return }
+            Notify.toast(this, "No frame yet", long = false); return }
         scope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching {
                 val name = "verde-" + SimpleDateFormat("yyyyMMdd-HHmmss",
@@ -376,9 +376,9 @@ class FloatCamService : Service() {
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
                 true
             }.getOrDefault(false) }
-            Toast.makeText(this@FloatCamService,
+            Notify.toast(this@FloatCamService,
                 if (ok) "Snapshot saved Pictures/CORE-verde" else "Snapshot save FAILED",
-                Toast.LENGTH_SHORT).show()
+                long = false)
         }
     }
 
@@ -412,7 +412,7 @@ class FloatCamService : Service() {
 
     private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
-        // v3.7.8: store only — floats NEVER copy issues to clipboard.
+        // v3.7.9: store only — floats NEVER copy issues to clipboard.
         // Manual Copy issues button in CORE is the only copy path.
         runCatching {
             lastStoredIssues =

@@ -1,6 +1,6 @@
 package com.example.secmon.core
 
-/** ISSUES (v3.7.8): NO automatic clipboard copying, ever.
+/** ISSUES (v3.7.9): NO automatic clipboard copying, ever.
  *  Cody: stop all clipboard copying of issues. Issues are stored
  *  in-app only; the ONLY way they reach the clipboard is the manual
  *  Copy issues button (or typing `issues`). Cam-share link copy is
@@ -8,7 +8,7 @@ package com.example.secmon.core
  *  max 5 failure lines, no OK/counts/boilerplate. Secrets, tokens
  *  and proxy values are redacted, never copied. */
 object IssuesLogic {
-    const val VERSION = "3.7.8"
+    const val VERSION = "3.7.9"
     const val MAX_LINES = 5
     private val failRe = Regex(
         "\\b(EXPOSED|FAILED|FAIL|PENDING|MISSING|WEAK|REFUSED|" +
@@ -56,7 +56,7 @@ object IssuesLogic {
     fun hasIssues(text: String): Boolean =
         text.lines().any { it.startsWith("- ") && failRe.containsMatchIn(it) }
 
-    /** Automatic copy gate: ALWAYS false (v3.7.8). No run, failure
+    /** Automatic copy gate: ALWAYS false (v3.7.9). No run, failure
      *  or success, copies issues to the clipboard. Manual only. */
     fun shouldCopy(rc: Int, lines: List<String>): Boolean = false
 }
