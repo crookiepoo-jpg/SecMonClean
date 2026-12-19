@@ -1,3 +1,6 @@
+## v3.7.8
+- Unit-test fixes: floatCamLogic clampW min 260 (v3.7.7 smaller float), bleGrouping faint tags (-90s) group while stronger unnamed are individual, imeiLuhn valid check digit corrected (…617 valid, …618 invalid). No clipboard ISSUES copying; conceal/guard deferred.
+
 ## v3.7.7
 - Cam/status float drag unlocked (claim gesture on DOWN, drag anywhere, bigger resize grip, smaller min size).
 - BLE: grouping only unnamed faint; individual rows otherwise, top 12; plain scan PHY/legacy settings; BLE section shows real device count.

@@ -252,7 +252,7 @@ class FloatCamService : Service() {
                 Gravity.BOTTOM or Gravity.END) }
         frame.addView(grip)
         root = frame
-        // v3.7.7 drag anywhere (header/image/body); buttons still click.
+        // v3.7.8 drag anywhere (header/image/body); buttons still click.
         attachDrag(header); attachDrag(col); attachDrag(title); attachDrag(status!!)
         attachDrag(image!!) { if (collapsed) toggleCollapse() }
         attachResize(grip); grip.bringToFront()
@@ -276,7 +276,7 @@ class FloatCamService : Service() {
             val p = params ?: return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    // v3.7.7: claim the gesture — returning false here
+                    // v3.7.8: claim the gesture — returning false here
                     // meant MOVE was never delivered (float locked).
                     downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; true }
                 MotionEvent.ACTION_MOVE -> {
@@ -412,7 +412,7 @@ class FloatCamService : Service() {
 
     private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
-        // v3.7.7: store only — floats NEVER copy issues to clipboard.
+        // v3.7.8: store only — floats NEVER copy issues to clipboard.
         // Manual Copy issues button in CORE is the only copy path.
         runCatching {
             lastStoredIssues =

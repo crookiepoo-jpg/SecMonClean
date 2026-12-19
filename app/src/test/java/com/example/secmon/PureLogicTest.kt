@@ -8,8 +8,8 @@ import org.junit.Test
 
 class PureLogicTest {
     @Test fun imeiLuhn() {
-        assertTrue(Geo.imeiLuhnValid("490154203237618"))
-        assertFalse(Geo.imeiLuhnValid("490154203237619"))
+        assertTrue(Geo.imeiLuhnValid("490154203237617"))
+        assertFalse(Geo.imeiLuhnValid("490154203237618"))
         assertFalse(Geo.imeiLuhnValid("123"))
     }
     @Test fun tacAndCarrier() {

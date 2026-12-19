@@ -111,7 +111,7 @@ object ShellWatchLogic {
         .replace("\"", "\\\"").replace("\n", " ")
 
     fun exportJson(flags: List<ShellFlag>): String = buildString {
-        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.7.7\",")
+        append("{\"tool\":\"core-shellwatch\",\"version\":\"3.7.8\",")
         append("\"verdict\":\"${verdictOf(flags)}\",\"flags\":[")
         append(flags.joinToString(",") { f ->
             "{\"sev\":\"${f.sev}\",\"device\":\"${f.device}\"," +

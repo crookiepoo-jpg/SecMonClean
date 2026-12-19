@@ -20,7 +20,7 @@ class CoreLogicTest {
     }
     @Test fun bleGroupingHidesRotatingTags() {
         val sigs = (1..30).map { ble("ble:AA:BB:CC:DD:EE:%02X".format(it),
-            "AA:BB:CC:DD:EE:%02X".format(it), "Apple device/beacon", -80 - it % 5) } +
+            "AA:BB:CC:DD:EE:%02X".format(it), "Apple device/beacon", -90 - it % 5) } +
             ble("ble:11:22:33:44:55:66", "Platco PR1", "HID keyboard/mouse", -71) +
             ble("ble:77:88:99:AA:BB:CC", "Galaxy Watch", "BLE peripheral", -62, approved = true) +
             ble("ble:99:AA:BB:CC:DD:EE", "Unknown HID", "HID keyboard/mouse", -65)
@@ -33,6 +33,9 @@ class CoreLogicTest {
         assertTrue(rows.any { it.label == "Unknown HID" && it.severity == "CRITICAL" })
         assertTrue(rows.any { it.label == "Galaxy Watch" && it.approved })
         assertFalse(rows.any { it.label.contains("AA:BB") })
+        // v3.7.8: stronger unnamed devices are individual rows, not grouped away
+        val strong = HubDigest.bleRows((1..3).map { ble("ble:AA:BB:CC:DD:EE:%02X".format(it), "AA:BB:CC:DD:EE:%02X".format(it), "Apple device/beacon", -70) }, top = 12)
+        assertEquals(3, strong.count { it.label == "Apple beacon" && it.count == 1 })
     }
     @Test fun digestAllSectionsWayIn() {
         val sigs = listOf(
@@ -214,7 +217,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.7.7\""))
+        assertTrue(json.contains("\"version\":\"3.7.8\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -489,7 +492,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.7.7"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.7.8"))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -533,7 +536,7 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.7.7"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.7.8"))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -583,13 +586,13 @@ class CoreLogicTest {
             "EXPOSED ADB :5555 OPEN on LAN",
             "fix: ADB flagged only, left running",
             "WARN proxy=203.0.113.9:8080 token=secretvalue"), 2)
-        assertTrue(text.startsWith("ISSUES mesh-guard v3.7.7 verify rc=2"))
+        assertTrue(text.startsWith("ISSUES mesh-guard v3.7.8 verify rc=2"))
         assertFalse(text.contains("counts="))
         assertTrue(text.lines().size <= 7)
         assertFalse(text.contains("203.0.113"))
         assertFalse(text.contains("secretvalue"))
         assertTrue(IssuesLogic.hasIssues(text))
-        // v3.7.7 NO automatic clipboard copy: short, deduped, gate shut
+        // v3.7.8 NO automatic clipboard copy: short, deduped, gate shut
         val dup = IssuesLogic.build("core", "repair", listOf(
             "OK bridge CONNECTED",
             "PENDING bridge down pid=111",
@@ -603,7 +606,7 @@ class CoreLogicTest {
         assertFalse(IssuesLogic.shouldCopy(0, listOf("WARN x")))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.7.7 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v3.7.8 ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))
@@ -678,7 +681,7 @@ class CoreLogicTest {
         assertEquals("boost", FloatCamLogic.nextMode("quality"))
         assertTrue(FloatCamLogic.ACTIONS.containsAll(listOf(
             "expand", "collapse", "close", "snapshot", "drag", "resize")))
-        assertEquals(480, FloatCamLogic.clampW(10, 1080))
+        assertEquals(260, FloatCamLogic.clampW(10, 1080))
         assertTrue(FloatCamLogic.clampW(9999, 1080) <= 1080)
         assertTrue(FloatCamLogic.clampH(9999, 2400) <= 2400)
         assertEquals(0, FloatCamLogic.clampX(-50, 600, 1080))
@@ -760,7 +763,7 @@ class CoreLogicTest {
         assertEquals("tunnel", CamShareLogic.publicRoute(
             "CAM_SHARE_RESULT public-verified=True route=tunnel link=https://x/s/t"))
         assertTrue(CamShareLogic.publicVerified("public-verified=true"))
-        // v3.7.7 cam-share one-tap: <15s, priority, queue stale 8s
+        // v3.7.8 cam-share one-tap: <15s, priority, queue stale 8s
         assertEquals(8, HelperLogic.queueTimeoutFor("Cam-share text"))
         assertEquals(45, HelperLogic.queueTimeoutFor("Cyberdeck status"))
         assertTrue(HelperLogic.jobPriority("Cam-share text") <

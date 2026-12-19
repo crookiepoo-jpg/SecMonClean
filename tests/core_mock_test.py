@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.7.7 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.7.8 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.7.7", (ROOT/"version.txt").read_text().strip() == "3.7.7")
+check("version 3.7.8", (ROOT/"version.txt").read_text().strip() == "3.7.8")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.7.7"]:
+              "shellwatch.json","3.7.8"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.7.7", 'VERSION = "3.7.7"' in issues)
+check("issues version 3.7.8", 'VERSION = "3.7.8"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.7.7 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.7" and 'VERSION = "3.7.7"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.8 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.8" and 'VERSION = "3.7.8"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,7 +739,7 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.7.7 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.7" and 'VERSION = "3.7.7"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.8 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.8" and 'VERSION = "3.7.8"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
 # v3.7.3 cam-share text hang 113s/300s
@@ -770,7 +770,7 @@ check("373 remote one ssh warm", all(x in _rem373 for x in ["ControlMaster=auto"
 check("373 payload prewarmed base first", _pay373.index("prewarmed persisted base") < _pay373.index("env_base =") and 'CAM_SHARE_BUDGET_SEC", "8"' in _pay373 and '"prewarm"' in _pay373)
 check("373 unit asserts", "cam-share one-tap" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
-# v3.7.7: stop ALL automatic clipboard copying of issues
+# v3.7.8: stop ALL automatic clipboard copying of issues
 _iss376=(ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 _app376=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 _sf376=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
@@ -789,7 +789,7 @@ _kt376=[f for f in (ROOT/"app/src/main").rglob("*.kt") if "setPrimaryClip" in f.
 check("376 setPrimaryClip manual+link only", sorted(f.name for f in _kt376)==["AppState.kt","SetupScreen.kt"])
 check("376 unit asserts", "NO automatic clipboard copy" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
-# v3.7.7: cam auto-repair copies killed + all-sources audit
+# v3.7.8: cam auto-repair copies killed + all-sources audit
 check("376 cam auto-repair silent", "silentAuto" in _app376
       and "cam auto-repair NEVER copies/toasts" in _app376
       and "onDone == null && !silentAuto" in _app376
@@ -800,9 +800,9 @@ _all376="\n".join(f.read_text(errors="replace") for f in ROOT.rglob("*")
 check("376 shell clipboard-set cam link only",
       _all376.count("termux-clipboard-set")==3
       and _all376.count('printf \'%s\' "$LINK" | termux-clipboard-set')==3)
-check("377 version 3.7.7", (ROOT/"version.txt").read_text().strip()=="3.7.7")
+check("377 version 3.7.8", (ROOT/"version.txt").read_text().strip()=="3.7.8")
 
-# v3.7.7 float drag unlock + BLE grouping/filter
+# v3.7.8 float drag unlock + BLE grouping/filter
 _fc377=(ROOT/"app/src/main/java/com/example/secmon/core/FloatCam.kt").read_text()
 _sf377=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
 _hd377=(ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text()
@@ -812,6 +812,14 @@ check("377 drag anywhere + grip", "attachDrag(image!!)" in _fc377 and "grip.brin
 check("377 ble grouping faint only", "top: Int = 12" in _hd377 and ">= -85" in _hd377 and "faint devices grouped" in _hd377)
 check("377 ble scan plain phy", "setLegacy(false)" not in _sc377 and "PHY_LE_ALL_SUPPORTED" not in _sc377)
 check("377 no clipboard issues", "setPrimaryClip" not in _fc377 and "termux-clipboard-set" not in _fc377)
+
+# v3.7.8 unit-test fixes
+_ct378=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
+_pt378=(ROOT/"app/src/test/java/com/example/secmon/PureLogicTest.kt").read_text()
+check("378 float clampW 260", "assertEquals(260, FloatCamLogic.clampW(10, 1080))" in _ct378)
+check("378 ble faint group + strong individual", "-90 - it % 5" in _ct378 and 'strong.count { it.label == "Apple beacon"' in _ct378)
+check("378 imei luhn digit", 'imeiLuhnValid("490154203237617")' in _pt378 and 'assertFalse(Geo.imeiLuhnValid("490154203237618"))' in _pt378)
+check("378 version", (ROOT/"version.txt").read_text().strip()=="3.7.8")
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)
