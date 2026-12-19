@@ -169,7 +169,7 @@ fun SecMonApp(state: AppState) {
     val haptic = LocalHapticFeedback.current
     // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
-    Column(Modifier.fillMaxSize().carbonWeave(Mx.Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().carbonWeave(Mx.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Box(Modifier.weight(1f)) {
             when {
                 state.showSetup -> SetupScreen(state)
@@ -189,11 +189,14 @@ fun SecMonApp(state: AppState) {
         // v3.7.1 global action banner: last button job verdict on every
         // tab, so no tap ends at an invisible QUEUED/save line.
         if (state.actionFeedback.isNotBlank())
-            Text(state.actionFeedback, color = Mx.Cyan, fontSize = 12.sp,
+            // Capped + tap-to-dismiss: banner must never eat the viewport
+            // or block buttons under it (Exec Run, v3.8.0).
+            Text(state.actionFeedback + "  ✕", color = Mx.Cyan, fontSize = 12.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                maxLines = 3,
+                maxLines = 2,
                 modifier = Modifier.fillMaxWidth()
                     .carbonWeave(Mx.Panel, 20f)
+                    .clickable { state.actionFeedback = "" }
                     .padding(horizontal = 14.dp, vertical = 8.dp))
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
         Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {

@@ -1,4 +1,7 @@
-## v3.7.9
+## v3.8.0 — Exec Run button tappable
+- Cody: Exec Run command won't tap. Root cause: command card was below the fold, button clipped by banner/nav and covered by keyboard. Fix: command card FIRST on Exec, big filled 64dp Run button, Field with keyboard Send = run, keyboard/focus dismissed on run, imePadding shell+Exec, banner capped 2 lines tap-to-dismiss, 120dp bottom scroll clearance, Chip touch target 48dp. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred, no capability lost.
+
+## v3.8.0
 - Unit-test fixes: floatCamLogic clampW min 260 (v3.7.7 smaller float), bleGrouping faint tags (-90s) group while stronger unnamed are individual, imeiLuhn valid check digit corrected (…617 valid, …618 invalid). No clipboard ISSUES copying; conceal/guard deferred.
 
 ## v3.7.7
@@ -371,5 +374,5 @@ Fix compile: AppState setScanning/setSafeMode clashed with property setters (pla
 
 ## v3.2.0 — verde cam consolidated: Home Cam button (live :8788 status, tap = core cam restart + Verde stream), detached watchdog lane, ADB-fix per-device last resort identity-verified flag-only. No capability lost.
 
-## v3.7.9
+## v3.8.0
 Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.

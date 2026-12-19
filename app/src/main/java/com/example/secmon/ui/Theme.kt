@@ -197,7 +197,7 @@ fun Modifier.redStripe(band: Float = 26f): Modifier = drawBehind {
 }
 @Composable fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(CoreStyle.ChipRadius)
-    Box(Modifier.heightIn(min = 42.dp).clip(shape)
+    Box(Modifier.heightIn(min = 48.dp).clip(shape)
         .background(if (selected) Mx.Stripe else Mx.Matte)
         .border(1.dp, if (selected) Mx.StripeHi else Mx.Line, shape)
         .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp)

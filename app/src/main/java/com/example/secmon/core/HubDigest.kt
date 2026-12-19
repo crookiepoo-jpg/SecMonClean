@@ -79,7 +79,7 @@ object HubDigest {
         val ble = signals.filter { it.source == Source.BLE }
             .sortedWith(compareByDescending<Signal> { bleSeverity(it) == "CRITICAL" }
                 .thenByDescending { it.rssi ?: -999 })
-        // v3.7.9: only unnamed FAINT background groups — grouping every
+        // v3.8.0: only unnamed FAINT background groups — grouping every
         // unnamed device by kind collapsed the list to 1 row.
         val individual = ble.filter { isNamedBle(it) || bleSeverity(it) == "CRITICAL" ||
             it.approved || (it.rssi ?: -999) >= -85 }

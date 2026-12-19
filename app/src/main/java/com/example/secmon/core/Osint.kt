@@ -62,7 +62,7 @@ object OsintLogic {
         return buildString {
             append("{").append(q).append("tool").append(q).append(":").append(q)
             append("core-osint-case").append(q).append(",")
-            append(q).append("version").append(q).append(":").append(q).append("3.7.9").append(q).append(",")
+            append(q).append("version").append(q).append(":").append(q).append("3.8.0").append(q).append(",")
             append(q).append("exported").append(q).append(":").append(now).append(",")
             append(q).append("key").append(q).append(":").append(q).append(esc(caseKey(s))).append(q).append(",")
             append(q).append("source").append(q).append(":").append(q).append(s.source).append(q).append(",")

@@ -1,7 +1,7 @@
-## v3.7.9 — zero automatic clipboard ISSUES, ALL sources
+## v3.8.0 — zero automatic clipboard ISSUES, ALL sources
 - Cam auto-repair silent (no copy/toast); install core-tools v1.2.5 clip-guard too — it filters ISSUES from verde-live/hub/gui/delegates/every shell job. Manual Copy issues + cam-share link only. Conceal/guard deferred.
 
-## v3.7.9 — cam-share text simplified: one tap, fast, works
+## v3.8.0 — cam-share text simplified: one tap, fast, works
 - Evidence: helper not polling, QUEUED 21s/45s stale, slow/cumbersome. Fix: auto-heal helper BEFORE cam-share (RUN_COMMAND force-start + pairing, throttle bypassed), prewarm public link on Verde open (Text = instant Messages, or tap during warm = Messages auto-opens), cam-share priority in serial helper queue + queued cam-share superseded (no pileup), queue stale verdict 8s, run cap 15s, verde budget 8s with prewarmed persisted-base verify first, remote one-ssh warm path (direct tailnet IP, multiplexed, payload-hash cache, 12s ssh cap). Clipboard ISSUES, conceal/guard deferred, no capability lost.
 
 ## v3.7.2 — cam-share text hang fix (113s/300s)
@@ -91,7 +91,7 @@ HUB Termux scripts (`scripts/hub/`) ship in this zip, endpoints preserved.
 ```bash
 ls ~/downloads/core-v3.7.1.zip
 unzip -o ~/downloads/core-v3.7.1.zip -d ~/downloads/secmon-clean
-cat ~/downloads/secmon-clean/version.txt  # must read 3.7.9
+cat ~/downloads/secmon-clean/version.txt  # must read 3.8.0
 bash ~/downloads/secmon-clean/scripts/ship.sh
 bash ~/downloads/secmon-clean/scripts/install-core.sh
 ```
@@ -218,5 +218,5 @@ third-party apps, no SS7/IMSI, no targeting networks you do not own.
 
 Hashcat lab (v3.7.1): Pentest > HASHCAT or Exec `caps hashcat status|test|benchmark|verde|identify <hash>`; wordlist/mask own-lab only via core-tools v1.1.6 `caps hashcat`.
 
-## v3.7.9
+## v3.8.0
 Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.
