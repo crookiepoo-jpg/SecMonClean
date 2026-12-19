@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CORE 3.7.4 mock: structure, endpoint preservation, digest mirror, hygiene."""
+"""CORE 3.7.6 mock: structure, endpoint preservation, digest mirror, hygiene."""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.7.4", (ROOT/"version.txt").read_text().strip() == "3.7.4")
+check("version 3.7.6", (ROOT/"version.txt").read_text().strip() == "3.7.6")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -371,7 +371,7 @@ swk=(ROOT/"app/src/main/java/com/example/secmon/core/ShellWatch.kt").read_text()
 for token in ["ShellWatchLogic","ShellFlag","SHELL-LISTENER","WEB-SHELL",
               "LISTENER","UNKNOWN","portFlag","parseExport","containPlan",
               "4444","31337","15555","authorized_keys","never killed",
-              "shellwatch.json","3.7.4"]:
+              "shellwatch.json","3.7.6"]:
     check(f"shellwatch {token}", token in swk)
 pkt=(ROOT/"app/src/main/java/com/example/secmon/ui/PacketLabScreen.kt").read_text()
 check("shellwatch packetlab card", all(x in pkt for x in
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.7.4", 'VERSION = "3.7.4"' in issues)
+check("issues version 3.7.6", 'VERSION = "3.7.6"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -437,7 +437,7 @@ check("bridge doctor devices", all(x in hl for x in
       ["BRIDGE_VERSION","deviceLines","doctorLines","default route","relay fallback"]))
 check("bridge doctor wired", "fun bridgeDoctor" in appstate and "bridge doctor" in appstate)
 check("home bridge lines", "bridgeDeviceLines" in home and "Bridge doctor" in (ui/"ScanScreen.kt").read_text())
-check("helper doctor clipboard", "ISSUES bridge" in helper_sh and "termux-clipboard-set" in helper_sh
+check("helper doctor stored issues", "ISSUES bridge" in helper_sh and "termux-clipboard-set" not in helper_sh
       and "Samsung A42 bridge" in helper_sh and "relay fallback" in helper_sh)
 check("verde token block body (no expr-body return)", "fun token(): String? {" in client and "fun token(): String? = try" not in client)
 check("bridge repair ref", "core bridge repair" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
@@ -709,13 +709,13 @@ _rem9=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
 check("buttons routed feedback no clobber", all(x in _hl9 for x in ["feedbackRoute","toastLine","alreadyRunning"]) and "publishJob(m, label)" in _app9 and "camShareFeedback = m\n    }" not in _app9)
 check("buttons duplicate tap guard", "already running — not queued twice" in _app9 and "camShareBusy" in _app9 and "not queued twice" in _app9)
 check("buttons toast+banner visible", "actionFeedback" in _app9 and "global action banner" in _main9 and "toast(HelperLogic.toastLine" in _app9)
-check("buttons terminal issues not queued copy", "Terminal ISSUES (verify), never a QUEUED/save copy" in _app9 and 'copyIssues("core", cmd, listOf(out))' not in _app9)
+check("buttons terminal issues not queued copy", "cam auto-repair NEVER copies/toasts" in _app9 and 'copyIssues("core", cmd, listOf(out))' not in _app9)
 check("camshare feedback above buttons", _vs9.index("state.camShareFeedback") < _vs9.index('"Create link"') and "verdict ABOVE the buttons" in _vs9 and "Working…" in _vs9)
 check("camshare remote hash fast path", all(x in _rem9 for x in ["hash match, push skipped","LOCAL_HASH","REMOTE_HASH","ServerAliveInterval"]))
 check("buttons watched no direct enqueue", _app9.count("bridge.enqueue(") == 1 and "bridge.enqueue" not in (ROOT/"app/src/main/java/com/example/secmon/ui/Panels.kt").read_text())
 check("buttons busy not silent", all(x in _app9 for x in ["Verde busy — wait for verdict","not sent — Verde busy","Pentest already running"]))
 check("home contain+gui real execution", "state.runGuardContain(); go" in _home9 and "gui web 8790" in _home9)
-check("autoconnect no clipboard clobber", "do NOT overwrite clipboard" in _app9 and "autoConnectAt" in _app9)
+check("autoconnect no clipboard clobber", "NEVER" in _app9 and "writes the clipboard" in _app9 and "autoConnectAt" in _app9)
 check("button audit doc", (ROOT/"BUTTON_AUDIT.md").exists() and "cam-share" in (ROOT/"BUTTON_AUDIT.md").read_text())
 check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.7.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.4" and 'VERSION = "3.7.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.6 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.6" and 'VERSION = "3.7.6"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,7 +739,7 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.7.4 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.4" and 'VERSION = "3.7.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.7.6 everywhere", (ROOT/"version.txt").read_text().strip()=="3.7.6" and 'VERSION = "3.7.6"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
 # v3.7.3 cam-share text hang 113s/300s
@@ -770,19 +770,37 @@ check("373 remote one ssh warm", all(x in _rem373 for x in ["ControlMaster=auto"
 check("373 payload prewarmed base first", _pay373.index("prewarmed persisted base") < _pay373.index("env_base =") and 'CAM_SHARE_BUDGET_SEC", "8"' in _pay373 and '"prewarm"' in _pay373)
 check("373 unit asserts", "cam-share one-tap" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 
-# v3.7.4 clipboard: failures only, short, deduped, link last
-_iss374=(ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
-_app374=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
-_sf374=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
-_rem374=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
-_pay374=(ROOT/"scripts/cam-share/cam-share").read_text()
-_hb374=(ROOT/"scripts/termux-bridge.sh").read_text()
-check("374 failures only gate", all(x in _iss374 for x in ["shouldCopy","MAX_LINES = 5","failureLines","fun norm"]) and "counts=" not in _iss374)
-check("374 success clipboard untouched", "clipboard untouched" in _app374 and "force: Boolean = false" in _app374 and "force = true" in _app374)
-check("374 dedupe repeat no recopy", "Same issues — clipboard unchanged" in _app374 and "lastCopiedIssues" in _sf374 and "no 10s re-copy" in _sf374)
-check("374 cam link last never overwritten", "cam link kept on clipboard" in _app374 and "link last: with a link, ISSUES never copies" in _rem374)
-check("374 scripts success no copy", "failures only" in _rem374 and "failures only" in _pay374 and "failures only: success leaves clipboard untouched" in _hb374)
-check("374 unit asserts", "clipboard failures only" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+# v3.7.6: stop ALL automatic clipboard copying of issues
+_iss376=(ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
+_app376=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+_sf376=(ROOT/"app/src/main/java/com/example/secmon/core/StatusFloat.kt").read_text()
+_fc376=(ROOT/"app/src/main/java/com/example/secmon/core/FloatCam.kt").read_text()
+_rem376=(ROOT/"scripts/cam-share/cam-share-remote.sh").read_text()
+_pay376=(ROOT/"scripts/cam-share/cam-share").read_text()
+_hb376=(ROOT/"scripts/termux-bridge.sh").read_text()
+_ship376=(ROOT/"scripts/ship.sh").read_text()
+check("376 gate always shut", "fun shouldCopy(rc: Int, lines: List<String>): Boolean = false" in _iss376 and "NO automatic clipboard copying" in _iss376)
+check("376 appstate manual force only", "if (!force)" in _app376 and "tap Copy issues if needed (clipboard untouched)" in _app376 and "force = true" in _app376 and "Issues copied — paste to Bodhi" not in _app376)
+check("376 floats never copy", "setPrimaryClip" not in _sf376 and "setPrimaryClip" not in _fc376 and "ClipboardManager" not in _sf376 and "ClipboardManager" not in _fc376 and "lastStoredIssues" in _sf376 and "lastStoredIssues" in _fc376)
+check("376 scripts issues store only", all("NEVER copy issues to clipboard" in x for x in [_rem376,_pay376,_hb376]) and "termux-clipboard-set" not in _hb376 and "termux-clipboard-set" not in _ship376)
+check("376 cam link copy allowed", "copyCamLink" in _app376 and 'printf \'%s\' "$LINK" | termux-clipboard-set' in _rem376 and "input=link" in _pay376)
+check("376 autoconnect no clipboard", "secmon pairing" not in _app376 and "pairing file is the only lane" in _app376)
+_kt376=[f for f in (ROOT/"app/src/main").rglob("*.kt") if "setPrimaryClip" in f.read_text()]
+check("376 setPrimaryClip manual+link only", sorted(f.name for f in _kt376)==["AppState.kt","SetupScreen.kt"])
+check("376 unit asserts", "NO automatic clipboard copy" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
+
+# v3.7.6: cam auto-repair copies killed + all-sources audit
+check("376 cam auto-repair silent", "silentAuto" in _app376
+      and "cam auto-repair NEVER copies/toasts" in _app376
+      and "onDone == null && !silentAuto" in _app376
+      and "clip-guard" in _app376)
+_all376="\n".join(f.read_text(errors="replace") for f in ROOT.rglob("*")
+      if f.is_file() and f.suffix in (".kt",".sh",".py")
+      and "tests" not in f.parts)
+check("376 shell clipboard-set cam link only",
+      _all376.count("termux-clipboard-set")==3
+      and _all376.count('printf \'%s\' "$LINK" | termux-clipboard-set')==3)
+check("376 version 3.7.6", (ROOT/"version.txt").read_text().strip()=="3.7.6")
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

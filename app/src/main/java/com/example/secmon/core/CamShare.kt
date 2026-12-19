@@ -3,7 +3,7 @@ package com.example.secmon.core
 /** Cam-share SMS link merged into CORE (v3.7.1): verde cam ONLY widget
  *  link, storage+compute on verde (serve/sessions/shares/consent),
  *  Samsung control dashboard only via cam-share-remote.sh (bundled
- *  payload v1.3.0 pushed to verde, Bridge-watched, clipboard ISSUES).
+ *  payload v1.3.0 pushed to verde, Bridge-watched, stored ISSUES (manual copy only)).
  *  Dashboard: connected/viewing devices, access list, revoke per
  *  device/all. Viewer must accept an elaborate EULA (Terms + Privacy, no
  *  Approve/Allow button) before the cam loads; analytics ONLY on EULA
@@ -13,7 +13,7 @@ package com.example.secmon.core
  *  Token never shown in CORE feedback/issues (redacted). */
 object CamShareLogic {
     const val DEFAULT_HOURS = 24
-    const val TIMEOUT_SEC = 15  // v3.7.4 one-tap: <15s verdict, prewarmed route
+    const val TIMEOUT_SEC = 15  // v3.7.6 one-tap: <15s verdict, prewarmed route
     /** Stage progress while the verde job runs (output arrives at
      *  end, so CORE shows honest stage + countdown, never a bare
      *  RUNNING 113s/300s hang). */

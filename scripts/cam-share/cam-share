@@ -30,22 +30,17 @@ def save(d):
     except Exception: pass
 def h(t): return hashlib.sha256(t.encode()).hexdigest()
 def issues(lines, rc=0):
-    # v3.7.4 failures only, short deduped; success = no copy
-    if rc == 0: return
+    # v3.7.6: NEVER copy issues to clipboard (cam link copy allowed).
+    # Store short redacted summary only.
     import re as _re
     lines = list(dict.fromkeys(
         _re.sub(r"/s/[A-Za-z0-9_\-]{8,}", "/s/REDACTED", l)[:160]
         for l in lines if l))[:5]
     txt = "ISSUES cam-share v%s rc=%s\n" % (VER, rc) + "\n".join("- "+l for l in lines)
     try:
-        p = subprocess.run(["termux-clipboard-set"], input=txt, text=True, timeout=5)
-        if p.returncode == 0:
-            print("[ISSUES copied to clipboard — paste to Bodhi]"); return
-    except Exception: pass
-    try:
         d = os.path.expanduser("~/downloads"); os.makedirs(d, exist_ok=True)
         open(os.path.join(d, "issues.txt"), "w").write(txt+"\n")
-        print("[ISSUES copied to ~/downloads/issues.txt — paste to Bodhi]")
+        print("[ISSUES stored ~/downloads/issues.txt — clipboard untouched]")
     except Exception: pass
 def run(cmd, timeout=10):
     try:
@@ -259,7 +254,7 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.4 prewarmed: text verdict <15s total
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "8"))  # v3.7.6 prewarmed: text verdict <15s total
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
@@ -370,7 +365,7 @@ def auto_public():
     notes = []
     budget_start()
     print("[public] route search start — hard budget %.0fs, fast-fail verdict after" % BUDGET_SEC, flush=True)
-    # v3.7.4 fast path FIRST: prewarmed persisted base, one 2s verify.
+    # v3.7.6 fast path FIRST: prewarmed persisted base, one 2s verify.
     # Warm route = verdict in ~2s; cold search only if this fails.
     for fname in ("base.txt", "magicdns.txt"):
         try: cand = open(os.path.join(DIR, fname)).read().strip().rstrip("/")

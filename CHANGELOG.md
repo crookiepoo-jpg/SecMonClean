@@ -1,3 +1,9 @@
+## v3.7.6 — zero automatic clipboard ISSUES, ALL sources incl cam auto-repair
+- Evidence: still copying after v3.7.5; v3.7.4 cam auto-repair copied. Audit: verde-live/hub/gui/tv-sshd/mesh/no-tap/livefix/tv-overhaul/ftp/caps/core-v121 delegate + cam auto-repair shell jobs copy directly via termux-clipboard-set, bypassing delegate shim; old installed CORE/tools also copied. CORE: cam auto-repair terminal now silent store only (no copy, no toast), all other auto paths store-only, manual Copy issues + cam link only. Pair with core-tools v1.2.5 clip-guard (termux-clipboard-set filter, all shell sources). Conceal/guard deferred, no capability lost.
+
+## v3.7.6 — stop ALL automatic clipboard copying of issues
+- Cody: stop all clipboard copying of issues. No run — failure or success, CORE app, status/cam floats, bridge doctor, ship build failure, cam-share remote/payload — copies ISSUES to the clipboard anymore. Issues are stored only (in-app lastIssues / ~/downloads/issues.txt / ~/.cam-share-issues.txt). The ONLY issues copy path is manual: Copy issues button in CORE (or typing `issues` / `core issues`). Cam-share link clipboard copy remains allowed (link last, unchanged). Auto-connect pairing-token clipboard fallback removed (pairing file only; manual Copy token button remains). Conceal/guard deferred, no capability lost.
+
 ## v3.7.4 — clipboard ISSUES: failures only, short, deduped
 - Cody: too much stuff copies to clipboard. Automatic copies now ONLY on failure (success = clipboard untouched, no toast), max 5 deduped failure lines, no OK/counts/boilerplate, identical repeat not re-copied, status-float no longer re-copies every 10s while down (change only), cam-share link never overwritten by ISSUES (link last; stored only), remote/payload/bridge-doctor success copies removed, ship failure paste capped. Manual Copy issues / `issues` still forces a short copy. Conceal/guard deferred, no capability lost.
 

@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -56,7 +54,7 @@ import java.util.Locale
  *  Probes own LAN/tailnet ports only; cam is localhost tunnel only.
  *  Guard lanes deferred. */
 object StatusLogic {
-    const val VERSION = "3.7.4"
+    const val VERSION = "3.7.6"
     const val REPAIR_CMD = "core repair || ~/bin/core repair"
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
@@ -463,19 +461,18 @@ class StatusFloatService : Service() {
                 StatusFloat.saveSnapshot(this@StatusFloatService, open)
                 render(open)
                 val bad = StatusLogic.issues(open)
-                if (bad.isNotEmpty()) copyIssues(bad.joinToString("\n")) // change-only inside
+                if (bad.isNotEmpty()) copyIssues(bad.joinToString("\n")) // stored only, no clipboard
                 delay(10000L)
             }
         }
     }
-    private var lastCopiedIssues = ""
+    private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
+        // v3.7.6: store only — floats NEVER copy issues to clipboard.
+        // Manual Copy issues button in CORE is the only copy path.
         runCatching {
-            val text = IssuesLogic.build("core", "status float", line.split("\n"), rc = 2)
-            if (text == lastCopiedIssues) return  // v3.7.4 no 10s re-copy
-            lastCopiedIssues = text
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("CORE issues", text))
+            lastStoredIssues =
+                IssuesLogic.build("core", "status float", line.split("\n"), rc = 2)
         }
     }
 }

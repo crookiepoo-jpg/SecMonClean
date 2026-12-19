@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v3.7.4: Samsung first/default, 47821.
+# CORE <-> Termux Bridge helper v3.7.6: Samsung first/default, 47821.
 # Auto-connect (CORE RUN_COMMAND background / core bridge repair) starts
 # this one-owner watchdog; pairing file imported to ~/.secmon_token
 # mode 600 then deleted; token never printed. Independent heartbeat
 # thread keeps CONNECTED during long jobs. Conceal/guard deferred.
 #   --install [--no-doctor]  ~/bin/core-helper + Boot autostart
 #   --start                  start watchdog detached (one owner)
-#   --doctor                 pairing/heartbeat truth + clipboard ISSUES
+#   --doctor                 pairing/heartbeat truth + stored ISSUES (manual copy only)
 #   (no args)                poll loop (watchdog owns restart)
 set -u
 export PATH="$HOME/bin:/data/data/com.termux/files/usr/bin:$PATH"
@@ -58,26 +58,24 @@ PY
 
 ISSUES_FILE="$HOME/.bridge-issues.txt"
 copy_issues() {
-  if command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set < "$ISSUES_FILE" 2>/dev/null; then
-    echo "Issues copied to clipboard — paste to Bodhi"
-  else
-    mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
-      && echo "Issues saved to $HOME/downloads/issues.txt — paste to Bodhi" \
-      || { echo "Issues (clipboard unavailable):"; cat "$ISSUES_FILE"; }
-  fi
+  # v3.7.6: NEVER copy issues to clipboard. Store only; manual
+  # copy is CORE Copy issues button / `core issues` in Termux.
+  mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
+    && echo "[ISSUES stored ~/downloads/issues.txt — clipboard untouched]" \
+    || echo "[ISSUES stored $ISSUES_FILE — clipboard untouched]"
 }
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v3.7.4 doctor rc=$rc"
+  { echo "ISSUES bridge v3.7.6 doctor rc=$rc"
     printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|WARN' | awk '!seen[$0]++' | sed 's/^/- /' | head -n 5
   } > "$ISSUES_FILE"
-  # v3.7.4 failures only: success leaves clipboard untouched
-  if [ "$rc" -ne 0 ]; then copy_issues; else echo "OK — clipboard untouched"; fi
+  # v3.7.6: no automatic clipboard copying, failure or success
+  copy_issues
   return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v3.7.4 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
+  echo "SecMon Bridge v3.7.6 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun core bridge doctor"
@@ -129,7 +127,7 @@ case "${1:-}" in
   --install) install_helper "${2:-}"; exit 0 ;;
   --start) start_helper; exit $? ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.7.4 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.7.6 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup) pkg install -y tmux termux-api python 2>/dev/null || true; install_helper; start_helper; exit 0 ;;
   --watchdog) ;;  # fall through to poll loop with restart wrapper below

@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
@@ -405,14 +403,13 @@ class FloatCamService : Service() {
         }
     }
 
-    private var lastCopiedIssues = ""
+    private var lastStoredIssues = ""
     private fun copyIssues(line: String) {
+        // v3.7.6: store only — floats NEVER copy issues to clipboard.
+        // Manual Copy issues button in CORE is the only copy path.
         runCatching {
-            val text = IssuesLogic.build("core", "float cam", listOf(line), rc = 2)
-            if (text == lastCopiedIssues) return
-            lastCopiedIssues = text
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("CORE issues", text))
+            lastStoredIssues =
+                IssuesLogic.build("core", "float cam", line.split("\n"), rc = 2)
         }
     }
 

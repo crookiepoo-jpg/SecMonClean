@@ -22,28 +22,22 @@ class AppState(ctx: Context) {
     var safeMode by mutableStateOf(store.safeMode)
     var consoleOut by mutableStateOf("CORE internal command bus (Console UI removed v2.1).")
     var execFeedback by mutableStateOf("")
-    // v3.3.0 clipboard ISSUES: paste to Bodhi after runs.
+    // v3.3.0 stored ISSUES (manual copy only): paste to Bodhi after runs.
     var lastIssues by mutableStateOf("")
     var issuesFeedback by mutableStateOf("")
     private var lastCopiedIssues = ""
-    /** v3.7.4: automatic copy ONLY on failure, short + deduped.
-     *  Success / identical repeat / cam-share link on clipboard =
-     *  clipboard untouched (stored only). Manual force=true. */
+    /** v3.7.6: NO automatic clipboard copying of issues, ever.
+     *  Every run (failure or success) only STORES the short summary
+     *  in lastIssues. Clipboard is written ONLY when force=true,
+     *  which is exclusively the manual Copy issues button / typed
+     *  `issues` command. Cam-share link copy stays allowed. */
     fun copyIssues(tool: String, cmd: String, lines: List<String>,
                    rc: Int = 0, force: Boolean = false): String {
         val text = IssuesLogic.build(tool, cmd, lines, rc)
         lastIssues = text
-        if (!force && !IssuesLogic.shouldCopy(rc, lines)) {
-            issuesFeedback = "OK — clipboard untouched (Copy issues if needed)"
-            return issuesFeedback
-        }
-        if (!force && cmd.startsWith("cam-share") &&
-                lastCamShareLink != null) {
-            issuesFeedback = "Issues stored — cam link kept on clipboard"
-            return issuesFeedback
-        }
-        if (!force && text == lastCopiedIssues) {
-            issuesFeedback = "Same issues — clipboard unchanged"
+        if (!force) {
+            issuesFeedback =
+                "Issues stored — tap Copy issues if needed (clipboard untouched)"
             return issuesFeedback
         }
         val ok = runCatching {
@@ -57,11 +51,6 @@ class AppState(ctx: Context) {
         issuesFeedback = if (ok)
             "Issues copied to clipboard — paste to Bodhi"
         else "Issues ready — tap Copy issues"
-        if (ok) runCatching {
-            android.widget.Toast.makeText(appCtx,
-                "Issues copied — paste to Bodhi",
-                android.widget.Toast.LENGTH_SHORT).show()
-        }
         return issuesFeedback
     }
     fun copyLastIssues(): String =
@@ -73,7 +62,7 @@ class AppState(ctx: Context) {
             lastIssues.lines().filter { it.startsWith("- ") }
                 .map { it.removePrefix("- ") }, force = true)
     fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
-        // Gate inside copyIssues: failure only, deduped, short.
+        // v3.7.6 name kept for callers; stores only, NEVER copies.
         copyIssues(tool, cmd, lines)
     }
     var execReport by mutableStateOf(store.execReport())
@@ -222,7 +211,7 @@ class AppState(ctx: Context) {
         }
     }
     /** v3.7.1 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
-     *  Bridge-queued + watched, clipboard ISSUES. */
+     *  Bridge-queued + watched, stored ISSUES (manual copy only). */
     fun queueDeck(action: String, arg: String = ""): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
             .deckCommand(action, arg)
@@ -1058,11 +1047,18 @@ class AppState(ctx: Context) {
                     store.log("remedy", CamShareLogic.redact(m))
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
-                    toast(HelperLogic.toastLine(label, phase))
-                    // Terminal ISSUES (verify), never a QUEUED/save copy.
-                    // onDone owners (cam-share link-last) copy their own.
-                    if (onDone == null) copyIssues("core", label, listOf(m),
-                        if (phase == "DONE") 0 else 2)
+                    // v3.7.6 cam auto-repair NEVER copies/toasts ISSUES:
+                    // evidence v3.7.4 cam auto-repair copied. Silent
+                    // store only; its shell job (core repair) is also
+                    // filtered by core-tools v1.2.5 clip-guard.
+                    val silentAuto = label == "Cam auto-repair"
+                    if (!silentAuto) toast(HelperLogic.toastLine(label, phase))
+                    if (onDone == null && !silentAuto)
+                        copyIssues("core", label, listOf(m),
+                            if (phase == "DONE") 0 else 2)
+                    else if (silentAuto)
+                        lastIssues = IssuesLogic.build("core", label,
+                            listOf(m), if (phase == "DONE") 0 else 2)
                     onDone?.invoke(j.output, phase == "DONE")
                     break
                 }
@@ -1114,14 +1110,8 @@ class AppState(ctx: Context) {
                 HelperLogic.pairingFile(store.token()))
             true
         }.getOrDefault(false)
-        // v3.7.1: pairing file is the lane; do NOT overwrite clipboard
-        // (it may hold a cam-share link) unless the file write failed.
-        if (!wrote) runCatching {
-            val cm = appCtx.getSystemService(
-                android.content.ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                "secmon pairing", store.token()))
-        }
+        // v3.7.6: pairing file is the only lane; auto-connect NEVER
+        // writes the clipboard (manual Copy token button exists).
         val started = startTermuxHelper()
         val startSeen = bridge.helperLastSeen
         val m = if (wrote) "Auto-connect: pairing written + helper " +
@@ -1215,7 +1205,7 @@ class AppState(ctx: Context) {
      *  as aliases (no capability lost, duplicate buttons retired). */
 
     /** v3.7.1 Hashcat lab: queue Termux `caps hashcat` via Bridge,
-     *  watched, clipboard ISSUES. Own hashes/lab only. */
+     *  watched, stored ISSUES (manual copy only). Own hashes/lab only. */
     fun queueHashcat(action: String, hash: String = "", mode: Int = -1,
                      wordlist: String = HashcatLogic.DEFAULT_WORDLIST,
                      mask: String = HashcatLogic.DEFAULT_MASK): String {
@@ -1240,7 +1230,7 @@ class AppState(ctx: Context) {
         return out
     }
     /** v3.7.1 Cam-share SMS link + dashboard: queue Termux
-     *  `cam-share` via Bridge, watched, clipboard ISSUES (token
+     *  `cam-share` via Bridge, watched, stored ISSUES (manual copy only) (token
      *  redacted). Widget only, consent-first analytics, Funnel honest. */
     private fun copyCamLink(link: String) {
         runCatching {
@@ -1315,7 +1305,7 @@ class AppState(ctx: Context) {
             listOf(camShareFeedback), if (opened) 0 else 2)
         return camShareFeedback
     }
-    /** v3.7.4: Cancel a hung cam-share job — verdict now, not at cap. */
+    /** v3.7.6: Cancel a hung cam-share job — verdict now, not at cap. */
     fun cancelCamShare(): String {
         val job = bridge.jobs.firstOrNull {
             it.label.startsWith("Cam-share") &&
@@ -1331,7 +1321,7 @@ class AppState(ctx: Context) {
         copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
         return camShareFeedback
     }
-    /** v3.7.4 auto-heal helper BEFORE cam-share: evidence was helper
+    /** v3.7.6 auto-heal helper BEFORE cam-share: evidence was helper
      *  not polling (QUEUED 21s/45s stale). Force-restart helper via
      *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
      *  so the job is picked up in seconds — no manual core bridge repair. */
@@ -1344,7 +1334,7 @@ class AppState(ctx: Context) {
         autoConnectBridge()
         return false
     }
-    /** v3.7.4 prewarm: opening Verde silently creates+verifies the
+    /** v3.7.6 prewarm: opening Verde silently creates+verifies the
      *  public link in background, so Text link is one tap / instant.
      *  Guarded: fresh link or recent prewarm = no job, no pileup. */
     fun prewarmCamShare(): String {

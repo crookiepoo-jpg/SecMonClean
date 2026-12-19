@@ -7,10 +7,10 @@ package com.example.secmon.core
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.7.4"
+    const val BRIDGE_VERSION = "3.7.6"
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
-    const val CAMSHARE_TIMEOUT_SEC = 15 // v3.7.4: one-tap <15s verdict
+    const val CAMSHARE_TIMEOUT_SEC = 15 // v3.7.6: one-tap <15s verdict
     const val CAMSHARE_QUEUE_TIMEOUT_SEC = 8 // helper stale = verdict in 8s, auto-healed first
     /** Per-label run cap: cam-share must verdict fast, never 113s/300s. */
     fun runTimeoutFor(label: String): Int =
@@ -19,7 +19,7 @@ object HelperLogic {
     fun queueTimeoutFor(label: String): Int =
         if (label.startsWith("Cam-share")) CAMSHARE_QUEUE_TIMEOUT_SEC
         else QUEUE_TIMEOUT_SEC
-    /** v3.7.4 priority: cam-share text jumps the serial helper queue;
+    /** v3.7.6 priority: cam-share text jumps the serial helper queue;
      *  prewarm yields to everything. No queue pileup behind scans. */
     fun jobPriority(label: String): Int = when {
         label == "Cam-share text" || label == "Cam-share create" -> 0
