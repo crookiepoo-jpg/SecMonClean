@@ -12,7 +12,7 @@ package com.example.secmon.core
 object CyberdeckLogic {
     val VERSION: String = CoreVersion.VERSION
     val MODULES = listOf("capture", "nmap", "hashcat", "packetlab")
-    val FILTERS = listOf("all", "tcp", "udp", "dns", "mdns", "ssdp",
+    val FILTERS = listOf("all", "meta", "tcp", "udp", "dns", "mdns", "ssdp",
         "arp", "icmp", "tls", "http-meta")
     const val RULES =
         "Cyberdeck rules: own LAN/tailnet only · read-only capture " +
@@ -20,12 +20,71 @@ object CyberdeckLogic {
         "no credential intercept · no MITM/deauth/injection · " +
         "hashcat own-lab hashes only."
     const val CAPTURE_GUIDE =
-        "LAN capture, honest lanes: (1) Import .pcap here — parsed " +
-        "on-device, metadata only. (2) Termux `deck capture 30` — " +
-        "tshark/tcpdump if Android permits (usually needs root/VPN " +
-        "capture app on unrooted), else ARP/connection metadata + " +
-        "exact PENDING. (3) Bluetooth: Packet Lab btsnoop import. " +
-        "CORE never fakes a capture it did not take."
+        "Raw LAN capture is blocked unrooted (Errno 13) — expected, " +
+        "not a failure. True workaround lanes: (1) Metadata " +
+        "snapshot now — real scan/ARP/connection metadata, no root. " +
+        "(2) VPN capture app on THIS phone -> export .pcap -> " +
+        "Import here (own-phone traffic only; one VPN slot, so it " +
+        "pauses Tailscale while capturing). (3) Router/PC Wireshark " +
+        "on own LAN -> .pcap -> Import here (whole-LAN view). " +
+        "(4) Bluetooth btsnoop import. CORE never fakes a capture."
+    const val VPN_GUIDE =
+        "VPN capture lane (own phone only): install a VpnService " +
+        "capture app (e.g. PCAPdroid), allow its VPN prompt, capture, " +
+        "stop, export .pcap, then Import pcap here. It sees THIS " +
+        "phone's traffic, not the whole LAN. Android allows one " +
+        "active VPN: Tailscale pauses during capture, resumes after. " +
+        "No root needed; payload stays in the .pcap, CORE parses " +
+        "headers/metadata only."
+    val WORKAROUND_LANES = listOf("metadata", "vpn-import",
+        "router-pc-import", "btsnoop")
+
+    /** Errno 13 from tshark/tcpdump = Android unrooted raw-socket
+     *  block. Expected state, workaround lanes apply — not FAILED. */
+    fun isRawCaptureDenied(out: String): Boolean {
+        val o = out.lowercase()
+        return ("errno 13" in o || "permission denied" in o) &&
+            ("capture" in o || "tshark" in o || "tcpdump" in o ||
+             "raw lan" in o || "promiscuous" in o)
+    }
+
+    /** Deck feedback truth pass: denied raw capture becomes the
+     *  workaround verdict; stale clipboard-copy claims from older
+     *  core-tools output are corrected (ISSUES stored only). */
+    fun normalizeDeckFeedback(raw: String): String {
+        var m = raw.replace(
+            "[ISSUES copied to clipboard — paste to Bodhi]",
+            "[ISSUES stored — clipboard untouched]")
+            .replace("[ISSUES copied to clipboard - paste to Bodhi]",
+                "[ISSUES stored — clipboard untouched]")
+        if (isRawCaptureDenied(m)) {
+            val tail = m.substringAfter("metadata", "")
+                .take(220).trim()
+            m = "Cyberdeck capture: raw LAN blocked unrooted " +
+                "(Errno 13, expected) — workaround: Metadata " +
+                "snapshot (no root) · VPN-app .pcap import " +
+                "(own phone) · router/PC .pcap import (whole LAN)" +
+                if (tail.isNotBlank()) " · metadata fallback: $tail"
+                else ""
+        }
+        return m
+    }
+
+    /** One real metadata row from scan truth (no root, no fake
+     *  packets): proto=meta, source-labelled, filterable. */
+    fun metadataEvent(seq: Int, tsMs: Long, source: String,
+                      label: String, detail: String,
+                      address: String = ""): PacketEvent =
+        PacketEvent(seq, tsMs, "META", "meta",
+            source.lowercase() + " metadata",
+            label + if (detail.isNotBlank()) " · $detail" else "",
+            "metadata snapshot (scan truth, not a packet capture)",
+            "", address)
+
+    fun metadataSummary(count: Int): String =
+        "Metadata snapshot: $count real scan rows (LAN/Wi-Fi/" +
+        "tailnet/BLE metadata, no root) — not a packet capture; " +
+        "for packets use VPN-app or router/PC .pcap import."
 
     /** Nmap profiles, own scope only. Returns null outside scope. */
     fun nmapCommand(profile: String, scope: String): String? {

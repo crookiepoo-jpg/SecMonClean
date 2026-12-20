@@ -230,6 +230,29 @@ class AppState(ctxIn: Context) {
         store.log("cyberdeck", "$action: queued")
         return out
     }
+    /** v4.0.12 raw-capture workaround: real metadata snapshot
+     *  from current scan truth. No root, no fake packets. */
+    fun deckMetadataSnapshot(): String {
+        val now = System.currentTimeMillis()
+        val rows = signals.take(300).mapIndexed { i, sig ->
+            com.example.secmon.core.CyberdeckLogic.metadataEvent(
+                300000 + i, sig.lastSeen, sig.source.name, sig.label,
+                sig.detail + (sig.rssi?.let { " · $it dBm" } ?: ""),
+                sig.id)
+        } + statuses.mapIndexed { i, st ->
+            com.example.secmon.core.CyberdeckLogic.metadataEvent(
+                400000 + i, now, st.name, st.state, st.detail)
+        }
+        packetEvents = (rows + packetEvents.filter {
+            it.proto != "meta" && it.proto != "live" })
+            .takeLast(PacketLabLogic.MAX_EVENTS)
+        deckFeedback = com.example.secmon.core.CyberdeckLogic
+            .metadataSummary(rows.size) +
+            if (rows.isEmpty()) " Tap Scan first, then snapshot."
+            else " Filter: meta."
+        store.log("cyberdeck", deckFeedback)
+        return deckFeedback
+    }
     fun queueDeckNmap(profile: String, scope: String): String {
         val cmd = com.example.secmon.core.CyberdeckLogic
             .nmapCommand(profile, scope)
@@ -1039,7 +1062,10 @@ class AppState(ctxIn: Context) {
         // concurrent auto-repair/mesh job can no longer overwrite the
         // cam-share/hashcat/deck result Cody is waiting on.
         // cam-share token/link never shown unnecessarily in CORE/logs
-        val m = CamShareLogic.redact(m0)
+        val m = if (HelperLogic.feedbackRoute(label) == "deck")
+            com.example.secmon.core.CyberdeckLogic
+                .normalizeDeckFeedback(CamShareLogic.redact(m0))
+            else CamShareLogic.redact(m0)
         actionFeedback = m; remedyFeedback = m; execFeedback = m
         when (HelperLogic.feedbackRoute(label)) {
             "camshare" -> camShareFeedback = m
@@ -2062,6 +2088,10 @@ class AppState(ctxIn: Context) {
             cmd == "deck" || cmd == "cyberdeck" ||
                 cmd == "deck status" ->
                 queueDeck("status")
+            cmd == "deck metadata" || cmd == "deck snapshot" ->
+                deckMetadataSnapshot()
+            cmd == "deck vpn" || cmd == "deck workaround" ->
+                com.example.secmon.core.CyberdeckLogic.VPN_GUIDE
             cmd.startsWith("deck capture") ->
                 queueDeck("capture", cmd.removePrefix("deck capture").trim())
             cmd.startsWith("deck nmap") -> queueDeckNmap(
@@ -2163,7 +2193,7 @@ class AppState(ctxIn: Context) {
             cmd == "verde restart" -> verdeRestartNode()
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "scan|contain|connect|push|ftp|bt|caps|issues|doctor (core prefix optional) · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "scan|contain|connect|push|ftp|bt|caps|issues|doctor (core prefix optional) · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|metadata|vpn|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge proof" -> {

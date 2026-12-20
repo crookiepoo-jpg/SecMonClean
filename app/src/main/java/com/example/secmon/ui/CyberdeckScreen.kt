@@ -71,12 +71,23 @@ fun CyberdeckView(state: AppState) {
                 color = Mx.Amber, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Import pcap / snoop", {
-                    picker.launch(arrayOf("*/*")) }, Modifier.weight(1f),
+                BigButton("Metadata snapshot (no root)",
+                    { state.deckMetadataSnapshot() }, Modifier.weight(1f),
                     filled = true)
+                BigButton("Import pcap / snoop", {
+                    picker.launch(arrayOf("*/*")) }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("VPN capture guide",
+                    { state.deckFeedback =
+                        CyberdeckLogic.VPN_GUIDE }, Modifier.weight(1f))
                 BigButton("Capture 30s (Termux)",
                     { state.queueDeck("capture", "30") }, Modifier.weight(1f))
             }
+            Text("Capture 30s needs root for raw LAN; unrooted it " +
+                "returns the workaround verdict, never fake packets.",
+                color = Mx.Dim, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Export JSON/CSV", { state.packetExport() },
@@ -107,7 +118,7 @@ fun CyberdeckView(state: AppState) {
         SectionTitle("Packets (${rows.size}) — tap for detail")
         Card(Modifier.fillMaxWidth()) {
             if (rows.isEmpty()) EmptyText(
-                "No capture yet. Import .pcap/btsnoop, or Capture 30s.")
+                "No capture yet. Metadata snapshot (no root), or import .pcap/btsnoop.")
             rows.takeLast(120).reversed().forEach { e ->
                 val color = when (e.proto) {
                     "dns", "mdns" -> Mx.Cyan; "arp" -> Mx.Amber

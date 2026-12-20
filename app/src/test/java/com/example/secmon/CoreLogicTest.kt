@@ -978,6 +978,27 @@ class CoreLogicTest {
         assertTrue(r.wayIn.isNotBlank())
     }
 
+    @Test fun cyberdeckWorkaround412() {
+        val denied = "Cyberdeck status FAILED x exit=0 — PENDING raw " +
+            "LAN capture not permitted unrooted ([Errno 13] " +
+            "Permission denied) — metadata fallback scope " +
+            "[ISSUES copied to clipboard — paste to Bodhi]"
+        assertTrue(CyberdeckLogic.isRawCaptureDenied(denied))
+        val m = CyberdeckLogic.normalizeDeckFeedback(denied)
+        assertTrue(m.contains("raw LAN blocked unrooted"))
+        assertTrue(m.contains("Metadata snapshot"))
+        assertTrue(m.contains("clipboard untouched"))
+        assertFalse(m.contains("copied to clipboard"))
+        assertFalse(CyberdeckLogic.isRawCaptureDenied("deck status OK"))
+        val e = CyberdeckLogic.metadataEvent(1, 0L, "LAN",
+            "192.168.4.23", "BeyondTV5", "192.168.4.23")
+        assertEquals("meta", e.proto)
+        assertTrue(CyberdeckLogic.metadataSummary(3)
+            .contains("not a packet capture"))
+        assertTrue(CyberdeckLogic.VPN_GUIDE.contains("own phone only"))
+        assertTrue(CyberdeckLogic.VPN_GUIDE.contains("Tailscale pauses"))
+    }
+
     @Test fun cyberdeckLogic() {
         // scope: own LAN/tailnet only, outside refused
         assertEquals("nmap -sV --top-ports 100 -T4 192.168.4.0/24",

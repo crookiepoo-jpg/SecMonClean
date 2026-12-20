@@ -1,3 +1,8 @@
+## v4.0.12 — Cyberdeck raw-capture workaround, no fake capture
+- Root issue: unrooted Android blocks raw/promiscuous LAN sockets (Errno 13) — expected OS limit, not a CORE failure. Deck feedback now says so plainly instead of FAILED exit=0, and stale "[ISSUES copied to clipboard]" claims in older core-tools output are corrected to stored/clipboard-untouched.
+- True lanes: Metadata snapshot button (real current scan rows LAN/Wi-Fi/tailnet/BLE as proto=meta, filterable, no root, labelled not-a-packet-capture); VPN capture guide (VpnService app e.g. PCAPdroid -> export .pcap -> Import; own-phone traffic only, one VPN slot so Tailscale pauses); router/PC Wireshark .pcap import (whole-LAN view); btsnoop import. Capture 30s (Termux) kept, honest PENDING/workaround verdict unrooted.
+- Exec: deck metadata|snapshot, deck vpn|workaround. Unit test cyberdeckWorkaround412. Manual-only, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.11 — Exec bare commands, `core` prefix unnecessary
 - Cody: Exec field prefilled `core` — unnecessary. Field now starts blank (e.g. scan); header/section/help/tool labels are bare: scan|contain|connect|push|ftp|bt|caps|issues|doctor.
 - Dispatch: ConsolidatedLogic.normalizeExec strips one leading `core ` at runConsole entry, so bare commands work and `core scan` still works as an optional alias for every command (core bt probe = bt probe, core status = status, core crash = crash). `core` alone still lists the family; Termux shell lane (`core repair` etc. via Bridge) unchanged.
