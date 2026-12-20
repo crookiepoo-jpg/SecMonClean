@@ -978,6 +978,32 @@ class CoreLogicTest {
         assertTrue(r.wayIn.isNotBlank())
     }
 
+    @Test fun fullEnumeration413() {
+        assertEquals("2.4GHz", EnumLogic.bandOf(2437))
+        assertEquals("5GHz", EnumLogic.bandOf(5180))
+        assertEquals("80MHz", EnumLogic.widthLabel(2))
+        assertTrue(EnumLogic.wifiSecurity("[WPA2-PSK-CCMP][ESS]")
+            .contains("WPA2-PSK"))
+        assertTrue(EnumLogic.wifiSecurity("[ESS]").contains("OPEN"))
+        assertEquals("randomized/local MAC",
+            EnumLogic.ouiVendor("02:11:22:33:44:55"))
+        assertEquals("Apple", EnumLogic.ouiVendor("00:1B:63:00:00:01"))
+        assertEquals("Apple", EnumLogic.companyName(0x004C))
+        assertEquals("HID", EnumLogic.serviceName("1812"))
+        assertTrue(EnumLogic.advFlags(0x06).contains("general"))
+        assertTrue(EnumLogic.appearanceLabel(0x03C4).contains("gamepad"))
+        assertTrue(EnumLogic.portsText(listOf(22, 5555)).contains("adb"))
+        val s = Signal("wifi:AA", Source.WIFI, "Henson", "d", -50,
+            fields = listOf("ssid" to "Henson", "bssid" to "AA",
+                "security" to "WPA2-PSK"))
+        val rep = EnumLogic.report(listOf(s), "wifi")
+        assertTrue(rep.contains("FULL ENUMERATION wifi: 1 rows"))
+        assertTrue(rep.contains("security: WPA2-PSK"))
+        assertTrue(EnumLogic.report(listOf(s), "ble").contains("0 rows"))
+        assertTrue(EnumLogic.signalsJson(listOf(s)).contains("\"fields\""))
+        assertTrue(s.enumText().contains("ssid: Henson"))
+    }
+
     @Test fun cyberdeckWorkaround412() {
         val denied = "Cyberdeck status FAILED x exit=0 — PENDING raw " +
             "LAN capture not permitted unrooted ([Errno 13] " +

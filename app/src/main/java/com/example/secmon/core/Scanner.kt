@@ -19,6 +19,15 @@ import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.TelephonyManager
+import android.telephony.CellIdentityLte
+import android.telephony.CellIdentityNr
+import android.telephony.CellIdentityGsm
+import android.telephony.CellIdentityWcdma
+import android.telephony.CellIdentityCdma
+import android.telephony.CellSignalStrengthLte
+import android.telephony.CellSignalStrengthNr
+import android.telephony.CellSignalStrengthGsm
+import android.telephony.CellSignalStrengthWcdma
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
@@ -121,8 +130,31 @@ class Scanner(private val ctx: Context) {
             val results = wm.scanResults.orEmpty()
             st += SourceStatus("Wi-Fi", "ok", "${results.size} networks")
             results.map { r ->
+                // v4.0.13 full enumeration: every ScanResult field.
+                val f = mutableListOf<Pair<String, String>>()
+                f += "ssid" to r.SSID.ifBlank { "(hidden)" }
+                f += "bssid" to (r.BSSID ?: "")
+                f += "vendor" to EnumLogic.ouiVendor(r.BSSID ?: "")
+                f += "rssi" to "${r.level} dBm"
+                f += "channel" to "${channelOf(r.frequency)}"
+                f += "frequency" to "${r.frequency} MHz (${EnumLogic.bandOf(r.frequency)})"
+                f += "width" to EnumLogic.widthLabel(r.channelWidth)
+                if (r.centerFreq0 > 0) f += "center_freq0" to "${r.centerFreq0} MHz"
+                if (r.centerFreq1 > 0) f += "center_freq1" to "${r.centerFreq1} MHz"
+                f += "security" to EnumLogic.wifiSecurity(r.capabilities ?: "")
+                f += "capabilities" to (r.capabilities ?: "")
+                if (Build.VERSION.SDK_INT >= 30) runCatching {
+                    f += "standard" to EnumLogic.wifiStandardLabel(r.wifiStandard) }
+                runCatching { f += "802.11mc_rtt" to "${r.is80211mcResponder}" }
+                runCatching { if (r.operatorFriendlyName?.isNotBlank() == true)
+                    f += "passpoint_operator" to r.operatorFriendlyName.toString() }
+                runCatching { if (r.venueName?.isNotBlank() == true)
+                    f += "passpoint_venue" to r.venueName.toString() }
+                runCatching { f += "scan_timestamp_us" to "${r.timestamp}" }
+                f += "distance_est" to HubDigest.distanceLabel(r.level)
                 Signal("wifi:${r.BSSID}", Source.WIFI, r.SSID.ifBlank { "(hidden)" },
-                    "${r.BSSID} · ch${channelOf(r.frequency)} · ${r.frequency} MHz · width${r.channelWidth} · ${r.capabilities}", r.level, confidence = 80)
+                    "${r.BSSID} · ch${channelOf(r.frequency)} · ${r.frequency} MHz · ${EnumLogic.widthLabel(r.channelWidth)} · ${EnumLogic.wifiSecurity(r.capabilities ?: "")}",
+                    r.level, confidence = 80, fields = f)
             }
         }.getOrElse { st += SourceStatus("Wi-Fi", "error", it.message ?: "scan failed"); emptyList() }
     }
@@ -134,9 +166,85 @@ class Scanner(private val ctx: Context) {
             val cells = tm.allCellInfo.orEmpty()
             st += SourceStatus("Cell", "ok", "${cells.size} cells · ${tm.networkOperatorName ?: "?"}")
             cells.mapIndexed { i, c ->
+                // v4.0.13 full enumeration: identity + signal per RAT.
+                val f = mutableListOf<Pair<String, String>>()
+                f += "registered" to "${c.isRegistered}"
+                f += "operator" to (tm.networkOperatorName ?: "")
+                f += "operator_code" to (tm.networkOperator ?: "")
+                f += "sim_operator" to (tm.simOperatorName ?: "")
+                val id = c.cellIdentity
+                f += "rat" to id.javaClass.simpleName.removePrefix("CellIdentity")
+                runCatching { when (id) {
+                    is CellIdentityLte -> {
+                        f += "mcc" to (id.mccString ?: ""); f += "mnc" to (id.mncString ?: "")
+                        f += "tac" to "${id.tac}"; f += "ci" to "${id.ci}"
+                        f += "pci" to "${id.pci}"; f += "earfcn" to "${id.earfcn}"
+                        f += "bandwidth_khz" to "${id.bandwidth}"
+                        if (Build.VERSION.SDK_INT >= 28)
+                            f += "bands" to id.bands.joinToString(",")
+                    }
+                    is CellIdentityNr -> {
+                        f += "mcc" to (id.mccString ?: ""); f += "mnc" to (id.mncString ?: "")
+                        f += "nci" to "${id.nci}"; f += "pci" to "${id.pci}"
+                        f += "nrarfcn" to "${id.nrarfcn}"; f += "tac" to "${id.tac}"
+                        if (Build.VERSION.SDK_INT >= 30)
+                            f += "bands" to id.bands.joinToString(",")
+                    }
+                    is CellIdentityGsm -> {
+                        f += "mcc" to (id.mccString ?: ""); f += "mnc" to (id.mncString ?: "")
+                        f += "lac" to "${id.lac}"; f += "cid" to "${id.cid}"
+                        f += "arfcn" to "${id.arfcn}"; f += "bsic" to "${id.bsic}"
+                    }
+                    is CellIdentityWcdma -> {
+                        f += "mcc" to (id.mccString ?: ""); f += "mnc" to (id.mncString ?: "")
+                        f += "lac" to "${id.lac}"; f += "cid" to "${id.cid}"
+                        f += "psc" to "${id.psc}"; f += "uarfcn" to "${id.uarfcn}"
+                    }
+                    is CellIdentityCdma -> {
+                        f += "network_id" to "${id.networkId}"
+                        f += "system_id" to "${id.systemId}"
+                        f += "base_station_id" to "${id.basestationId}"
+                        f += "lat" to "${id.latitude}"; f += "lon" to "${id.longitude}"
+                    }
+                    else -> f += "identity" to id.toString()
+                } }
+                runCatching { if (Build.VERSION.SDK_INT >= 28 &&
+                    id.alphaLong?.isNotBlank() == true)
+                    f += "alpha_long" to id.alphaLong.toString() }
+                runCatching { if (Build.VERSION.SDK_INT >= 28 &&
+                    id.alphaShort?.isNotBlank() == true)
+                    f += "alpha_short" to id.alphaShort.toString() }
+                val ss = c.cellSignalStrength
+                f += "dbm" to "${ss.dbm}"
+                f += "asu" to "${ss.asuLevel}"; f += "level_0_4" to "${ss.level}"
+                runCatching { when (ss) {
+                    is CellSignalStrengthLte -> {
+                        f += "rsrp" to "${ss.rsrp}"; f += "rsrq" to "${ss.rsrq}"
+                        f += "rssnr" to "${ss.rssnr}"; f += "cqi" to "${ss.cqi}"
+                        f += "timing_advance" to "${ss.timingAdvance}"
+                    }
+                    is CellSignalStrengthNr -> {
+                        f += "ss_rsrp" to "${ss.ssRsrp}"; f += "ss_rsrq" to "${ss.ssRsrq}"
+                        f += "ss_sinr" to "${ss.ssSinr}"
+                        f += "csi_rsrp" to "${ss.csiRsrp}"
+                        f += "csi_rsrq" to "${ss.csiRsrq}"
+                        f += "csi_sinr" to "${ss.csiSinr}"
+                    }
+                    is CellSignalStrengthGsm -> {
+                        f += "bit_error_rate" to "${ss.bitErrorRate}"
+                        f += "timing_advance" to "${ss.timingAdvance}"
+                    }
+                    is CellSignalStrengthWcdma -> {
+                        f += "rscp" to "${ss.dbm}"
+                        if (Build.VERSION.SDK_INT >= 30) f += "ec_no" to "${ss.ecNo}"
+                    }
+                    else -> {}
+                } }
+                runCatching { f += "cell_timestamp_ns" to "${c.timestamp}" }
                 Signal("cell:$i:${c.cellIdentity}", Source.CELL,
                     if (c.isRegistered) "Serving cell" else "Neighbour cell",
-                    c.cellIdentity.toString(), c.cellSignalStrength.dbm, confidence = 70)
+                    c.cellIdentity.toString(), c.cellSignalStrength.dbm,
+                    confidence = 70, fields = f)
             }
         }.getOrElse { st += SourceStatus("Cell", "error", it.message ?: "no cell info"); emptyList() }
     }
@@ -167,7 +275,25 @@ class Scanner(private val ctx: Context) {
             val arp = runCatching { File("/proc/net/arp").readLines().drop(1)
                 .mapNotNull { val f = it.split(Regex("\\s+")); if (f.size > 3 && f[3] != "00:00:00:00:00:00") f[0] to f[3] else null }.toMap() }
                 .getOrDefault(emptyMap())
-            val merged = found.map { s -> arp[s.label]?.let { s.copy(detail = "host · MAC $it", confidence = 90) } ?: s }
+            // v4.0.13 full enumeration: MAC/vendor + common-port probe
+            // per found host (own LAN only, connect-only, no payload).
+            val portJobs = found.map { s -> scope.async {
+                val open = EnumLogic.LAN_PORTS.filter { portOpen(s.label, it, 280) }
+                val mac = arp[s.label] ?: ""
+                val f = mutableListOf<Pair<String, String>>()
+                f += "ip" to s.label
+                f += "mac" to mac.ifBlank { "not in ARP (Android may hide)" }
+                if (mac.isNotBlank()) f += "vendor" to EnumLogic.ouiVendor(mac)
+                f += "reachable" to "ICMP/TCP echo answered"
+                f += "open_ports" to EnumLogic.portsText(open)
+                f += "subnet" to "${base}0/24"
+                f += "gateway" to dip(dhcp?.gateway ?: 0)
+                s.copy(detail = "host" +
+                    (if (mac.isNotBlank()) " · MAC $mac · ${EnumLogic.ouiVendor(mac)}" else "") +
+                    " · ports " + EnumLogic.portsText(open),
+                    confidence = if (mac.isNotBlank()) 90 else 75, fields = f)
+            } }
+            val merged = runBlocking { portJobs.awaitAll() }
             found.clear(); found += merged
             st += SourceStatus("LAN", "ok", "${found.size} hosts on ${base}0/24 · ARP MACs ${arp.size}")
         }.onFailure { st += SourceStatus("LAN", "error", it.message ?: "sweep failed") }
@@ -195,7 +321,21 @@ class Scanner(private val ctx: Context) {
                     bonded = true, type = runCatching { d.type }.getOrDefault(0))) }
                 synchronized(bleSeen) { bleSeen.putIfAbsent("ble:${d.address}", Signal(
                     "ble:${d.address}", Source.BLE, nm,
-                    "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85)) }
+                    "${d.address} · $kind · bonded (no advert yet)", null, confidence = 85,
+                    fields = listOf("address" to d.address,
+                        "address_vendor" to EnumLogic.ouiVendor(d.address),
+                        "name" to nm, "kind" to kind, "bonded" to "true",
+                        "bond_state" to "${runCatching { d.bondState }.getOrDefault(-1)}",
+                        "device_type" to "${runCatching { d.type }.getOrDefault(0)}",
+                        "class" to BtPkgLogic.classLabel(
+                            runCatching { d.bluetoothClass?.deviceClass ?: 0 }
+                                .getOrDefault(0)),
+                        "uuids" to runCatching { d.uuids.orEmpty()
+                            .joinToString(", ") { it.uuid.toString() } }
+                            .getOrDefault("").ifBlank { "none cached" },
+                        "alias" to runCatching {
+                            if (Build.VERSION.SDK_INT >= 30) d.alias ?: "" else ""
+                        }.getOrDefault("")))) }
             } }.onFailure { bleDiag = "bonded read failed: ${it.javaClass.simpleName} ${it.message ?: ""}" }
         }
         // v3.7.1 throttle guard: keep ONE continuous scan. Restarting on
@@ -264,16 +404,32 @@ class Scanner(private val ctx: Context) {
             val data = rec?.manufacturerSpecificData
             if (data != null) for (i in 0 until data.size()) {
                 append("%04x:".format(data.keyAt(i)))
-                append(data.valueAt(i).take(12).joinToString("") { "%02x".format(it) }); append(" ")
+                append(data.valueAt(i).joinToString("") { "%02x".format(it) }); append(" ")
             }
         }.trim()
         val svcData = buildString {
             val sd = rec?.serviceData
             if (sd != null) for ((u, bytes) in sd) {
                 append(u.uuid.toString().substring(4, 8)); append(":")
-                append(bytes.take(16).joinToString("") { "%02x".format(it) }); append(" ")
+                append(bytes.joinToString("") { "%02x".format(it) }); append(" ")
             }
         }.trim()
+        val solicitation = runCatching {
+            rec?.serviceSolicitationUuids.orEmpty().map { it.uuid.toString() }
+        }.getOrDefault(emptyList())
+        val flags = runCatching { rec?.advertiseFlags ?: -1 }.getOrDefault(-1)
+        val appearance = runCatching {
+            val raw = rec?.bytes ?: ByteArray(0)
+            var a = -1; var i = 0
+            while (i + 1 < raw.size) {
+                val len = raw[i].toInt() and 0xFF
+                if (len == 0 || i + len >= raw.size) break
+                if ((raw[i + 1].toInt() and 0xFF) == 0x19 && len >= 3)
+                    a = (raw[i + 2].toInt() and 0xFF) or
+                        ((raw[i + 3].toInt() and 0xFF) shl 8)
+                i += len + 1
+            }; a
+        }.getOrDefault(-1)
         val verdict = TagLogic.classify(services, mfr, svcData, name)
         val bonded = runCatching { result.device.bondState == 12 }.getOrDefault(false)
         val dev = BleDevice(name, addr, result.rssi,
@@ -288,12 +444,49 @@ class Scanner(private val ctx: Context) {
             phy = runCatching { listOf(result.primaryPhy, result.secondaryPhy)
                 .joinToString("/") { when (it) { 1 -> "1M"; 2 -> "2M"; 3 -> "Coded"; else -> "$it" } } }
                 .getOrDefault(""),
-            legacy = runCatching { result.isLegacy }.getOrNull())
+            legacy = runCatching { result.isLegacy }.getOrNull(),
+            flags = flags, solicitation = solicitation, appearance = appearance,
+            firstSeen = synchronized(bleDevices) { bleDevices[addr]?.firstSeen }
+                ?: System.currentTimeMillis(),
+            advertCount = (synchronized(bleDevices) { bleDevices[addr]?.advertCount } ?: 0) + 1,
+            intervalMs = synchronized(bleDevices) { bleDevices[addr] }?.let { prev ->
+                val n = prev.advertCount + 1
+                val span = System.currentTimeMillis() - prev.firstSeen
+                if (n > 1 && span > 0) span / (n - 1) else 0L } ?: 0L)
         synchronized(bleDevices) { bleDevices[addr] = dev }
+        val bf = mutableListOf<Pair<String, String>>()
+        bf += "address" to addr
+        bf += "address_vendor" to EnumLogic.ouiVendor(addr)
+        bf += "name" to name; bf += "name_source" to nameSource
+        bf += "kind" to dev.kind
+        if (dev.tagKind.isNotBlank()) bf += "tag" to dev.tagKind
+        bf += "rssi" to "${result.rssi} dBm"
+        bf += "distance_est" to HubDigest.distanceLabel(result.rssi)
+        bf += "tx_power" to (dev.txPower?.let { "$it dBm" } ?: "not advertised")
+        bf += "connectable" to "${dev.connectable ?: "unknown"}"
+        bf += "bonded" to "${dev.bonded}"
+        bf += "phy" to dev.phy; bf += "legacy_adv" to "${dev.legacy ?: "unknown"}"
+        bf += "flags" to EnumLogic.advFlags(flags)
+        bf += "appearance" to EnumLogic.appearanceLabel(appearance)
+        bf += "services" to EnumLogic.serviceList(services)
+            .ifBlank { "none advertised" }
+        bf += "service_uuids" to services.joinToString(", ").ifBlank { "none" }
+        if (solicitation.isNotEmpty())
+            bf += "solicitation_uuids" to solicitation.joinToString(", ")
+        bf += "manufacturer_data" to mfr.ifBlank { "none" }
+        runCatching { rec?.manufacturerSpecificData?.let { d ->
+            for (i in 0 until d.size())
+                bf += "company" to EnumLogic.companyName(d.keyAt(i)) } }
+        bf += "service_data" to svcData.ifBlank { "none" }
+        bf += "advert_count" to "${dev.advertCount}"
+        bf += "advert_interval" to
+            if (dev.intervalMs > 0) "~${dev.intervalMs}ms" else "measuring"
+        bf += "first_seen" to "${dev.firstSeen}"
+        bf += "raw_adv_hex" to dev.rawAdv.ifBlank { "unavailable" }
         synchronized(bleSeen) { bleSeen["ble:$addr"] = Signal(
             "ble:$addr", Source.BLE, name,
             "$addr · ${if (dev.tagKind.isNotBlank()) "TAG " else ""}${dev.kind} · ${services.size} services · tx ${dev.txPower ?: "?"} · name:$nameSource",
-            result.rssi, confidence = 70) }
+            result.rssi, confidence = 70, fields = bf) }
         bleDiag = "scanning low-latency (results $bleResults, devices ${synchronized(bleSeen) { bleSeen.size }})"
     }
 
@@ -371,15 +564,27 @@ class Scanner(private val ctx: Context) {
         val byAddr = ble.associateBy { it.id.removePrefix("ble:") }.toMutableMap()
         classicDevices().forEach { c ->
             val cur = byAddr[c.address]
+            val cf = listOf("address" to c.address,
+                "address_vendor" to EnumLogic.ouiVendor(c.address),
+                "name" to c.name, "transport" to "classic BR/EDR",
+                "class" to c.classLabel,
+                "device_class_raw" to "0x%06X".format(c.deviceClass),
+                "type" to BtPkgLogic.typeLabel(c.type),
+                "bonded" to "${c.bonded}",
+                "rssi" to (c.rssi?.let { "$it dBm" } ?: "not reported"),
+                "audio" to "${c.isAudio}", "last_seen" to "${c.lastSeen}")
             byAddr[c.address] = if (cur == null) Signal(
                 "ble:${c.address}", Source.BLE, c.name,
                 "${c.address} · CLASSIC ${c.classLabel} · ${BtPkgLogic.typeLabel(c.type)}" +
                     if (c.bonded) " · bonded" else " · discovered (pair in Settings)",
-                c.rssi, confidence = 85)
+                c.rssi, confidence = 85, fields = cf)
             else cur.copy(
                 label = if (cur.label == c.address && c.name != c.address) c.name else cur.label,
                 detail = cur.detail + " · classic ${c.classLabel}",
-                rssi = cur.rssi ?: c.rssi)
+                rssi = cur.rssi ?: c.rssi,
+                fields = cur.fields + cf.filter { cf2 ->
+                    cur.fields.none { it.first == "classic_" + cf2.first } }
+                    .map { "classic_" + it.first to it.second })
         }
         return byAddr.values.toList()
     }
@@ -768,15 +973,31 @@ class Scanner(private val ctx: Context) {
         // Cam health ONLY via Samsung tunnel end (Tailscale SSH :8022).
         if (httpOk(Ports.CAM_BASE + "/health"))
             out += Signal("verde:cam-tunnel", Source.VERDE, "127.0.0.1:18788",
-                "verde cam via Tailscale SSH :8022 tunnel health OK", rssi = null, confidence = 95)
-        if (portOpen("100.86.112.88", Ports.VERDE_SSH))
+                "verde cam via Tailscale SSH :8022 tunnel health OK", rssi = null, confidence = 95,
+                fields = listOf("endpoint" to "127.0.0.1:18788",
+                    "route" to "Samsung -> Tailscale SSH :8022 -> verde localhost cam",
+                    "health" to "OK", "lan_cam_path" to "none (by design)"))
+        val verdePorts = listOf(8022, 18888, 18889, 5555)
+            .filter { portOpen("100.86.112.88", it) }
+        if (verdePorts.isNotEmpty())
             out += Signal("tailscale:100.86.112.88", Source.TAILSCALE, "100.86.112.88",
-                "verde ssh:8022 tailnet · web:8080", rssi = null, confidence = 95)
-        val tvPorts = listOf(8008, 8443, 5555).filter { portOpen("192.168.4.23", it) }
+                "verde tailnet · open ${EnumLogic.portsText(verdePorts)}",
+                rssi = null, confidence = 95,
+                fields = listOf("tailnet_ip" to "100.86.112.88",
+                    "lan_ip" to "192.168.4.26", "device" to "verde HPPH88L",
+                    "open_ports_tailnet" to EnumLogic.portsText(verdePorts),
+                    "vpn_interface" to if (vpn) "up" else "not seen"))
+        val tvPorts = listOf(8008, 8009, 8443, 5555, 2222, 8022, 8797)
+            .filter { portOpen("192.168.4.23", it) }
         if (tvPorts.isNotEmpty())
             out += Signal("tv:192.168.4.23", Source.TV, "192.168.4.23",
-                "BeyondTV5 vantage · open ${tvPorts.joinToString(",")}" +
-                if (5555 in tvPorts) " · ADB OPEN exposure" else "", rssi = null, confidence = 90)
+                "BeyondTV5 vantage · open ${EnumLogic.portsText(tvPorts)}" +
+                if (5555 in tvPorts) " · ADB OPEN exposure" else "", rssi = null, confidence = 90,
+                fields = listOf("lan_ip" to "192.168.4.23",
+                    "tailnet_ip" to "100.80.21.46", "device" to "BeyondTV5 TCL",
+                    "open_ports_lan" to EnumLogic.portsText(tvPorts),
+                    "adb" to if (5555 in tvPorts) "OPEN (flag only, left running)"
+                        else "closed/not seen"))
         st += SourceStatus("Verde/TV", "ok", "${out.size} known-node signals")
         return out
     }
@@ -795,11 +1016,23 @@ class Scanner(private val ctx: Context) {
                     val pkt = DatagramPacket(buf, buf.size)
                     try { sock.receive(pkt) } catch (e: Exception) { break }
                     val body = String(pkt.data, 0, pkt.length)
-                    val server = Regex("""(?im)^SERVER:\s*(.+)""").find(body)?.groupValues?.get(1)?.trim() ?: "UPnP device"
-                    val loc = Regex("""(?im)^LOCATION:\s*(.+)""").find(body)?.groupValues?.get(1)?.trim() ?: ""
-                    val ip = pkt.address.hostAddress ?: continue
-                    if (out.none { it.id == "ssdp:$ip" })
-                        out += Signal("ssdp:$ip", Source.SSDP, ip, "$server · $loc", rssi = null, confidence = 85)
+                    fun hdr(n: String) = Regex("(?im)^$n:\\s*(.+)")
+                        .find(body)?.groupValues?.get(1)?.trim() ?: ""
+                    val server = hdr("SERVER").ifBlank { "UPnP device" }
+                    val loc = hdr("LOCATION"); val st = hdr("ST")
+                    val usn = hdr("USN"); val ip = pkt.address.hostAddress ?: continue
+                    val id = "ssdp:$ip:${usn.ifBlank { st }}"
+                    if (out.none { it.id == id })
+                        out += Signal(id, Source.SSDP, ip, "$server · $loc",
+                            rssi = null, confidence = 85,
+                            fields = listOf("ip" to ip, "server" to server,
+                                "location" to loc, "service_type" to st,
+                                "usn" to usn, "cache_control" to hdr("CACHE-CONTROL"),
+                                "ext" to hdr("EXT"), "date" to hdr("DATE"),
+                                "boot_id" to hdr("BOOTID.UPNP.ORG"),
+                                "config_id" to hdr("CONFIGID.UPNP.ORG"),
+                                "raw_response" to body.replace("\r", "")
+                                    .trim().take(1200)))
                 }
             }
             st += SourceStatus("SSDP", "ok", "${out.size} UPnP responders")
@@ -812,7 +1045,7 @@ class Scanner(private val ctx: Context) {
         if (mdnsStarted) return; mdnsStarted = true
         runCatching {
             val nsd = ctx.getSystemService(NsdManager::class.java) ?: return
-            listOf("_http._tcp", "_googlecast._tcp", "_airplay._tcp", "_ssh._tcp", "_smb._tcp").forEach { type ->
+            listOf("_http._tcp", "_https._tcp", "_googlecast._tcp", "_airplay._tcp", "_raop._tcp", "_ssh._tcp", "_smb._tcp", "_ftp._tcp", "_ipp._tcp", "_printer._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp", "_spotify-connect._tcp", "_workstation._tcp", "_device-info._tcp", "_companion-link._tcp", "_hap._tcp", "_homekit._tcp", "_matter._tcp", "_amzn-wplay._tcp", "_androidtvremote2._tcp", "_viziocast._tcp").forEach { type ->
                 nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, object : NsdManager.DiscoveryListener {
                     override fun onDiscoveryStarted(t: String) {}
                     override fun onDiscoveryStopped(t: String) {}
@@ -824,9 +1057,22 @@ class Scanner(private val ctx: Context) {
                             override fun onResolveFailed(i: NsdServiceInfo, e: Int) {}
                             override fun onServiceResolved(i: NsdServiceInfo) {
                                 val ip = i.host?.hostAddress ?: return
-                                synchronized(mdnsSeen) { mdnsSeen["mdns:$ip:${i.port}"] = Signal(
-                                    "mdns:$ip:${i.port}", Source.MDNS, ip,
-                                    "${i.serviceName} · ${i.serviceType} :${i.port}", rssi = null, confidence = 88) }
+                                val txt = runCatching { i.attributes.entries
+                                    .joinToString(", ") { e ->
+                                        e.key + "=" + runCatching {
+                                            String(e.value, Charsets.UTF_8) }
+                                            .getOrDefault("?") } }
+                                    .getOrDefault("")
+                                synchronized(mdnsSeen) { mdnsSeen["mdns:$ip:${i.port}:${i.serviceType}"] = Signal(
+                                    "mdns:$ip:${i.port}:${i.serviceType}", Source.MDNS, ip,
+                                    "${i.serviceName} · ${i.serviceType} :${i.port}", rssi = null, confidence = 88,
+                                    fields = listOf("ip" to ip,
+                                        "service_name" to i.serviceName,
+                                        "service_type" to i.serviceType,
+                                        "port" to "${i.port}",
+                                        "port_service" to EnumLogic.portService(i.port),
+                                        "host" to (i.host?.hostName ?: ""),
+                                        "txt_records" to txt.ifBlank { "none" })) }
                             }
                         })
                     }
@@ -875,8 +1121,12 @@ class Scanner(private val ctx: Context) {
             .sortedByDescending { it.level }
         val items = r.joinToString(",") { x ->
             "{\"ssid\":\"${BleExportLogic.esc(x.SSID.ifBlank { "(hidden)" })}\",\"bssid\":\"${x.BSSID}\"," +
-            "\"rssi\":${x.level},\"freq\":${x.frequency},\"channel\":${channelOf(x.frequency)}," +
-            "\"width\":${x.channelWidth},\"caps\":\"${BleExportLogic.esc(x.capabilities ?: "")}\"}"
+            "\"vendor\":\"${BleExportLogic.esc(EnumLogic.ouiVendor(x.BSSID ?: ""))}\"," +
+            "\"rssi\":${x.level},\"freq\":${x.frequency},\"band\":\"${EnumLogic.bandOf(x.frequency)}\"," +
+            "\"channel\":${channelOf(x.frequency)},\"width\":\"${EnumLogic.widthLabel(x.channelWidth)}\"," +
+            "\"center0\":${x.centerFreq0},\"center1\":${x.centerFreq1}," +
+            "\"security\":\"${BleExportLogic.esc(EnumLogic.wifiSecurity(x.capabilities ?: ""))}\"," +
+            "\"caps\":\"${BleExportLogic.esc(x.capabilities ?: "")}\"}"
         }
         return "[$items]" to r.size
     }
@@ -907,12 +1157,16 @@ class Scanner(private val ctx: Context) {
             "\"counts\":{\"ble\":${ble.size},\"classic\":${classicDevices().size},\"wifi\":$wifiN,\"cell\":$cellN,\"tags\":${tagDevices().size}}," +
             "\"ble\":${BleExportLogic.devicesJson(ble)},\"classic\":${BtPkgLogic.classicJson(classicDevices())},\"wifi\":$wifi,\"cell\":$cell," +
             "\"tags\":${BleExportLogic.devicesJson(tagDevices())}," +
+            "\"enum\":${EnumLogic.signalsJson(signals)}," +
             "\"beacon\":${TagLogic.beaconJson(beacon.on, beacon.status)}," +
             "\"nfc\":${nfcJson()},\"packetlab\":{\"source\":\"btsnoop_hci.log\"," +
             "\"export\":\"Downloads/secmon-bridge/packetlab.json\"," +
             "\"guide\":\"Packet Lab tab import; Termux btcap loop\"}," +
             "\"diagnostics\":${rfDiagnosticsJson()}}"
     }
+    /** v4.0.13 full enumeration report for Exec `enum [lane]`. */
+    fun enumerationReport(filter: String = "all"): String =
+        EnumLogic.report(signals, filter)
     /** v3.7.1 always-visible BLE/NFC diagnostics for Digest card. */
     fun bleStatusPublic(): SourceStatus = bleStatus()
     fun missingRadioPerms(): List<String> = BleFixLogic.missingPerms(

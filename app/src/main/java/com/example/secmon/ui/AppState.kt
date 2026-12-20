@@ -1987,6 +1987,12 @@ class AppState(ctxIn: Context) {
                 com.example.secmon.core.ConsolidatedLogic.describe() +
                 "\nold commands still work as aliases (help lists them)"
             cmd == "scan" -> queueTool("scan")
+            cmd == "enum" || cmd == "enumerate" || cmd == "enumeration" ->
+                scanner.enumerationReport("all").take(6000)
+            cmd.startsWith("enum ") ->
+                scanner.enumerationReport(cmd.removePrefix("enum ").trim()).take(6000)
+            cmd.startsWith("enumerate ") ->
+                scanner.enumerationReport(cmd.removePrefix("enumerate ").trim()).take(6000)
             cmd == "contain" -> queueTool("contain")
             cmd == "connect" -> queueTool("connect")
             cmd == "push" -> queueTool("push")

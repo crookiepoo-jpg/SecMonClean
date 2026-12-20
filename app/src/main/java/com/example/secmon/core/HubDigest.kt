@@ -10,6 +10,8 @@ data class DigestRow(
     val rssi: Int? = null, val severity: String = "OK",
     val wayIn: String = "", val detected: String = "",
     val approved: Boolean = false, val count: Int = 1,
+    /** v4.0.13 full enumeration fields, shown on row expand. */
+    val enumText: String = "",
 )
 
 object HubDigest {
@@ -75,7 +77,7 @@ object HubDigest {
     }
 
     /** Named/critical/approved individual; unnamed background grouped by kind. */
-    fun bleRows(signals: List<Signal>, top: Int = 12): List<DigestRow> {
+    fun bleRows(signals: List<Signal>, top: Int = 200): List<DigestRow> {
         val ble = signals.filter { it.source == Source.BLE }
             .sortedWith(compareByDescending<Signal> { bleSeverity(it) == "CRITICAL" }
                 .thenByDescending { it.rssi ?: -999 })
@@ -91,7 +93,8 @@ object HubDigest {
                 if (bleSeverity(s) == "CRITICAL") "HID pairing / tracker following — reject pairing, locate"
                 else if (isMineBle(s)) "approved/mine — pair only via Android Bluetooth Settings"
                 else "BLE advertisement — identify or approve if yours",
-                "SecMon BLE advertisement scan", isMineBle(s))
+                "SecMon BLE advertisement scan", isMineBle(s),
+                enumText = s.enumText())
         }.toMutableList()
         background.groupBy { bleKind(it) }.entries
             .sortedByDescending { it.value.maxOf { s -> s.rssi ?: -999 } }
@@ -134,35 +137,49 @@ object HubDigest {
             "Bluetooth + Location ON, then Refresh", null, "OK",
             "BLE advertisement — identify or approve if yours",
             "SecMon BLE advertisement scan")) }
-        signals.filter { it.source == Source.WIFI }.sortedByDescending { it.rssi ?: -999 }.take(2)
+        signals.filter { it.source == Source.WIFI }.sortedByDescending { it.rssi ?: -999 }
             .forEach { s ->
                 val open = !s.detail.contains("WPA") && !s.detail.contains("WEP")
                 out += DigestRow("WiFi", s.label, s.detail.substringAfter("·").trim(),
                     s.rssi, if (open && !s.approved) "WARNING" else "OK",
                     if (open) "open network — evil-twin / sniffing watch" else "evil-twin watch (same SSID, new BSSID)",
-                    "SecMon Wi-Fi scan", s.approved)
+                    "SecMon Wi-Fi scan", s.approved, enumText = s.enumText())
             }
         if (signals.none { it.source == Source.WIFI }) out += DigestRow("WiFi",
             "no WiFi seen this scan", "Wi-Fi ON + Location, then Refresh", null, "OK",
             "evil-twin watch (same SSID, new BSSID)", "SecMon Wi-Fi scan")
-        signals.filter { it.source == Source.CELL }.sortedByDescending { it.rssi ?: -999 }.take(1)
+        signals.filter { it.source == Source.CELL }.sortedByDescending { it.rssi ?: -999 }
             .forEach { s -> out += DigestRow("Cell", cellLabel(s), "${s.rssi ?: "?"} dBm",
                 s.rssi, "OK", "rogue-tower watch (new cell, weak neighbours)",
-                "SecMon TelephonyManager cell info", s.approved) }
+                "SecMon TelephonyManager cell info", s.approved,
+                enumText = s.enumText()) }
         if (signals.none { it.source == Source.CELL }) out += DigestRow("Cell",
             "no cell seen this scan", "telephony permission / SIM", null, "OK",
             "rogue-tower watch (new cell, weak neighbours)",
             "SecMon TelephonyManager cell info")
-        signals.filter { it.source == Source.LAN }.take(2).forEach { s ->
+        signals.filter { it.source == Source.LAN }.forEach { s ->
             out += DigestRow("LAN", s.label, s.detail, null,
                 if (s.approved) "OK" else "WARNING",
                 "open ports (detail) — identify/approve if yours",
-                "SecMon LAN sweep + ARP", s.approved)
+                "SecMon LAN sweep + ARP", s.approved, enumText = s.enumText())
         }
         if (signals.none { it.source == Source.LAN }) out += DigestRow("LAN",
             "no LAN hosts seen this scan", "join home Wi-Fi, then Refresh", null, "OK",
             "open ports (detail) — identify/approve if yours",
             "SecMon LAN sweep + ARP")
+        signals.filter { it.source == Source.SSDP }.forEach { s ->
+            out += DigestRow("LAN", "UPnP ${s.label}", s.detail, null,
+                if (s.approved) "OK" else "WARNING",
+                "UPnP/SSDP responder — identify; UPnP maps = WAN exposure",
+                "SSDP M-SEARCH (passive, no control)", s.approved,
+                enumText = s.enumText())
+        }
+        signals.filter { it.source == Source.MDNS }.forEach { s ->
+            out += DigestRow("LAN", "mDNS ${s.label}", s.detail, null,
+                if (s.approved) "OK" else "OK",
+                "mDNS service advert — identify service/owner",
+                "NsdManager mDNS browse", s.approved, enumText = s.enumText())
+        }
         out += DigestRow("WAN", if (wanIp.isBlank()) "public IP not checked" else wanIp,
             "router 192.168.4.1 · UPnP/remote-admin check in Devices", null,
             "OK", // unchecked WAN is unknown, not a warning (avoids false verdict)
@@ -178,7 +195,7 @@ object HubDigest {
                     "TCP 5555 check")
             }
         out += DigestRow("Verde", if (verdeUp) "server UP · tailnet 100.86.112.88 / verde" else "server DOWN/unknown",
-            "cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · web:8080", null,
+            "cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788", null,
             if (verdeUp) "OK" else "WARNING",
             "token + Samsung allowlist; no LAN cam path",
             "tunnel /health via 127.0.0.1:18788 only")

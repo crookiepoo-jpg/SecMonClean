@@ -233,6 +233,11 @@ fun DigestView(state: AppState) {
                         if (expanded == key) {
                             Text("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
                             Text("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
+                            if (r.enumText.isNotBlank()) {
+                                Text("FULL ENUMERATION", color = Mx.Cyan,
+                                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                SelectableText(r.enumText, color = Mx.Text, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -250,6 +255,8 @@ fun DigestView(state: AppState) {
                             Text("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
                                 color = Mx.Text, fontSize = 12.sp)
                             RssiMeter(s.id, s.rssi, state.scanning)
+                            if (s.fields.isNotEmpty())
+                                SelectableText(s.enumText(), color = Mx.Dim, fontSize = 10.sp)
                         }
                     }
             }

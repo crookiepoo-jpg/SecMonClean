@@ -5,7 +5,10 @@ data class Signal(
     val id: String, val source: Source, val label: String, val detail: String,
     val rssi: Int? = null, val lastSeen: Long = System.currentTimeMillis(),
     val approved: Boolean = false, val confidence: Int = 50, val sensors: String = "",
+    /** v4.0.13 full enumeration: every field the lane's OS API exposes. */
+    val fields: List<Pair<String, String>> = emptyList(),
 ) {
+    fun enumText(): String = EnumLogic.fieldText(fields)
     /** Rough range estimate from RSSI (metres). Honest approximation, not a fix. */
     val estRangeM: Double get() = when {
         rssi == null -> 60.0
@@ -32,6 +35,10 @@ data class BleDevice(
     // v2.9 nRF-style debugger fields
     val rawAdv: String = "", val nameSource: String = "",
     val phy: String = "", val legacy: Boolean? = null,
+    // v4.0.13 full enumeration
+    val flags: Int = -1, val solicitation: List<String> = emptyList(),
+    val appearance: Int = -1, val firstSeen: Long = System.currentTimeMillis(),
+    val advertCount: Int = 1, val intervalMs: Long = 0,
 )
 /** Pure JSON export for HUB dashboard import (unit-testable, no Android deps). */
 object BleExportLogic {
@@ -54,6 +61,7 @@ object BleExportLogic {
     fun devicesJson(devices: List<BleDevice>): String {
         val items = devices.sortedByDescending { it.rssi ?: -999 }.joinToString(",") { d ->
             val svcs = d.services.joinToString(",") { "\"${esc(it)}\"" }
+            val sol = d.solicitation.joinToString(",") { "\"${esc(it)}\"" }
             "{\"name\":\"${esc(d.name)}\",\"address\":\"${esc(d.address)}\"," +
             "\"rssi\":${d.rssi?.toString() ?: "null"},\"kind\":\"${esc(d.kind)}\"," +
             "\"services\":[$svcs],\"manufacturer\":\"${esc(d.manufacturer)}\"," +
@@ -61,7 +69,14 @@ object BleExportLogic {
             "\"connectable\":${d.connectable?.toString() ?: "null"}," +
             "\"tag\":\"${esc(d.tagKind)}\",\"service_data\":\"${esc(d.serviceData)}\"," +
             "\"bonded\":${d.bonded},\"last_seen\":${d.lastSeen}," +
-            "\"raw_adv\":\"${esc(d.rawAdv)}\",\"name_source\":\"${esc(d.nameSource)}\"}"
+            "\"raw_adv\":\"${esc(d.rawAdv)}\",\"name_source\":\"${esc(d.nameSource)}\"," +
+            "\"phy\":\"${esc(d.phy)}\",\"legacy\":${d.legacy?.toString() ?: "null"}," +
+            "\"flags\":\"${esc(EnumLogic.advFlags(d.flags))}\"," +
+            "\"appearance\":\"${esc(EnumLogic.appearanceLabel(d.appearance))}\"," +
+            "\"solicitation\":[$sol]," +
+            "\"service_names\":\"${esc(EnumLogic.serviceList(d.services))}\"," +
+            "\"first_seen\":${d.firstSeen},\"advert_count\":${d.advertCount}," +
+            "\"interval_ms\":${d.intervalMs}}"
         }
         return "[$items]"
     }
