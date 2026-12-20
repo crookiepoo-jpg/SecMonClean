@@ -860,7 +860,7 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.siteCommand("public")!!.contains("cam-site public"))
         assertTrue(CamShareLogic.siteCommand("status")!!.contains("cam-site status"))
         assertTrue(CamShareLogic.siteCommand("site")!!
-            .contains("cam-site-v1.1.0.zip"))
+            .contains("cam-site-v1.2.1.zip"))
         assertTrue(CamShareLogic.siteCommand("site")!!.contains("PENDING"))
         assertNull(CamShareLogic.siteCommand("install"))
         assertNull(CamShareLogic.siteCommand("site; rm -rf /"))
