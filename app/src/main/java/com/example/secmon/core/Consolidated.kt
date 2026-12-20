@@ -56,15 +56,15 @@ object ConsolidatedLogic {
     val FAMILY = listOf("scan", "contain", "connect", "push", "ftp",
         "bt", "caps", "issues", "doctor")
     val TOOLS = listOf(
-        CoreTool("scan", "CORE", "core scan", "Live+mesh+shell-listener+digest, one pass; detail in Scan", "mesh-guard", "scan", "mesh-guard-v1.1.3.zip"),
-        CoreTool("contain", "CORE", "core contain", "Mesh+shell reversible contain, verify-after; ADB flagged only, left running", "mesh-guard", "contain", "mesh-guard-v1.1.3.zip"),
-        CoreTool("connect", "CORE", "core connect", "Bridge auto-connect Samsung first, no typing + verde LAN/tailnet", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
-        CoreTool("push", "CORE", "core push", "Tailscale/LAN server-push to verde, SHA verified", "server-push", "", "verde-live-v1.0.0.zip"),
-        CoreTool("ftp", "CORE", "core ftp", "FTP scan+timed cycle, own LAN read-only; detail in Scan>Pentest", "ftp-scan", "", "hub-ftp-v1.1.1.zip"),
-        CoreTool("bt", "CORE", "core bt", "Classic+BLE+Packet Lab snoop; detail in Scan>Packet Lab", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
-        CoreTool("caps", "CORE", "core caps", "Toolchain doctor Go/Node/Docker truth; detail in Contain", "caps", "doctor", "toolchain-capabilities-v1.0.1.zip"),
-        CoreTool("issues", "CORE", "core issues", "Clipboard ISSUES summary, secrets redacted", "mesh-guard", "verify", "mesh-guard-v1.1.3.zip"),
-        CoreTool("doctor", "CORE", "core doctor", "Bridge doctor Samsung first, verde/TV relay fallback", "mesh-guard", "status", "mesh-guard-v1.1.3.zip"),
+        CoreTool("scan", "CORE", "scan", "Live+mesh+shell-listener+digest, one pass; detail in Scan", "mesh-guard", "scan", "mesh-guard-v1.1.3.zip"),
+        CoreTool("contain", "CORE", "contain", "Mesh+shell reversible contain, verify-after; ADB flagged only, left running", "mesh-guard", "contain", "mesh-guard-v1.1.3.zip"),
+        CoreTool("connect", "CORE", "connect", "Bridge auto-connect Samsung first, no typing + verde LAN/tailnet", "mesh", "status", "mesh-upgrade-v1.0.5.zip"),
+        CoreTool("push", "CORE", "push", "Tailscale/LAN server-push to verde, SHA verified", "server-push", "", "verde-live-v1.0.0.zip"),
+        CoreTool("ftp", "CORE", "ftp", "FTP scan+timed cycle, own LAN read-only; detail in Scan>Pentest", "ftp-scan", "", "hub-ftp-v1.1.1.zip"),
+        CoreTool("bt", "CORE", "bt", "Classic+BLE+Packet Lab snoop; detail in Scan>Packet Lab", "btcap", "loop --once", "hub-btcap-v1.0.0.zip"),
+        CoreTool("caps", "CORE", "caps", "Toolchain doctor Go/Node/Docker truth; detail in Contain", "caps", "doctor", "toolchain-capabilities-v1.0.1.zip"),
+        CoreTool("issues", "CORE", "issues", "Manual ISSUES summary, secrets redacted", "mesh-guard", "verify", "mesh-guard-v1.1.3.zip"),
+        CoreTool("doctor", "CORE", "doctor", "Bridge doctor Samsung first, verde/TV relay fallback", "mesh-guard", "status", "mesh-guard-v1.1.3.zip"),
     )
     val GROUPS = listOf("CORE")
     fun tool(id: String): CoreTool? = TOOLS.firstOrNull { it.id == id }
@@ -76,8 +76,17 @@ object ConsolidatedLogic {
     fun command(t: CoreTool): String =
         "command -v ${t.bin} >/dev/null 2>&1 && ${t.bin} ${t.args} || " +
         "echo 'PENDING ${t.label} not installed — download ${t.zip}, unzip to ~/downloads, run its install, retry'"
+    /** v4.0.11: Exec commands are bare — `scan`, not `core scan`.
+     *  A leading `core ` is stripped once, so the old form still works
+     *  as an optional alias. `core` alone stays (family list). */
+    fun normalizeExec(raw: String): String {
+        val c = raw.trim()
+        return if (c.startsWith("core ") || c.startsWith("core\t"))
+            c.substring(5).trim() else c
+    }
     fun describe(): String =
-        "core " + FAMILY.joinToString("|") +
+        FAMILY.joinToString("|") +
+        "\ncore prefix optional: core scan = scan" +
         "\nlegacy aliases still work: tool <" +
         LEGACY_TOOLS.joinToString("|") { it.id } + ">"
 }

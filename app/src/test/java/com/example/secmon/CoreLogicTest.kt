@@ -328,6 +328,20 @@ class CoreLogicTest {
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
     }
 
+    @Test fun execBareCommands411() {
+        // v4.0.11: core prefix unnecessary, optional alias only.
+        assertEquals("scan", ConsolidatedLogic.normalizeExec("scan"))
+        assertEquals("scan", ConsolidatedLogic.normalizeExec("core scan"))
+        assertEquals("bt probe", ConsolidatedLogic.normalizeExec(" core bt probe "))
+        assertEquals("core", ConsolidatedLogic.normalizeExec("core"))
+        assertEquals("", ConsolidatedLogic.normalizeExec("  "))
+        assertEquals("shell run core repair",
+            ConsolidatedLogic.normalizeExec("shell run core repair"))
+        assertTrue(ConsolidatedLogic.TOOLS.none { it.label.startsWith("core ") })
+        assertTrue(ConsolidatedLogic.describe()
+            .contains("core prefix optional: core scan = scan"))
+    }
+
     @Test fun intuitiveNextActionMeshIdentity() {
         assertEquals("flag-tv-adb", IntuitiveLogic.nextAction(true, true, true,
             false, true, false, 10, 0).id)
@@ -761,7 +775,7 @@ class CoreLogicTest {
         // every legacy id still resolves as an alias
         assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
             ConsolidatedLogic.anyTool(it.id) != null })
-        assertTrue(ConsolidatedLogic.describe().contains("core scan|contain"))
+        assertTrue(ConsolidatedLogic.describe().contains("scan|contain"))
         // restart+verify: cam tunnel + TV sshd :8022, ADB left running
         val cmd = MeshGuardLogic.RESTART_CMD
         assertTrue(cmd.contains("core repair"))

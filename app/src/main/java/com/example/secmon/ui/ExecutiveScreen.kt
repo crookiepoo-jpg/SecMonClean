@@ -20,8 +20,8 @@ import com.example.secmon.core.ExecutiveLogic
 import com.example.secmon.core.ProArchLogic
 import com.example.secmon.core.Severity
 
-/** Exec v3.3.0: ONE family — `core scan|contain|connect|push|ftp|bt|
- *  caps|issues|doctor`. No capability lost: every pre-v3 command and
+/** Exec: ONE family, bare commands — `scan|contain|connect|push|ftp|bt|
+ *  caps|issues|doctor` (v4.0.11: `core ` prefix unnecessary, optional alias). No capability lost: every pre-v3 command and
  *  `tool <legacy-id>` still works in the command box below; only the
  *  duplicate All-projects buttons retired. ADB flagged, left running. */
 @Composable
@@ -29,7 +29,7 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var cmd by remember { mutableStateOf("core") }
+    var cmd by remember { mutableStateOf("") }
     // v3.9.2: Run must always be tappable — command card first, keyboard
     // dismissed on run so it never covers the button/feedback.
     fun runCmd() { keyboard?.hide(); focus.clearFocus(); state.runConsole(cmd) }
@@ -42,14 +42,14 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
         state.scanning, crit, high, strong)
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         ScreenHeader("Exec")
-        Text("core scan|contain|connect|push|ftp|bt|caps|issues|doctor · own LAN/tailnet only",
+        Text("scan|contain|connect|push|ftp|bt|caps|issues|doctor · core prefix optional · own LAN/tailnet only",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         // Command FIRST: Run was below the fold, clipped by the banner/nav
         // and covered by the keyboard — Cody could not tap it.
-        SectionTitle("Command — core … or any old alias")
+        SectionTitle("Command — bare, or any old alias")
         Card(Modifier.fillMaxWidth()) {
-            Field("Command (e.g. core scan)", cmd, { cmd = it },
+            Field("Command (e.g. scan)", cmd, { cmd = it },
                 Modifier.fillMaxWidth(), onSubmit = { runCmd() })
             Spacer(Modifier.height(10.dp))
             BigButton("▶ Run command", { runCmd() },
@@ -103,7 +103,7 @@ fun ExecutiveScreen(state: AppState, go: (String) -> Unit) {
                 color = Mx.Amber, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 8.dp))
         }
-        SectionTitle("core — one family")
+        SectionTitle("commands — one family")
         Card(Modifier.fillMaxWidth()) {
             ConsolidatedLogic.TOOLS.forEach { t ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)

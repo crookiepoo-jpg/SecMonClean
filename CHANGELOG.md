@@ -1,3 +1,9 @@
+## v4.0.11 — Exec bare commands, `core` prefix unnecessary
+- Cody: Exec field prefilled `core` — unnecessary. Field now starts blank (e.g. scan); header/section/help/tool labels are bare: scan|contain|connect|push|ftp|bt|caps|issues|doctor.
+- Dispatch: ConsolidatedLogic.normalizeExec strips one leading `core ` at runConsole entry, so bare commands work and `core scan` still works as an optional alias for every command (core bt probe = bt probe, core status = status, core crash = crash). `core` alone still lists the family; Termux shell lane (`core repair` etc. via Bridge) unchanged.
+- Merges kept functional: bt scan/probe, ftp scan/cycle/host, caps doctor/hashcat args all still dispatch; ftp = family cycle, ftp scan = Pentest panel scan.
+- Unit test execBareCommands411. Manual-only cam/connect, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.10 — wrong-version display fixed, single version source
 - Root cause: v4.0.9 installed correctly (version.txt/versionName 4.0.9) but Home header hardcoded "v3.9.7", and Cyberdeck/Bridge/Platco/BLE/NFC/StatusFloat/exports/UA each carried their own stale 3.9.7 literal.
 - Fix: version.txt is the ONLY version literal. Gradle reads it into versionName + BuildConfig.CORE_VERSION (buildConfig=true); new CoreVersion reads BuildConfig; Home subtitle, Issues, Bridge, Cyberdeck, Platco, BLE/NFC, StatusFloat, MeshGuard/ShellWatch/OSINT exports and map User-Agent all read CoreVersion. No stale version literal remains in app/src/main (mock-asserted).

@@ -16,7 +16,7 @@ import kotlinx.coroutines.delay
 
 /** CORE v3.7.1 Home: ONE screen, no scroll. Live 3-device digest +
  *  five buttons + Cam. Every capability stays reachable once, in
- *  Scan/Contain detail, its tab, or Exec `core …` (old commands are
+ *  Scan/Contain detail, its tab, or Exec bare commands (old commands are
  *  aliases) — see CONSOLIDATION.md. ADB is flagged only, never
  *  auto-disabled; it is left running. */
 @Composable

@@ -1628,12 +1628,12 @@ class AppState(ctxIn: Context) {
             "caps" -> enqueueRemedy(
                 com.example.secmon.core.ConsolidatedLogic.command(
                     com.example.secmon.core.ConsolidatedLogic.tool("caps")!!),
-                "core caps")
+                "caps")
             "issues" -> copyLastIssues()
             "doctor" -> bridgeDoctor()
             else -> {
                 val t = com.example.secmon.core.ConsolidatedLogic.anyTool(id)
-                    ?: return "unknown tool: $id — try: core"
+                    ?: return "unknown tool: $id — try: help"
                 enqueueRemedy(
                     com.example.secmon.core.ConsolidatedLogic.command(t), t.label)
             }
@@ -1954,38 +1954,34 @@ class AppState(ctxIn: Context) {
         return execReport
     }
     fun runConsole(raw: String): String {
-        val cmd = raw.trim()
+        // v4.0.11: bare commands; leading `core ` optional alias.
+        val cmd = com.example.secmon.core.ConsolidatedLogic.normalizeExec(raw)
         val out = when {
-            cmd == "core" || cmd == "core help" || cmd == "help core" ->
+            cmd == "core" || cmd == "help core" ->
                 com.example.secmon.core.ConsolidatedLogic.describe() +
                 "\nold commands still work as aliases (help lists them)"
-            cmd == "core scan" -> queueTool("scan")
-            cmd == "core contain" -> queueTool("contain")
-            cmd == "core connect" -> queueTool("connect")
-            cmd == "core push" -> queueTool("push")
-            cmd == "core ftp" -> queueTool("ftp")
-            cmd.startsWith("core ftp ") ->
-                runConsole(cmd.removePrefix("core "))
-            cmd == "core bt" -> queueTool("bt")
-            cmd.startsWith("core bt ") -> when (cmd.removePrefix("core bt ").trim()) {
-                "classic" -> classicScan()
+            cmd == "scan" -> queueTool("scan")
+            cmd == "contain" -> queueTool("contain")
+            cmd == "connect" -> queueTool("connect")
+            cmd == "push" -> queueTool("push")
+            cmd == "ftp" -> queueTool("ftp")
+            cmd == "bt" -> queueTool("bt")
+            cmd.startsWith("bt ") -> when (cmd.removePrefix("bt ").trim()) {
+                "classic", "scan" -> classicScan()
+                "probe" -> probePlatco()
                 "debug" -> btDebug().take(1800)
                 "export" -> scanner.classicExportJson().take(1200)
                 "packetlab", "snoop", "loop" -> { packetLoopTick()
                     PacketLabLogic.summary(packetEvents) }
-                else -> "usage: core bt [classic|debug|export|packetlab]"
+                else -> "usage: bt [classic|scan|debug|export|packetlab|probe]"
             }
-            cmd == "core hashcat" || cmd == "hashcat" -> queueHashcat("status")
-            cmd.startsWith("core hashcat ") ->
-                runConsole("caps hashcat " + cmd.removePrefix("core hashcat ").trim())
+            cmd == "hashcat" -> queueHashcat("status")
             cmd.startsWith("hashcat ") ->
                 runConsole("caps hashcat " + cmd.removePrefix("hashcat ").trim())
-            cmd == "core caps" -> queueTool("caps")
-            cmd.startsWith("core caps ") ->
-                runConsole(cmd.removePrefix("core "))
-            cmd == "core issues" -> copyLastIssues()
-            cmd == "core doctor" -> bridgeDoctor()
-            cmd == "ops audit" || cmd == "core ops audit" ||
+            cmd == "caps" -> queueTool("caps")
+            cmd == "issues" -> copyLastIssues()
+            cmd == "doctor" -> bridgeDoctor()
+            cmd == "ops audit" ||
                 cmd == "audit ops" -> {
                 val open = ProArchLogic.DESIRED.associate { d ->
                     d.name to (meshVerdeSsh == true || d.name == "samsung-bridge" && bridge.running) }
@@ -1993,21 +1989,21 @@ class AppState(ctxIn: Context) {
                     com.example.secmon.core.CrashGuard.lastCrash(appCtx)) +
                     "\n" + enqueueRemedy("core pro audit", "Ops audit")
             }
-            cmd == "crash log" || cmd == "core crash" ->
+            cmd == "crash" || cmd == "crash log" ->
                 com.example.secmon.core.CrashGuard.lastCrash(appCtx)
                     .ifBlank { "OK no crash logged (crash.log empty)" }
-            cmd == "pro" || cmd == "core pro" || cmd == "arch" ->
+            cmd == "pro" || cmd == "arch" ->
                 ProArchLogic.summary()
-            cmd.startsWith("pro ") || cmd.startsWith("core pro ") -> {
-                val arg = cmd.removePrefix("core ").removePrefix("pro ").trim()
+            cmd.startsWith("pro ") -> {
+                val arg = cmd.removePrefix("pro ").trim()
                 val shell = ProArchLogic.shellCommand(arg)
                 if (shell == null)
                     "REFUSED pro $arg — allowlist: " +
                         ProArchLogic.COMMANDS.joinToString(" · ")
                 else enqueueRemedy(shell, "Pro $arg")
             }
-            cmd == "core cam" || cmd == "cam" -> runCam()
-            cmd == "cam-share" || cmd == "core cam-share" || cmd == "share" ->
+            cmd == "cam" -> runCam()
+            cmd == "cam-share" || cmd == "share" ->
                 queueCamShare("dashboard")
             cmd == "cam-share auto" -> queueCamShare("auto")
             cmd == "cam-share create" -> queueCamShare("create")
@@ -2022,22 +2018,17 @@ class AppState(ctxIn: Context) {
                     cmd.removePrefix("cam-share revoke-device ").trim())
             cmd == "cam-share log" -> queueCamShare("log")
             cmd == "cam-share stop" -> queueCamShare("stop")
-            cmd == "cam-site" || cmd == "core cam-site" ||
-                cmd == "cam website" -> queueCamSite("site")
-            cmd == "cam-site site" || cmd == "core cam-site site" ->
-                queueCamSite("site")
-            cmd == "cam-site public" || cmd == "core cam-site public" ->
-                queueCamSite("public")
-            cmd == "cam-site status" || cmd == "core cam-site status" ->
-                queueCamSite("status")
-            cmd.startsWith("cam-site ") ||
-                cmd.startsWith("core cam-site ") ->
+            cmd == "cam-site" || cmd == "cam website" -> queueCamSite("site")
+            cmd == "cam-site site" -> queueCamSite("site")
+            cmd == "cam-site public" -> queueCamSite("public")
+            cmd == "cam-site status" -> queueCamSite("status")
+            cmd.startsWith("cam-site ") ->
                 "REFUSED $cmd — allowlist: cam-site site|public|status"
-            cmd == "float" || cmd == "cam float" || cmd == "core float" ->
+            cmd == "float" || cmd == "cam float" ->
                 com.example.secmon.core.FloatCam.start(appCtx)
             cmd == "float stop" || cmd == "cam float stop" ->
                 com.example.secmon.core.FloatCam.stop(appCtx)
-            cmd == "status float" || cmd == "float status" || cmd == "core status float" ->
+            cmd == "status float" || cmd == "float status" ->
                 com.example.secmon.core.StatusFloat.start(appCtx)
             cmd == "status float stop" || cmd == "float status stop" ->
                 com.example.secmon.core.StatusFloat.stop(appCtx)
@@ -2069,7 +2060,7 @@ class AppState(ctxIn: Context) {
             cmd == "platco probe" || cmd == "probe platco" ||
                 cmd == "bt probe" || cmd == "controller probe" -> probePlatco()
             cmd == "deck" || cmd == "cyberdeck" ||
-                cmd == "core deck" || cmd == "deck status" ->
+                cmd == "deck status" ->
                 queueDeck("status")
             cmd.startsWith("deck capture") ->
                 queueDeck("capture", cmd.removePrefix("deck capture").trim())
@@ -2109,7 +2100,7 @@ class AppState(ctxIn: Context) {
                 "gate/shield removed (mesh upgrade) — mesh is always on, tailnet-only proxy. Try: mesh check"
             cmd == "mesh proxy start" -> queuePipe("mesh-proxy-start")
             cmd == "fix proxy" || cmd == "self adb" -> selfAdbProxyFix()
-            cmd == "ftp" || cmd == "ftp scan" || cmd == "ftp lan" -> { panel = "pentest"; runFtpScan() }
+            cmd == "ftp scan" || cmd == "ftp lan" -> { panel = "pentest"; runFtpScan() }
             cmd.startsWith("ftp host ") -> runFtpHost(cmd.removePrefix("ftp host "))
             cmd == "ftp cycle" -> startFtpCycle()
             cmd.startsWith("ftp cycle ") -> {
@@ -2142,7 +2133,7 @@ class AppState(ctxIn: Context) {
                 ShellWatchLogic.summary(shellFlags, shellScanned) + "\n" +
                 shellFlags.joinToString("\n") { it.detail() } + "\n" +
                 ShellWatchLogic.CHECKLIST
-            cmd == "caps" || cmd == "caps doctor" || cmd == "caps status" -> queueTool("caps-doctor")
+            cmd == "caps doctor" || cmd == "caps status" -> queueTool("caps-doctor")
             cmd == "caps go" || cmd == "go" -> queueTool("caps-go")
             cmd == "caps node" || cmd == "node" -> queueTool("caps-node")
             cmd == "caps docker" || cmd == "docker" -> queueTool("caps-docker")
@@ -2161,18 +2152,18 @@ class AppState(ctxIn: Context) {
             cmd.startsWith("tool ") -> queueTool(cmd.removePrefix("tool ").trim())
             cmd == "mesh upgrade" -> queuePipe("mesh-upgrade")
             cmd.startsWith("scope ") -> ScopeGuard.verdict(cmd.removePrefix("scope ").trim())
-            cmd == "digest" || cmd == "core status" -> HubDigest.summaryLine(signals,
+            cmd == "digest" || cmd == "status" -> HubDigest.summaryLine(signals,
                 HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb, meshTvAdb,
                     bridge.running, wanIp))
             cmd == "verde" || cmd == "verde connect" -> { verdeConnect(); "verde cam connecting via tunnel 127.0.0.1:18788 (Tailscale SSH :8022)…" }
-            cmd == "ports" || cmd == "core ports" ->
+            cmd == "ports" ->
                 com.example.secmon.core.Ports.mapLine() + "\n" +
                 com.example.secmon.core.Ports.CAM_ROUTE
             cmd == "verde check" -> { verdeCheckNode(); "CHECK NODE sent (/health + /status)" }
             cmd == "verde restart" -> verdeRestartNode()
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "scan|contain|connect|push|ftp|bt|caps|issues|doctor (core prefix optional) · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge proof" -> {

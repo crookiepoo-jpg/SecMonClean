@@ -522,7 +522,7 @@ fun ContainView(state: AppState) {
             Text(MeshGuardLogic.summary(state.guardRows), color = Mx.Text,
                 fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (state.guardRows.isEmpty())
-                Text("Samsung · verde · TV — tap Scan on Home or core scan",
+                Text("Samsung · verde · TV — tap Scan on Home or Exec scan",
                     color = Mx.Dim, fontSize = 12.sp)
             state.guardRows.forEach { r ->
                 Row(Modifier.fillMaxWidth().clickable {
