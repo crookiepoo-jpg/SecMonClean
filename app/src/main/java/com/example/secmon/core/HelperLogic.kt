@@ -24,7 +24,7 @@ object ManualLoopsLogic {
 }
 
 object HelperLogic {
-    const val BRIDGE_VERSION = "3.9.7"
+    val BRIDGE_VERSION: String = CoreVersion.VERSION
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds

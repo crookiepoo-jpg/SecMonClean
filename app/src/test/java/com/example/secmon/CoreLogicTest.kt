@@ -221,7 +221,7 @@ class CoreLogicTest {
             TimelineEvent(25_000, "osint", "note Platco PR1: by the couch"),
             TimelineEvent(26_000, "scan", "unrelated"))
         val json = OsintLogic.caseJson(s, db, "by the couch", events, 40_000)
-        assertTrue(json.contains("\"version\":\"3.9.7\""))
+        assertTrue(json.contains("\"version\":\"" + CoreVersion.VERSION + "\""))
         assertTrue(json.contains("\"manual_locked\":true"))
         assertTrue(json.contains("\"direction\":\"unknown\""))
         assertTrue(json.contains("by the couch"))
@@ -545,7 +545,7 @@ class CoreLogicTest {
         assertTrue(MeshGuardLogic.containPlan(rows).any {
             it.contains("adb-flag-only") })
         assertTrue(MeshGuardLogic.summary(rows).contains("EXPOSED 1"))
-        assertTrue(MeshGuardLogic.exportJson(rows).contains("3.9.7"))
+        assertTrue(MeshGuardLogic.exportJson(rows).contains(CoreVersion.VERSION))
         assertTrue(ConsolidatedLogic.legacyTool("mesh-guard") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
@@ -589,10 +589,22 @@ class CoreLogicTest {
         assertEquals("verde", fused[0].device)
         assertTrue(fused[0].text.contains("spawned shell"))
         assertTrue(ShellWatchLogic.parseExport("{}").isEmpty())
-        assertTrue(ShellWatchLogic.exportJson(flags).contains("3.9.7"))
+        assertTrue(ShellWatchLogic.exportJson(flags).contains(CoreVersion.VERSION))
         assertTrue(ConsolidatedLogic.legacyTool("shellwatch") != null)
         assertEquals(9, ConsolidatedLogic.TOOLS.size)
         assertEquals(33, ConsolidatedLogic.LEGACY_TOOLS.size)
+    }
+
+    @Test fun coreVersionSingleSource410() {
+        // v4.0.10: version.txt -> BuildConfig -> CoreVersion everywhere
+        assertTrue(CoreVersion.VERSION.isNotBlank())
+        assertEquals("v" + CoreVersion.VERSION, CoreVersion.LABEL)
+        assertTrue(CoreVersion.homeSubtitle().startsWith(CoreVersion.LABEL + " "))
+        assertFalse(CoreVersion.homeSubtitle().contains("3.9.7"))
+        assertEquals(CoreVersion.VERSION, IssuesLogic.VERSION)
+        assertEquals(CoreVersion.VERSION, HelperLogic.BRIDGE_VERSION)
+        assertEquals("CORE/" + CoreVersion.VERSION + " (Android)",
+            CoreVersion.userAgent())
     }
 
     @Test fun manualOnlyLoops394() {
@@ -716,7 +728,7 @@ class CoreLogicTest {
         assertFalse(IssuesLogic.shouldCopy(0, listOf("WARN x")))
         val lines = HelperLogic.doctorLines(true, 1_000_000L, 1_001_000L,
             false, true, true, false)
-        assertTrue(lines[0].contains("SecMon Bridge v3.9.7 ON"))
+        assertTrue(lines[0].contains("SecMon Bridge v" + CoreVersion.VERSION + " ON"))
         assertTrue(lines[1].contains("Samsung A42 bridge CONNECTED"))
         assertTrue(lines[2].contains("verde bridge CONNECTED"))
         assertTrue(lines[3].contains("BeyondTV5 TV bridge CONNECTED"))

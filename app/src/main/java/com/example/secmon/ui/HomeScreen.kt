@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.example.secmon.core.CoreVersion
 import com.example.secmon.core.MeshGuardLogic
 import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
@@ -26,7 +27,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         state.meshCheck(); state.runLive()
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenHeader("CORE", "v3.9.7 · Samsung admin · verde · tv · muse MCP · tailnet only")
+        ScreenHeader("CORE", CoreVersion.homeSubtitle())
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,

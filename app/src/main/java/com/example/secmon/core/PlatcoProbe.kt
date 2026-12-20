@@ -52,7 +52,7 @@ data class PlatcoVerdict(
 }
 
 object PlatcoProbeLogic {
-    const val VERSION = "3.9.7"
+    val VERSION: String = CoreVersion.VERSION
     const val MICROSOFT_PNP_VENDOR = 0x045E
     val XBOX_MODELS = listOf("1708", "1914", "1915", "1537", "1697",
         "xbox", "elite", "series x", "series s")

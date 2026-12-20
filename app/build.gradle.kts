@@ -4,13 +4,14 @@ val appVer: String = rootProject.file("version.txt").takeIf { it.exists() }?.rea
 android {
     namespace = "com.example.secmon"; compileSdk = 35
     defaultConfig { applicationId = "com.example.secmon"; minSdk = 29; targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "100").toInt(); versionName = appVer }
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "100").toInt(); versionName = appVer
+        buildConfigField("String", "CORE_VERSION", "\"" + appVer + "\"") }
     signingConfigs { getByName("debug") { storeFile = rootProject.file("debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" }; create("release") { if (ksPath != null) { storeFile = file(ksPath); storePassword = System.getenv("KEYSTORE_PASSWORD"); keyAlias = System.getenv("KEY_ALIAS"); keyPassword = System.getenv("KEY_PASSWORD") } } }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         signingConfig = if (ksPath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug") } }
     lint { abortOnError = true; checkReleaseBuilds = true; baseline = file("lint-baseline.xml") }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

@@ -1,3 +1,9 @@
+## v4.0.10 — wrong-version display fixed, single version source
+- Root cause: v4.0.9 installed correctly (version.txt/versionName 4.0.9) but Home header hardcoded "v3.9.7", and Cyberdeck/Bridge/Platco/BLE/NFC/StatusFloat/exports/UA each carried their own stale 3.9.7 literal.
+- Fix: version.txt is the ONLY version literal. Gradle reads it into versionName + BuildConfig.CORE_VERSION (buildConfig=true); new CoreVersion reads BuildConfig; Home subtitle, Issues, Bridge, Cyberdeck, Platco, BLE/NFC, StatusFloat, MeshGuard/ShellWatch/OSINT exports and map User-Agent all read CoreVersion. No stale version literal remains in app/src/main (mock-asserted).
+- Unit test coreVersionSingleSource410; export/bridge asserts interpolate CoreVersion.VERSION so they cannot go stale again.
+- Manual-only cam/connect, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.9 — Verde Guard lane removed, CHECK NODE fixed
 - Root cause: CHECK NODE called POST /guard/check; through the Tailscale SSH tunnel verde sees 127.0.0.1 (local), so the Samsung-only guard gate 403'd "only the Samsung may control Verde Guard" even from the Samsung.
 - Guard lane removed (deferred): Verde tab Guard segment -> Node segment (phase/route/version/uptime/battery), LOCK NOW/UNLOCK/Approve/Deny gone, Exec verde lock/unlock gone, VerdeClient no longer fetches guard status, bundled node /guard/* answers 410 guard lane removed.
