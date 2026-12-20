@@ -410,7 +410,7 @@ class CoreLogicTest {
         val dbg = BtPkgLogic.debugLine(BleDevice("x", "AA:BB", -56,
             rawAdv = BtPkgLogic.hexOf(adv), nameSource = "advert/scan-response"))
         assertTrue(dbg.contains("complete name: CORE-X"))
-        // v4.0.5 advert debugger: structured plain-English decode
+        // v4.0.6 advert debugger: structured plain-English decode
         val fields = AdvertDebugLogic.decodeHex(BtPkgLogic.hexOf(adv))
         assertTrue(fields.any { it.label == "Name" && it.value == "CORE-X" &&
             it.plain.contains("never proves identity") })
@@ -427,7 +427,31 @@ class CoreLogicTest {
             "C4:74:F8:6D:1F:1A", -60, rawAdv = BtPkgLogic.hexOf(adv),
             connectable = true, nameSource = "advert/scan-response"))
         assertTrue(verdict.any { it.contains("Connectable: yes") })
-        assertTrue(AdvertDebugLogic.header(emptyList(), true).contains("tap a row"))
+        assertTrue(AdvertDebugLogic.header(emptyList(), true).contains("tap OPEN"))
+        // v4.0.6 real BT debug/develop: GATT decode + advert builder
+        assertEquals("READ|NOTIFY", GattDevLogic.propsText(0x12))
+        assertTrue(GattDevLogic.readable(0x02) && !GattDevLogic.readable(0x10))
+        assertEquals("85% battery", GattDevLogic.decodeValue("2a19", byteArrayOf(85)))
+        assertTrue(GattDevLogic.decodeValue("2a25", "SECRET123".toByteArray())
+            .contains("masked"))
+        assertTrue(!GattDevLogic.decodeValue("2a25", "SECRET123".toByteArray())
+            .contains("SECRET"))
+        assertTrue(GattDevLogic.decodeValue("2a29", "Acme".toByteArray())
+            .contains("Acme"))
+        assertTrue(GattDevLogic.charLine("2a4d", 0x10, null)
+            .contains("never written/subscribed"))
+        assertEquals("CORE-TEST", AdvertBuilderLogic.cleanLabel("test"))
+        assertEquals("CORE-TEST", AdvertBuilderLogic.cleanLabel(""))
+        assertTrue(AdvertBuilderLogic.cleanLabel("xbox controller!")
+            .startsWith("CORE-"))
+        assertTrue(AdvertBuilderLogic.fits("battery", "CORE-TEST"))
+        assertTrue(AdvertBuilderLogic.fits("mfrtest", "CORE-TEST"))
+        val built = AdvertBuilderLogic.adBytes("battery", "CORE-TEST")
+        assertTrue(AdvertDebugLogic.decode(built).any {
+            it.value.contains("180f") || it.label.contains("180f") })
+        assertTrue(AdvertBuilderLogic.preview("core", "CORE-TEST")
+            .any { it.contains("AD bytes") })
+        assertTrue(GattDevLogic.DRILLS.size >= 5)
     }
 
     @Test fun packetLabBtsnoopSmp() {

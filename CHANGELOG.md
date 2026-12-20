@@ -1,3 +1,9 @@
+## v4.0.6 — Bluetooth debug/develop practice: row-expand fix + GATT explorer + advert builder
+- Row expand FIXED: selection moved to AppState (v4.0.5 local remember reset under live 1.5s advert refresh), explicit big Open/Close button per row, detail pinned at top of debugger so expansion is always visible.
+- GATT explorer (any row, explicit tap): read-only connect, discover all services, read every readable characteristic (cap 48), decode values (battery/appearance/PnP/HID/text/hex/LE ints), write/notify listed never touched, no bond, serial masked, 25s timeout.
+- Advert builder: presets CORE own UUID / Battery 180F / Device Info 180A / manufacturer test FFFF, CORE- label forced (no impersonation), exact AD bytes + 31B budget + plain decode preview, Broadcast 30s hard auto-off, verify on verde/TV/second scan. Practice drills listed in UI.
+- Manual-only, no clipboard, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.2 — audit top fixes
 - AppState in CoreViewModel (AndroidViewModel, applicationContext only, onCleared cancels scopes/stops scanner+bridge); tab rememberSaveable. carbonWeave drawWithCache tile bitmap + ImageShader repeat. BigButton clickable(role=Button), Chip selectable(selected, Role.Tab), Field label clearAndSetSemantics, SectionTitle heading, banner liveRegion, nav Tab semantics. Packet import one cap MAX_EVENTS=2000, imported packets never live-trimmed (LIVE_CAP=500 live only) + unit test. Lint abortOnError/checkReleaseBuilds true + app/lint-baseline.xml. No clipboard ISSUES, no repeat notifications, manual-only cam/connect, conceal/guard deferred.
 
@@ -414,5 +420,5 @@ Fix compile: AppState setScanning/setSafeMode clashed with property setters (pla
 ## v3.8.2
 Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.
 
-## v4.0.5
+## v4.0.6
 - Advert debugger rebuilt: tap starts BLE scan, live tap-row inspector, structured AD decode with plain-English explanation per field, verdict (likely/zone/connectable/name-source/address privacy), malformed-advert warning, raw hex. Read-only.

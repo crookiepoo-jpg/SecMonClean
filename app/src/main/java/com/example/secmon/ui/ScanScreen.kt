@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
@@ -113,7 +114,8 @@ fun DigestView(state: AppState) {
     var showSandbox by remember { mutableStateOf(false) }
     var showBtPkg by remember { mutableStateOf(false) }
     var showAdvert by remember { mutableStateOf(false) }
-    var advertSel by remember { mutableStateOf<String?>(null) }
+    var builderPreset by rememberSaveable { mutableStateOf("core") }
+    var builderLabel by rememberSaveable { mutableStateOf("CORE-TEST") }
     var openSections by remember { mutableStateOf(setOf("BLE")) }
     val ctx = LocalContext.current
     // v3.7.1: live NFC state every recomposition (remember{} went stale).
@@ -383,10 +385,10 @@ fun DigestView(state: AppState) {
                 Spacer(Modifier.height(8.dp))
                 Text(AdvertDebugLogic.header(state.advertDevices, state.scanning),
                     color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Every BLE device shouts a tiny advert packet. Tap a row: " +
-                    "CORE decodes each field and says in plain English what it means, " +
-                    "what the device likely is, how close it is, and whether its " +
-                    "claims can be trusted. Read-only — nothing connects or pairs here.",
+                Text("Tap OPEN on a row: plain verdict + every advert field decoded. " +
+                    "Then practice for real — GATT explore (read-only connect) or build " +
+                    "your own advert below and broadcast it. Nothing writes/bonds/" +
+                    "impersonates; pairing stays in Settings.",
                     color = Mx.Dim, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("↻ Refresh adverts", { state.advertRefresh() },
@@ -394,48 +396,106 @@ fun DigestView(state: AppState) {
                     BigButton("Hide debugger", { showAdvert = false; state.advertOpen = false },
                         Modifier.weight(1f))
                 }
+                if (state.btDevFeedback.isNotBlank())
+                    Text(state.btDevFeedback, color = Mx.Amber, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold)
+                // v4.0.6 pinned detail: selected device detail also at top,
+                // so expansion is visible even if the row is low on screen.
+                state.advertDevices.firstOrNull { it.address == state.advertSel }?.let { d ->
+                    Spacer(Modifier.height(6.dp))
+                    Text("OPEN: ${d.name} · ${d.address}", color = Mx.Phosphor,
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    AdvertDebugLogic.verdict(d).forEach { line ->
+                        Text("• $line", color = Mx.Cyan, fontSize = 12.sp) }
+                    Text("Advert fields, decoded:", color = Mx.Text, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    AdvertDebugLogic.decodeHex(d.rawAdv).forEach { f ->
+                        Text("${f.label}: ${f.value}", color = Mx.Text, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("   ${f.plain}", color = Mx.Dim, fontSize = 11.sp)
+                    }
+                    if (d.rawAdv.isNotBlank())
+                        SelectableText("raw advert hex: ${d.rawAdv}",
+                            color = Mx.Dim, fontSize = 10.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigButton(if (state.gattBusy) "GATT exploring…"
+                            else "🔍 GATT explore (read-only)",
+                            { state.gattExplore(d.address) }, Modifier.weight(1f))
+                        BigButton("Close row", { state.toggleAdvert(d.address) },
+                            Modifier.weight(1f))
+                    }
+                    Text("GATT explore connects on your tap, lists every service, reads " +
+                        "every readable characteristic and decodes it. Write/notify " +
+                        "characteristics are listed, never touched. Bonding demanded = " +
+                        "PENDING, pair in Settings on your tap.",
+                        color = Mx.Dim, fontSize = 11.sp)
+                    if (state.gattText.isNotBlank())
+                        SelectableText(state.gattText, color = Mx.Cyan, fontSize = 11.sp)
+                }
                 if (state.advertDevices.isEmpty())
                     Text("No BLE adverts heard yet — scan is ON, wait a few seconds, " +
                         "bring the device close/wake it, tap Refresh adverts. " +
                         "Classic headphones never appear here (no BLE advert).",
                         color = Mx.Amber, fontSize = 12.sp)
                 state.advertDevices.take(15).forEach { d ->
-                    val open = advertSel == d.address
-                    Column(Modifier.fillMaxWidth().clickable {
-                        advertSel = if (open) null else d.address }
-                        .padding(vertical = 5.dp)) {
+                    val open = state.advertSel == d.address
+                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Row(Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text((if (open) "▾ " else "▸ ") + d.name,
-                                color = Mx.Magenta, fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f))
-                            Text("${d.rssi?.let { "$it dBm" } ?: "—"} · " +
-                                AdvertDebugLogic.zone(d.rssi).substringBefore(" —"),
-                                color = Mx.Dim, fontSize = 11.sp)
-                        }
-                        Text("${d.address} · ${d.kind}" +
-                            if (d.manufacturer.isNotBlank()) " · ${d.manufacturer}" else "",
-                            color = Mx.Dim, fontSize = 11.sp)
-                        if (open) {
-                            AdvertDebugLogic.verdict(d).forEach { line ->
-                                Text("• $line", color = Mx.Cyan, fontSize = 12.sp) }
-                            Spacer(Modifier.height(4.dp))
-                            Text("Advert fields, decoded:",
-                                color = Mx.Text, fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold)
-                            AdvertDebugLogic.decodeHex(d.rawAdv).forEach { f ->
-                                Text("${f.label}: ${f.value}",
-                                    color = Mx.Text, fontSize = 12.sp,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text((if (open) "▾ " else "▸ ") + d.name,
+                                    color = Mx.Magenta, fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold)
-                                Text("   ${f.plain}", color = Mx.Dim, fontSize = 11.sp)
+                                Text("${d.address} · ${d.kind}" +
+                                    if (d.manufacturer.isNotBlank()) " · ${d.manufacturer}" else "",
+                                    color = Mx.Dim, fontSize = 11.sp)
+                                Text("${d.rssi?.let { "$it dBm" } ?: "—"} · " +
+                                    AdvertDebugLogic.zone(d.rssi).substringBefore(" —"),
+                                    color = Mx.Dim, fontSize = 11.sp)
                             }
-                            if (d.rawAdv.isNotBlank())
-                                SelectableText("raw advert hex: ${d.rawAdv}",
-                                    color = Mx.Dim, fontSize = 10.sp)
+                            BigButton(if (open) "Close ▾" else "Open ▸",
+                                { state.toggleAdvert(d.address) },
+                                Modifier.width(110.dp))
                         }
                     }
                 }
+                // v4.0.6 advert builder: design own advert, preview bytes,
+                // broadcast 30s, verify on another node. CORE- forced.
+                Spacer(Modifier.height(10.dp))
+                Text("ADVERT BUILDER — build + broadcast your own (practice/develop)",
+                    color = Mx.Phosphor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Pick a preset, edit the label (CORE- forced — can never " +
+                    "impersonate another device), watch exact AD bytes + 31B budget, " +
+                    "broadcast 30s auto-off, then find it on verde/TV scan or a " +
+                    "second phone. That loop is real BLE development practice.",
+                    color = Mx.Dim, fontSize = 11.sp)
+                com.example.secmon.core.AdvertBuilderLogic.PRESETS.forEach { preset ->
+                    Chip((if (builderPreset == preset.id) "● " else "○ ") + preset.label,
+                        builderPreset == preset.id) { builderPreset = preset.id }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Field("Advert label (CORE- forced, max 12)", builderLabel,
+                    { builderLabel = it })
+                com.example.secmon.core.AdvertBuilderLogic
+                    .preview(builderPreset, builderLabel).forEach { line ->
+                        Text(line, color = Mx.Cyan, fontSize = 11.sp) }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("📡 Broadcast 30s", {
+                        if (android.os.Build.VERSION.SDK_INT >= 31)
+                            state.requestPerms(listOf(
+                                android.Manifest.permission.BLUETOOTH_ADVERTISE))
+                        state.advertBroadcast(builderPreset, builderLabel)
+                    }, Modifier.weight(1f))
+                    BigButton("Stop broadcast", { state.advertBroadcastStop() },
+                        Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("PRACTICE DRILLS", color = Mx.Phosphor, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold)
+                com.example.secmon.core.GattDevLogic.DRILLS.forEach { drill ->
+                    Text("• $drill", color = Mx.Dim, fontSize = 11.sp) }
             }
         }
         }

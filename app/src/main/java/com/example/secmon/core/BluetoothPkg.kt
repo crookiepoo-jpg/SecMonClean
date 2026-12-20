@@ -178,7 +178,7 @@ object BtPkgLogic {
 }
 
 
-/** v4.0.5 Advert debugger, detailed + easy: structured AD decode with
+/** v4.0.6 Advert debugger, detailed + easy: structured AD decode with
  *  plain-English explanation per field, tap-row verdict. Read-only:
  *  decode only, never connect/write/clone/spoof/replay. */
 data class AdvertField(val label: String, val value: String, val plain: String)
@@ -325,5 +325,5 @@ object AdvertDebugLogic {
     fun header(devices: List<BleDevice>, scanning: Boolean): String =
         "Advert debugger: ${devices.size} BLE device(s) heard · scan " +
         (if (scanning) "ON (live)" else "OFF — tap Advert debugger to start") +
-        " · tap a row to decode its advert in plain English"
+        " · tap OPEN on a row to decode + GATT explore + build your own"
 }

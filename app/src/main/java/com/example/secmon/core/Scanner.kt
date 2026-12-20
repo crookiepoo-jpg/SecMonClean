@@ -589,6 +589,131 @@ class Scanner(private val ctx: Context) {
             finish()
         }
     }
+    /** v4.0.6 GATT explorer (explicit tap, own/nearby device):
+     *  discover ALL services, read every readable characteristic
+     *  (cap GattDevLogic.MAX_READS), decode values. NEVER write,
+     *  never bond, never enable notifications. Serial masked. */
+    fun gattExplore(address: String, onProgress: (String) -> Unit,
+                    onDone: (String) -> Unit) {
+        val seen = bleDevice(address)
+        val lines = mutableListOf<String>()
+        lines += "GATT explore ${seen?.name ?: "?"} $address " +
+            "rssi=${seen?.rssi?.toString() ?: "?"} bonded=${seen?.bonded ?: "?"}"
+        lines += "read-only: no write/bond/notifications; serial masked"
+        fun fail(msg: String) { lines += msg; onDone(lines.joinToString("\n")) }
+        if (!Regex("(?i)^([0-9a-f]{2}:){5}[0-9a-f]{2}$").matches(address)) {
+            fail("PENDING bad BLE address — scan, open row, tap GATT explore again"); return }
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            fail("PENDING Bluetooth off — turn Bluetooth on, device nearby, tap again"); return }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            !granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            fail("PENDING BLUETOOTH_CONNECT permission — grant Nearby devices, tap again"); return }
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull()
+            ?: run { fail("PENDING device not known to Android — scan near it first"); return }
+        val done = AtomicBoolean(false)
+        val handled = AtomicBoolean(true)
+        val queue = ArrayDeque<Pair<String, BluetoothGattCharacteristic>>()
+        var gattRef: BluetoothGatt? = null
+        var reads = 0
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun finish(note: String) {
+            if (!done.compareAndSet(false, true)) return
+            handler.removeCallbacksAndMessages(null)
+            runCatching { gattRef?.disconnect() }; runCatching { gattRef?.close() }
+            lines += note
+            onDone(lines.joinToString("\n"))
+        }
+        fun readNext(gatt: BluetoothGatt) {
+            if (done.get()) return
+            val next = queue.removeFirstOrNull()
+            if (next == null) {
+                finish("DONE GATT explore: $reads read(s), disconnected ✓"); return }
+            val (label, ch) = next
+            handled.set(false); reads++
+            onProgress("GATT reading $label ($reads) read-only…")
+            if (!runCatching { gatt.readCharacteristic(ch) }.getOrDefault(false)) {
+                lines += "    $label read would not start"
+                handled.set(true); readNext(gatt)
+            }
+        }
+        val callback = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(gatt: BluetoothGatt,
+                                                 status: Int, newState: Int) {
+                if (done.get()) return
+                if (newState == BluetoothProfile.STATE_CONNECTED &&
+                    status == BluetoothGatt.GATT_SUCCESS) {
+                    onProgress("GATT connected — discovering services…")
+                    if (!runCatching { gatt.discoverServices() }.getOrDefault(false))
+                        finish("PENDING service discovery would not start — device on/nearby, tap again")
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    finish("PENDING GATT disconnected status=$status — device on/nearby; " +
+                        "if bonding demanded pair in Settings on your tap, then explore again")
+                }
+            }
+            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                if (done.get()) return
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    finish("PENDING service discovery failed status=$status — tap again near device"); return }
+                val services = gatt.services.orEmpty()
+                if (services.isEmpty()) {
+                    finish("PENDING no GATT services exposed (broadcast-only or needs bonding)"); return }
+                services.forEach { svc ->
+                    val sShort = PlatcoProbeLogic.shortUuid(svc.uuid.toString())
+                    lines += GattDevLogic.serviceLine(sShort, svc.characteristics.size)
+                    svc.characteristics.forEach { ch ->
+                        val cShort = PlatcoProbeLogic.shortUuid(ch.uuid.toString())
+                        if (GattDevLogic.readable(ch.properties) &&
+                            queue.size < GattDevLogic.MAX_READS) {
+                            lines += "    $cShort ${GattDevLogic.charName(cShort)} " +
+                                "[${GattDevLogic.propsText(ch.properties)}] = …"
+                            queue.addLast("$sShort/$cShort" to ch)
+                        } else lines += GattDevLogic.charLine(cShort, ch.properties, null)
+                    }
+                }
+                if (queue.isEmpty()) {
+                    finish("DONE services listed; no readable characteristics (write/notify only — never touched)")
+                    return }
+                onProgress("GATT ${queue.size} readable characteristic(s) queued…")
+                readNext(gatt)
+            }
+            private fun handle(gatt: BluetoothGatt,
+                               ch: BluetoothGattCharacteristic,
+                               value: ByteArray?, status: Int) {
+                if (done.get() || !handled.compareAndSet(false, true)) return
+                val cShort = PlatcoProbeLogic.shortUuid(ch.uuid.toString())
+                val idx = lines.indexOfLast { it.contains("$cShort ") && it.endsWith("= …") }
+                val text = when {
+                    status == BluetoothGatt.GATT_SUCCESS ->
+                        GattDevLogic.charLine(cShort, ch.properties,
+                            GattDevLogic.decodeValue(cShort, value))
+                    status == 5 || status == 15 ->
+                        "    $cShort ${GattDevLogic.charName(cShort)} PENDING needs " +
+                        "bonding/encryption (status=$status) — pair in Settings on your tap"
+                    else -> "    $cShort read failed status=$status"
+                }
+                if (idx >= 0) lines[idx] = text else lines += text
+                readNext(gatt)
+            }
+            override fun onCharacteristicRead(gatt: BluetoothGatt,
+                ch: BluetoothGattCharacteristic, status: Int) {
+                @Suppress("DEPRECATION") handle(gatt, ch, ch.value?.copyOf(), status)
+            }
+            override fun onCharacteristicRead(gatt: BluetoothGatt,
+                ch: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                handle(gatt, ch, value.copyOf(), status)
+            }
+        }
+        handler.postDelayed({
+            if (!done.get()) finish("PENDING GATT explore timeout 25s — device on/nearby, tap again")
+        }, GattDevLogic.TIMEOUT_MS)
+        onProgress("GATT connecting read-only (no pair/write)…")
+        gattRef = runCatching {
+            device.connectGatt(ctx, false, callback, BluetoothDevice.TRANSPORT_LE)
+        }.getOrNull()
+        if (gattRef == null)
+            finish("PENDING connectGatt returned null — Bluetooth on, device nearby, tap again")
+    }
     @SuppressLint("MissingPermission")
     fun stopBle() {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return

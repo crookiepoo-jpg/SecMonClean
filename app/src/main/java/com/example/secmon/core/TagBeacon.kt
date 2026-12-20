@@ -131,6 +131,57 @@ class OwnBeacon(private val ctx: Context) {
         }.getOrElse { on = false; status = "PENDING ${it.message ?: "advertise failed"}"; status }
     }
 
+    /** v4.0.6 advert-builder broadcast: own CORE- label payload only,
+     *  generic/own UUID or test manufacturer 0xFFFF. Never impersonates
+     *  another device/maker. Caller enforces 30s auto-off. */
+    @SuppressLint("MissingPermission")
+    fun startCustom(presetId: String, rawLabel: String): String {
+        if (on) stop()
+        if (!granted()) { status = "PENDING Nearby-devices advertise permission needed"; return status }
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+            ?: run { status = "no Bluetooth"; return status }
+        if (!adapter.isEnabled) { status = "PENDING turn Bluetooth ON"; return status }
+        val advertiser = adapter.bluetoothLeAdvertiser
+            ?: run { status = "PENDING BLE advertising unsupported on this phone"; return status }
+        val label = AdvertBuilderLogic.cleanLabel(rawLabel)
+        val payload = label.toByteArray(Charsets.US_ASCII)
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+            .setConnectable(false).setTimeout(0).build()
+        val builder = AdvertiseData.Builder()
+            .setIncludeDeviceName(false).setIncludeTxPowerLevel(true)
+        when (presetId) {
+            "battery", "devinfo" -> {
+                val u = ParcelUuid(UUID.fromString(
+                    if (presetId == "battery")
+                        "0000180f-0000-1000-8000-00805f9b34fb"
+                    else "0000180a-0000-1000-8000-00805f9b34fb"))
+                builder.addServiceUuid(u); builder.addServiceData(u, payload)
+            }
+            "mfrtest" -> builder.addManufacturerData(0xFFFF, payload)
+            else -> {
+                val u = ParcelUuid(UUID.fromString(TagLogic.BEACON_UUID))
+                builder.addServiceUuid(u); builder.addServiceData(u, payload)
+            }
+        }
+        val cb = object : AdvertiseCallback() {
+            override fun onStartSuccess(s: AdvertiseSettings?) {
+                on = true; status = "broadcasting $label ($presetId) HIGH tx"
+            }
+            override fun onStartFailure(errorCode: Int) {
+                on = false; status = "PENDING advertise failed code=$errorCode " +
+                    "(payload too large for this radio? shorten label)"
+            }
+        }
+        callback = cb
+        return runCatching {
+            advertiser.startAdvertising(settings, builder.build(), cb)
+            on = true; status = "broadcasting $label ($presetId) HIGH tx"
+            "advert ON: $status"
+        }.getOrElse { on = false; status = "PENDING ${it.message ?: "advertise failed"}"; status }
+    }
+
     @SuppressLint("MissingPermission")
     fun stop(): String {
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter

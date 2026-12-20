@@ -122,6 +122,13 @@ class AppState(ctxIn: Context) {
     var btDebugText by mutableStateOf("")
     var advertDevices by mutableStateOf<List<com.example.secmon.core.BleDevice>>(emptyList())
     var advertOpen by mutableStateOf(false)
+    // v4.0.6 row-expand fix: selection lives in AppState (survives live
+    // 1.5s advert refresh + tab switches; v4.0.5 local remember reset).
+    var advertSel by mutableStateOf<String?>(null)
+    var gattBusy by mutableStateOf(false)
+    var gattText by mutableStateOf("")
+    var btDevFeedback by mutableStateOf("")
+    private var btDevJob: kotlinx.coroutines.Job? = null
     // v2.10 Packet Lab (snoop-first Wireshark loop)
     var packetEvents by mutableStateOf<List<com.example.secmon.core.PacketEvent>>(emptyList())
     var packetPaused by mutableStateOf(false)
@@ -1675,7 +1682,7 @@ class AppState(ctxIn: Context) {
             "inquiry finds the rest in ~12s — headphones must be on/pairing-mode if never bonded"
         store.log("bt-classic", bleFeedback); return bleFeedback
     }
-    /** v4.0.5 Advert debugger (manual tap): starts BLE scan if off,
+    /** v4.0.6 Advert debugger (manual tap): starts BLE scan if off,
      *  opens live tap-row inspector. No auto loops. */
     fun btDebug(): String {
         if (!scanning) updateScanning(true)
@@ -1689,6 +1696,59 @@ class AppState(ctxIn: Context) {
     fun advertRefresh() {
         advertDevices = scanner.bleDevicesSnapshot()
         btDebugText = scanner.bleDebugText()
+    }
+    /** v4.0.6 explicit row open/close (AppState-owned, tap-proof). */
+    fun toggleAdvert(address: String) {
+        advertSel = if (advertSel == address) null else address
+        if (advertSel != null) advertRefresh()
+    }
+    /** v4.0.6 GATT explorer for any advert row: explicit tap,
+     *  read-only, no write/bond/notifications. */
+    fun gattExplore(address: String): String {
+        if (gattBusy) return "GATT explore already running — wait for DONE/PENDING"
+        if (android.os.Build.VERSION.SDK_INT >= 31)
+            requestPerms(listOf(android.Manifest.permission.BLUETOOTH_CONNECT))
+        gattBusy = true
+        gattText = "GATT explore $address connecting read-only…"
+        btDevFeedback = gattText
+        scanner.gattExplore(address,
+            onProgress = { msg -> coreScope.launch {
+                btDevFeedback = msg } },
+            onDone = { text -> coreScope.launch {
+                gattBusy = false; gattText = text
+                btDevFeedback = text.lineSequence().lastOrNull() ?: text
+                store.log("bt-gatt", btDevFeedback)
+            } })
+        return gattText
+    }
+    /** v4.0.6 advert builder broadcast: own CORE- label, 30s hard
+     *  auto-off, verify on verde/TV/second scan. Manual tap only. */
+    fun advertBroadcast(presetId: String, rawLabel: String): String {
+        if (!com.example.secmon.core.AdvertBuilderLogic.fits(presetId, rawLabel)) {
+            btDevFeedback = "PENDING advert over 31B budget — shorten label, tap Broadcast again"
+            return btDevFeedback }
+        if (android.os.Build.VERSION.SDK_INT >= 31)
+            requestPerms(listOf(android.Manifest.permission.BLUETOOTH_ADVERTISE))
+        btDevJob?.cancel()
+        val started = scanner.beacon.startCustom(presetId, rawLabel)
+        beaconOn = scanner.beacon.on
+        btDevFeedback = started +
+            if (beaconOn) " · auto-off 30s · verify: verde/TV scan or second phone sees " +
+                com.example.secmon.core.AdvertBuilderLogic.cleanLabel(rawLabel)
+            else ""
+        store.log("bt-advert-builder", btDevFeedback)
+        if (beaconOn) btDevJob = coreScope.launch {
+            delay(30_000)
+            scanner.beacon.stop(); beaconOn = false
+            btDevFeedback = "advert broadcast DONE — auto-off ✓ own CORE- label only"
+        }
+        return btDevFeedback
+    }
+    fun advertBroadcastStop(): String {
+        btDevJob?.cancel()
+        btDevFeedback = scanner.beacon.stop() + " — advert OFF"
+        beaconOn = false
+        return btDevFeedback
     }
     fun toggleBeacon() {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()
