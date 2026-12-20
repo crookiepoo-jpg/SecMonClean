@@ -1695,77 +1695,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(code,json.dumps(res))
 
         if u.path.startswith("/guard/"):
-            ip=self.client_ip(); length=self.content_length()
-            try: data=json.loads(self.rfile.read(min(length,16384)).decode() or "{}")
-            except Exception: data={}
-            local=ip in VERDE_IPS
-            token_ok=bool(TOKEN and hmac.compare_digest(self.headers.get("X-Node-Token",""),TOKEN))
-            samsung=(allowed_ip(ip) and not local and (token_ok or self.authed({})))
-            # Verde-local kiosk actions: request/tamper/power only lock/alert/wake.
-            # /guard/pin is a removed local-unlock path: denied + counted + alerted.
-            if u.path in ("/guard/request","/guard/pin","/guard/tamper","/guard/lock-local","/guard/power"):  # v1.4 verde status-only: request/lock-local denied below
-                if not local:
-                    intrusion("guard_local_unknown","critical",ip,"Non-verde device tried local Guard action "+u.path+" - DENIED")
-                    return self.send_body(403,json.dumps({"ok":False,"error":"only verde itself may do that"}))
-                if u.path in ("/guard/request","/guard/lock-local"):
-                    code,res=guard_local_unlock_denied("local-control-removed")
-                    return self.send_body(code,json.dumps(res))
-                if u.path=="/guard/pin":
-                    code,res=guard_local_unlock_denied("pin")
-                    return self.send_body(code,json.dumps(res))
-                if u.path=="/guard/power":
-                    pub=guard_power_event(data.get("connected"),data.get("source",""),data.get("pct"))
-                    return self.send_body(200,json.dumps({"ok":True,"guard":pub}))
-                if u.path=="/guard/tamper":
-                    return self.send_body(200,json.dumps({"ok":True,"guard":guard_tamper(data.get("kind","pickup"))}))
-                return self.send_body(403,json.dumps({"ok":False,"error":"verde status-only: controls are on the Samsung"}))
-            # Samsung entrance authority: Portal session or setup-script node token.
-            if not samsung:
-                intrusion("guard_admin_unknown","critical",ip,"Guard admin attempted by non-Samsung device "+u.path+" - DENIED")
-                return self.send_body(403,json.dumps({"ok":False,"error":"only the Samsung may control Verde Guard"}))
-            if u.path=="/guard/set-pin-hash":
-                intrusion("guard_pin_setup_denied","high",ip,"Removed Guard PIN setup attempted - Samsung-only unlock, no PIN exists")
-                return self.send_body(403,json.dumps({"ok":False,"error":"samsung_only: Guard PIN removed - only the Samsung can unlock verde"}))
-            if u.path=="/guard/arm":
-                if not (token_ok or self.paired_authed()):
-                    return self.send_body(403,json.dumps({"ok":False,"error":"setup token or paired Samsung required to arm Guard"}))
-                code,res=guard_arm(data.get("auto_lock_sec"))
-                return self.send_body(code,json.dumps(res))
-            if u.path=="/guard/approve":
-                mins=data.get("minutes",5)
-                try: mins=max(1,min(int(mins),30))
-                except Exception: mins=5
-                pub=guard_unlock("samsung-guard",mins)
-                alert("Verde entrance approved","Samsung approved verde entrance for %d minutes. Auto-lock after that."%mins)
-                return self.send_body(200,json.dumps({"ok":True,"guard":pub}))
-            if u.path=="/guard/deny":
-                pub,had=guard_deny("samsung-guard")
-                return self.send_body(200,json.dumps({"ok":True,"denied_pending":had,
-                    "note":"entrance request denied" if had else "no pending entrance request","guard":pub}))
-            if u.path=="/guard/lock":
-                return self.send_body(200,json.dumps({"ok":True,"guard":guard_lock_now("samsung-guard")}))
-            if u.path=="/guard/command":
-                code,res=guard_command(data.get("command"),"samsung-guard",data.get("minutes"))
-                return self.send_body(code,json.dumps(res))
-            if u.path=="/guard/check":
-                code,res=guard_command("restart_node" if data.get("restart") else "check","samsung-guard")
-                return self.send_body(code,json.dumps(res))
-            if u.path=="/guard/unlock":
-                code,res=guard_command("unlock","samsung-guard")
-                return self.send_body(code,json.dumps(res))
-            if u.path=="/guard/config":
-                with guard_lock:
-                    d=guard_load()
-                    if "auto_lock_sec" in data:
-                        try: d["auto_lock_sec"]=max(60,min(int(data["auto_lock_sec"]),3600))
-                        except Exception: return self.send_body(400,json.dumps({"ok":False,"error":"bad auto_lock_sec"}))
-                    if "enabled" in data:
-                        d["enabled"]=bool(data["enabled"])
-                        if d["enabled"]: d["approved_until"]=0; d["pending"]=None
-                    guard_save(d); pub=guard_public(d)
-                log_event("guard_config",self.client_ip())
-                return self.send_body(200,json.dumps({"ok":True,"guard":pub}))
-            return self.send_body(404,json.dumps({"ok":False,"error":"not found"}))
+            # v4.0.9: Verde Guard lane REMOVED (deferred). Node check
+            # is GET /health + GET /status; no Samsung-only 403 lane.
+            length=self.content_length()
+            if length: self.rfile.read(min(length,16384))
+            return self.send_body(410,json.dumps({"ok":False,"error":"guard lane removed - use /health + /status"}))
         if u.path.startswith("/security/"):
             length=self.content_length()
             try: data=json.loads(self.rfile.read(min(length,16384)).decode() or "{}")
@@ -2050,13 +1984,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(200,json.dumps({"status":"none"}))
             return self.send_body(200,json.dumps({"status":pp["status"],"request_id":pp["request_id"],"via":pp.get("via",""),
                 "expires_in":max(0,int(pp["expires"]-time.time())),"fingerprint":fingerprint(),"server_id":server_id()}))
-        if path == "/guard/status":
-            ip=self.client_ip(); local=ip in VERDE_IPS
-            token_ok=bool(TOKEN and hmac.compare_digest(self.headers.get("X-Node-Token",""),TOKEN))
-            if local or (allowed_ip(ip) and (token_ok or self.authed(q))):
-                return self.send_body(200,json.dumps({"ok":True,"guard":guard_public(),"version":SERVER_VERSION}))
-            intrusion("guard_status_unknown","high",ip,"Guard status probed by non-Samsung device - DENIED")
-            return self.send_body(403,json.dumps({"ok":False,"error":"only verde / the Samsung"}))
+        if path.startswith("/guard/"):
+            return self.send_body(410,json.dumps({"ok":False,"error":"guard lane removed - use /health + /status"}))
         if path == "/version":
             if not allowed_ip(self.client_ip()):
                 intrusion("version_probe_unknown","high",self.client_ip(),"Version probed from non-Samsung device - DENIED")

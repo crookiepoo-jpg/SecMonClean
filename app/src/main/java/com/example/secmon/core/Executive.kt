@@ -36,7 +36,7 @@ object ExecutiveLogic {
         Pipe("pentest-deep", "Pentest deep (nmap)", "Bridge nmap service scan, own /24 only"),
         Pipe("investigate", "Investigate", "HUB flagship investigation via Bridge"),
         Pipe("mesh-verify", "Mesh verify", "Verde node/ssh · TV ssh/agent · proxy · LAN ADB"),
-        Pipe("server-push", "Server push", "Push node/Guard bundle to verde via Tailscale/LAN"),
+        Pipe("server-push", "Server push", "Push node bundle to verde via Tailscale SSH"),
         Pipe("stream", "Stream", "Connect verde camera stream"),
         Pipe("report", "Executive report", "Generate posture + findings report"),
         Pipe("self-adb-proxy", "Fix proxy (self-ADB)", "Auto-connect paired Samsung, clear global proxy/PAC, verify"),
@@ -49,7 +49,7 @@ object ExecutiveLogic {
     )
     val DEFENSE_PLAYBOOK = listOf(
         "Mesh" to "Shield/gate removed: tailnet direct + Samsung proxy; ADB flagged only, left running",
-        "Guard" to "Verde LOCK/CHECK from Samsung only; intrusion alerts immediate",
+        "Node" to "Verde CHECK NODE /health+/status via tunnel; intrusion alerts immediate",
         "Approve mine" to "Own gear hidden from OSINT/Home, still audited in Pentest/Network",
         "Safe Mode" to "One tap: scanning posture hardened, attention list front",
     )

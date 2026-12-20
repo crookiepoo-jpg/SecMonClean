@@ -1,3 +1,10 @@
+## v4.0.9 — Verde Guard lane removed, CHECK NODE fixed
+- Root cause: CHECK NODE called POST /guard/check; through the Tailscale SSH tunnel verde sees 127.0.0.1 (local), so the Samsung-only guard gate 403'd "only the Samsung may control Verde Guard" even from the Samsung.
+- Guard lane removed (deferred): Verde tab Guard segment -> Node segment (phase/route/version/uptime/battery), LOCK NOW/UNLOCK/Approve/Deny gone, Exec verde lock/unlock gone, VerdeClient no longer fetches guard status, bundled node /guard/* answers 410 guard lane removed.
+- CHECK NODE works: GET /health + GET /status via tunnel 127.0.0.1:18788, banner CHECK NODE OK · health HTTP 200 · node version · status HTTP. Exec `verde check` same lane.
+- RESTART NODE kept functional: two-tap -> Bridge `core cam restart` (manual, one pass). Exec `verde restart`. Power optimizer kept.
+- Manual-only cam/connect, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.8 — cam-share public-only link + CI unit fix (pair cam-site v1.2.2)
 - CI unit failure fixed: AdvertBuilderLogic.cleanLabel("") returned "CORE" (empty -> "CORE-" -> trimmed), expected "CORE-TEST".
 - Cam-share/cam-site public-only: unverified public HTTPS = no share minted, no link printed/copied/texted. Local/LAN/tailnet/http links rejected in payload, remote, and CORE extractLink/publicVerified (same RESULT line must carry flag + public link). Messages again/Copy/Share re-check public and clear local links.

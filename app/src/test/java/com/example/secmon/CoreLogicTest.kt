@@ -66,8 +66,12 @@ class CoreLogicTest {
         assertTrue(VerdeLogic.tokenLooksValid("a".repeat(32)))
         assertFalse(VerdeLogic.tokenLooksValid("short"))
         assertFalse(VerdeLogic.tokenLooksValid("<redacted>"))
-        assertTrue(VerdeLogic.guardCommandBody("approve", 99).contains("30"))
-        assertTrue("restart_node" in VerdeLogic.GUARD_COMMANDS)
+        // v4.0.9 guard lane removed: node check = /health + /status
+        assertEquals(listOf("/health", "/status"), VerdeLogic.NODE_CHECK_PATHS)
+        assertTrue(VerdeLogic.nodeCheckLine(200, "2.1.0", 200)
+            .startsWith("CHECK NODE OK"))
+        assertTrue(VerdeLogic.nodeCheckLine(0, "", 0)
+            .startsWith("CHECK NODE FAILED"))
     }
     @Test fun navIsUnified() {
         assertEquals(listOf("home", "scan", "verde", "devices", "exec"), LayoutLogic.NAV_TABS)

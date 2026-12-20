@@ -20,7 +20,7 @@ import com.example.secmon.core.VerdeLogic
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-/** CORE Verde: Portal camera + Guard + Intrusion, one tab. Samsung-only. */
+/** CORE Verde: Portal camera + Node + Intrusion, one tab. Samsung-only. */
 @Composable
 fun VerdeScreen(state: AppState) {
     val ctx = LocalContext.current
@@ -59,7 +59,7 @@ fun VerdeScreen(state: AppState) {
                 modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("camera" to "Camera", "guard" to "Guard", "intrusion" to "Intrusion")
+            listOf("camera" to "Camera", "node" to "Node", "intrusion" to "Intrusion")
                 .forEach { (id, label) -> Chip(label, seg == id) { seg = id } }
         }
         Spacer(Modifier.height(10.dp))
@@ -266,48 +266,29 @@ fun VerdeScreen(state: AppState) {
                     }
                 }
             }
-            "guard" -> {
-                SectionTitle("Guard — Samsung commands only")
+            "node" -> {
+                SectionTitle("Node — check + restart + power")
                 Card(Modifier.fillMaxWidth()) {
-                    val g = vs.guard
-                    KV("locked", g?.optBoolean("locked")?.toString() ?: "?")
-                    KV("enabled", g?.optBoolean("enabled")?.toString() ?: "?")
-                    KV("pending", g?.optJSONObject("pending")?.toString()?.take(100) ?: "none")
-                    KV("last command", g?.optString("last_command", "?") ?: "?")
-                    KV("checks", g?.optInt("checks", -1)?.toString() ?: "?")
+                    KV("phase", vs.phase)
+                    KV("route", VerdeLogic.routeLabel(vs.base) + " " + vs.base)
+                    KV("version", vs.status?.optString("version", "?") ?: "?")
+                    KV("uptime", vs.status?.optLong("uptime_s", -1)?.let {
+                        if (it < 0) "?" else "${it / 3600}h ${(it % 3600) / 60}m" } ?: "?")
+                    KV("battery", vs.status?.optJSONObject("battery")?.toString()?.take(120) ?: "?")
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton("LOCK NOW", { state.verdeCommand("LOCK NOW", "/guard/command",
-                        VerdeLogic.guardCommandBody("lock"), tokenHeader = true) },
-                        Modifier.weight(1f), color = Mx.Bad)
-                    BigButton("UNLOCK", { state.verdeCommand("UNLOCK", "/guard/command",
-                        VerdeLogic.guardCommandBody("unlock"), tokenHeader = true) },
-                        Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton("CHECK NODE", { state.verdeCommand("CHECK NODE", "/guard/check",
-                        "{}", tokenHeader = true) }, Modifier.weight(1f))
+                    BigButton("CHECK NODE", { state.verdeCheckNode() },
+                        Modifier.weight(1f), filled = true)
                     BigButton(if (confirmAction == "restart") "TAP AGAIN: RESTART" else "RESTART NODE", {
                         if (confirmAction == "restart") { confirmAction = null
-                            state.verdeCommand("RESTART NODE", "/guard/command",
-                                VerdeLogic.guardCommandBody("restart_node"), tokenHeader = true)
+                            state.verdeRestartNode()
                         } else confirmAction = "restart"
                     }, Modifier.weight(1f), color = Mx.Amber)
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 15, 30).forEach { mins ->
-                        Chip("Approve ${mins}m", false) {
-                            state.verdeCommand("APPROVE ${mins}m", "/guard/approve",
-                                JSONObject().put("minutes", mins).toString(), tokenHeader = true)
-                        }
-                    }
-                    Chip("Deny", false) {
-                        state.verdeCommand("DENY", "/guard/deny", "{}", tokenHeader = true)
-                    }
-                }
+                Text("Check = node /health + /status via tunnel. Restart = " +
+                    "core cam restart via Bridge (manual, one pass).",
+                    color = Mx.Dim, fontSize = 11.sp)
                 SectionTitle("Power optimizer")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("Optimize power", { state.verdeCommand("POWER OPTIMIZE",

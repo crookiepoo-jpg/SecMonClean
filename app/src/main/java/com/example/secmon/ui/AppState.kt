@@ -303,6 +303,31 @@ class AppState(ctxIn: Context) {
             verdeRefresh()
         }
     }
+    /** v4.0.9 CHECK NODE: /health + /status via tunnel, manual
+     *  one pass. Guard lane removed — no Samsung-only 403. */
+    fun verdeCheckNode() {
+        if (verdeBusy) { verdeState = verdeState.copy(banner =
+            "CHECK NODE not sent — Verde busy, wait for verdict then tap again")
+            toast("CHECK NODE not sent — Verde busy"); return }
+        verdeBusy = true; toast("▶ CHECK NODE…")
+        verdeState = verdeState.copy(banner = "CHECK NODE…")
+        coreScope.launch {
+            val r = runCatching { verde.checkNode() }.getOrNull()
+            verdeState = verdeState.copy(banner =
+                r?.body ?: "CHECK NODE FAILED — no route, tap Connect / core cam restart")
+            verdeBusy = false; store.log("verde", verdeState.banner)
+            actionFeedback = verdeState.banner; toast(verdeState.banner)
+            if (r != null && r.code == 200) verdeRefresh()
+        }
+    }
+    /** v4.0.9 RESTART NODE: Bridge `core cam restart` (Tailscale
+     *  SSH lane), manual one pass, no guard command. */
+    fun verdeRestartNode(): String {
+        val out = enqueueRemedy("core cam restart || ~/bin/core cam restart",
+            "Restart node (manual)")
+        verdeState = verdeState.copy(banner = "RESTART NODE queued · $out")
+        return verdeState.banner
+    }
     fun meshCheck(force: Boolean = false) {
         if (meshBusy) return
         if (!force && meshCheckedAt > 0 &&
@@ -2143,15 +2168,11 @@ class AppState(ctxIn: Context) {
             cmd == "ports" || cmd == "core ports" ->
                 com.example.secmon.core.Ports.mapLine() + "\n" +
                 com.example.secmon.core.Ports.CAM_ROUTE
-            cmd == "verde lock" -> { verdeCommand("LOCK NOW", "/guard/command",
-                VerdeLogic.guardCommandBody("lock"), tokenHeader = true); "LOCK NOW sent (Samsung-only)" }
-            cmd == "verde unlock" -> { verdeCommand("UNLOCK", "/guard/command",
-                VerdeLogic.guardCommandBody("unlock"), tokenHeader = true); "UNLOCK sent" }
-            cmd == "verde check" -> { verdeCommand("CHECK NODE", "/guard/check",
-                "{}", tokenHeader = true); "CHECK NODE sent" }
+            cmd == "verde check" -> { verdeCheckNode(); "CHECK NODE sent (/health + /status)" }
+            cmd == "verde restart" -> verdeRestartNode()
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
                 "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|lock|unlock|check · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+            cmd == "help" -> "core scan|contain|connect|push|ftp|bt|caps|issues|doctor · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · core status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge proof" -> {

@@ -20,27 +20,31 @@ import javax.crypto.spec.GCMParameterSpec
 /** Verde Portal client, merged into CORE. Node endpoints preserved exactly:
  *  /health /api/login /status /camera/snapshot|stream|mode|health
  *  /security/events|ack|intrusion|lockdown|allowlist
- *  /guard/status|command|check|unlock|lock|approve|deny
  *  /power/status|optimize|rollback /update/status
+ *  v4.0.9: Verde Guard lane REMOVED (deferred). CHECK NODE is
+ *  GET /health + GET /status over the tunnel — the old guard
+ *  check 403'd ("only the Samsung may control Verde Guard")
+ *  because tunnel traffic arrives at verde as 127.0.0.1.
  *  Token: Keystore AES-GCM encrypted, never printed, never in zip/APK. */
 object VerdeLogic {
     val ENDPOINTS = listOf(Ports.CAM_BASE)  // tunnel only, no LAN cam path
     fun routeLabel(base: String) = "SSH TUNNEL via Tailscale :8022"
     fun tokenLooksValid(t: String?): Boolean =
         !t.isNullOrBlank() && t.trim().length >= 16 && !t.contains(" ") && !t.contains("<")
-    // Pure string JSON (no org.json): unit-testable on JVM, no Stub! failure.
-    fun guardCommandBody(command: String, minutes: Int? = null): String {
-        val cmd = command.replace("\\", "\\\\").replace("\"", "\\\"")
-        return if (minutes != null)
-            "{\"command\":\"$cmd\",\"minutes\":${minutes.coerceIn(1, 30)}}"
-        else "{\"command\":\"$cmd\"}"
-    }
-    val GUARD_COMMANDS = listOf("lock", "unlock", "check", "restart_node", "approve", "deny")
+    // v4.0.9 node check: health (no auth) + status (session).
+    val NODE_CHECK_PATHS = listOf("/health", "/status")
+    fun nodeCheckLine(healthCode: Int, version: String, statusCode: Int): String =
+        if (healthCode == 200)
+            "CHECK NODE OK · health HTTP 200" +
+                (if (version.isNotBlank()) " · node v$version" else "") +
+                (if (statusCode > 0) " · status HTTP $statusCode"
+                 else " · status not checked (Connect first)")
+        else "CHECK NODE FAILED · health HTTP $healthCode — tap Connect / core cam restart"
 }
 
 data class VerdeState(
     val phase: String = "IDLE", val base: String = "", val detail: String = "Not connected yet",
-    val status: JSONObject? = null, val guard: JSONObject? = null,
+    val status: JSONObject? = null,
     val events: JSONObject? = null, val healthCode: Int = 0, val loginCode: Int = 0,
     val tokenState: String = "checking", val banner: String = "",
 )
@@ -168,15 +172,29 @@ class VerdeClient(ctx: Context) {
             val st = http("GET", "$b/status")
             if (st.code == 401) { cookie = null; return connect() }
             val ev = runCatching { http("GET", "$b/security/events") }.getOrNull()
-            val gd = runCatching { http("GET", "$b/guard/status", tokenHeader = true) }.getOrNull()
             prev.copy(phase = "LIVE", base = b,
                 status = runCatching { JSONObject(st.body) }.getOrNull(),
                 events = ev?.let { runCatching { JSONObject(it.body) }.getOrNull() },
-                guard = gd?.let { runCatching { JSONObject(it.body).optJSONObject("guard") }.getOrNull() },
                 detail = "LIVE · ${VerdeLogic.routeLabel(b)} · status HTTP ${st.code}")
         } catch (e: Throwable) {
             prev.copy(detail = "Refresh failed: ${e.message} — tap Connect")
         }
+    }
+
+    /** v4.0.9 CHECK NODE: GET /health (tunnel, no auth) + GET
+     *  /status when a session exists. Never the removed guard
+     *  lane, so no Samsung-only 403 through the tunnel. */
+    suspend fun checkNode(): NetResult {
+        val b = base.ifBlank { VerdeLogic.ENDPOINTS[0] }
+        val health = http("GET", "$b/health", cookie = null, timeout = 4000)
+        val version = runCatching {
+            JSONObject(health.body).optString("version", "") }.getOrDefault("")
+        val statusCode = if (cookie != null)
+            runCatching { http("GET", "$b/status", timeout = 4000).code }
+                .getOrDefault(0)
+        else 0
+        return NetResult(health.code,
+            VerdeLogic.nodeCheckLine(health.code, version, statusCode), null)
     }
 
     suspend fun command(path: String, json: String? = null,
