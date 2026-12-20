@@ -1,3 +1,10 @@
+## v4.0.8 — cam-share public-only link + CI unit fix (pair cam-site v1.2.2)
+- CI unit failure fixed: AdvertBuilderLogic.cleanLabel("") returned "CORE" (empty -> "CORE-" -> trimmed), expected "CORE-TEST".
+- Cam-share/cam-site public-only: unverified public HTTPS = no share minted, no link printed/copied/texted. Local/LAN/tailnet/http links rejected in payload, remote, and CORE extractLink/publicVerified (same RESULT line must carry flag + public link). Messages again/Copy/Share re-check public and clear local links.
+- Dashboard link attempts: stage/reason/share-id only (no token, no number) in cam-site + cam-share dashboards and CORE Verde card.
+- Exposed share cleanup: cam-site revoke-exposed / CORE Revoke all, then create fresh public-verified link.
+- Manual-only cam/connect, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.7 — bulletproof Bridge helper (pair core-tools v1.4.7)
 - Bridge server bind/accept retry with backoff (transient failure never kills Bridge for the session), queue cap 64, duplicate done/chunk-after-terminal ignored, denied/restarts/uptime metrics.
 - `shell proof`/`shell job <id>` + Exec `bridge proof|metrics`: server-nonce job echoed by helper = end-to-end queue proof, no arbitrary socket commands.

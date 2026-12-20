@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cam-share 1.8.0 - verde cam ONLY share link, storage+compute on verde,
+"""cam-share 1.8.2 - verde cam ONLY share link, storage+compute on verde,
 Samsung control dashboard only. Widget only.
 Dashboard: connected/viewing devices, access list, revoke per device/all.
 EULA acceptance gate (no Approve/Allow button): metadata analytics ONLY after viewer accepts the EULA; declining stores no
@@ -14,13 +14,14 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.8.1"
+VER = "1.8.2"
 try: sys.stdout.reconfigure(line_buffering=True)
 except Exception: pass
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".cam-share")
 STORE = os.path.join(DIR, "shares.json")
 LOG = os.path.join(DIR, "consent.log")
+ATTEMPTS = os.path.join(DIR, "attempts.jsonl")
 SESS = os.path.join(DIR, "sessions.json")
 PORT = int(os.environ.get("CAM_SHARE_PORT", "18888"))
 CAM = os.environ.get("CAM_SHARE_CAM", "http://127.0.0.1:8788")  # verde node localhost (storage+compute on verde)
@@ -199,6 +200,47 @@ def ua_label(ua):
           else "Firefox" if "Firefox/" in ua else "Safari" if "Safari/" in ua
           else "unknown-browser")
     return os_, br
+def is_public_https_link(link):
+    """Internet HTTPS only. Local/LAN/tailnet/http links are never
+    textable (off-LAN viewer: site could not be reached)."""
+    try: u = urllib.parse.urlparse(link or "")
+    except Exception: return False
+    if u.scheme != "https" or not u.hostname: return False
+    host = u.hostname.lower()
+    if host == "localhost" or host.endswith((".local", ".ts.net", ".lan", ".home")):
+        return False
+    if re.match(r"^(127\.|10\.|192\.168\.|169\.254\.|0\.)", host):
+        return False
+    m = re.match(r"^172\.(\d+)\.", host)
+    if m and 16 <= int(m.group(1)) <= 31: return False
+    m = re.match(r"^100\.(\d+)\.", host)
+    if m and 64 <= int(m.group(1)) <= 127: return False
+    return ":" not in host
+
+def record_attempt(stage, reason, share=None):
+    """Dashboard failure trail: stage/reason/share-hash only.
+    Never the token, never a phone number, no IP/UA."""
+    try:
+        os.makedirs(DIR, exist_ok=True)
+        rec = {"ts": int(time.time()), "stage": str(stage)[:32],
+               "reason": str(reason)[:64], "share": share or "unknown"}
+        with open(ATTEMPTS, "a") as f: f.write(json.dumps(rec)+"\n")
+    except Exception: pass
+
+def attempt_lines(limit=10):
+    try: lines = open(ATTEMPTS).read().splitlines()
+    except Exception: lines = []
+    out = []
+    for ln in lines[-limit:]:
+        try:
+            r = json.loads(ln)
+            out.append("ATTEMPT ts=%s stage=%s reason=%s share=%s" % (
+                time.strftime("%F %T", time.localtime(r.get("ts", 0))),
+                r.get("stage", "?"), r.get("reason", "?"),
+                r.get("share", "unknown")))
+        except Exception: pass
+    return out or ["ATTEMPT none recorded"]
+
 def dashboard_lines():
     now = int(time.time()); shares = load(); sess = load_sess()
     active = [v for v in shares.values() if not v.get("revoked") and v.get("exp",0) > now]
@@ -234,6 +276,8 @@ def dashboard_lines():
             g = m.get("geo") or {}
             if g.get("lat") is not None: bits.append("geo=%.4f,%.4f" % (g["lat"], g["lon"]))
             out.append("ANALYTICS id=%s %s" % (r.get("id"), " ".join(bits)))
+    out.append("[attempts: stage/reason, no token/number]")
+    out += attempt_lines(10)
     return out
 
 # ---- funnel / public ----
@@ -673,11 +717,14 @@ class H(BaseHTTPRequestHandler):
         if p == ["healthz"]: self.send(200, "ok cam-share "+VER); return
         if len(p) >= 2 and p[0] == "s" and self.valid(p[1]):
             sid = self.sid() or secrets.token_urlsafe(18)
-            if session_revoked(sid): self.send(404, "device revoked"); return
+            if session_revoked(sid):
+                record_attempt("device", "revoked", h(p[1])[:12])
+                self.send(404, "device revoked"); return
             if len(p) == 2:
                 touch_session(sid, p[1], "view"); self.send_page(sid); return
             if p[2] == "snapshot.jpg":
                 if not eula_accepted(sid):
+                    record_attempt("eula-gate", "not-accepted", h(p[1])[:12])
                     self.send(403, "EULA acceptance required"); return
                 touch_session(sid, p[1], "snapshot")
                 for ep in ("/snapshot.jpg", "/snapshot", "/camera/snapshot", "/camera.jpg"):
@@ -685,7 +732,14 @@ class H(BaseHTTPRequestHandler):
                         data = urllib.request.urlopen(CAM+ep, timeout=4).read()
                         if data: self.send(200, data, "image/jpeg"); return
                     except Exception: pass
+                record_attempt("snapshot", "camera-offline", h(p[1])[:12])
                 self.send(502, "cam offline"); return
+        if len(p) >= 2 and p[0] == "s":
+            _s = load().get(h(p[1]))
+            record_attempt("link-open",
+                           "unknown" if not _s else
+                           ("revoked" if _s.get("revoked") else "expired"),
+                           h(p[1])[:12] if _s else None)
         self.send(404, "link expired or revoked")
     def do_POST(self):
         p = urllib.parse.urlparse(self.path).path.strip("/").split("/")
@@ -707,17 +761,25 @@ class H(BaseHTTPRequestHandler):
                            "device": sess_id(sid), "ip": self.client_address[0], "data": d}
                     with open(LOG, "a") as f: f.write(json.dumps(rec)+"\n")
                 else:
+                    record_attempt("eula", "declined", h(p[1])[:12])
                     rec_s["consent"] = "declined"; rec_s.pop("meta", None)
                 d2[h(sid)] = rec_s; save_sess(d2)
             self.send(200, "ok"); return
         self.send(404, "not found")
 
 def create(hours=24, base=None):
+    # v1.8.2 public-only: never mint/print a local link. A texted
+    # 127.0.0.1 link is unreachable off-LAN (site could not be reached).
+    if not is_public_https_link((base or "") + "/s/x"):
+        record_attempt("create", "public-not-verified")
+        print("NOT CREATED public HTTPS not verified - no link minted, "
+              "nothing to text. Run Public HTTPS check first.")
+        return ""
     tok = secrets.token_urlsafe(24); d = load()
     d[h(tok)] = {"label": "girlfriend", "exp": int(time.time()+hours*3600),
                  "revoked": False, "created": int(time.time())}
     save(d)
-    link = "%s/s/%s" % ((base or "http://127.0.0.1:%d" % PORT), tok)
+    link = "%s/s/%s" % (base, tok)
     print("OK cam-share link (cam widget only, expires %sh):" % hours); print(link)
     if os.environ.get("CAM_SHARE_CLIP") == "1":
         try:
@@ -755,6 +817,12 @@ def auto(a, want_text=False):
     for n in pnotes: print(n)
     notes += pnotes
     print("[3/4] create cam-only link (expiry %sh, token hashed at rest)" % hours)
+    if not public_ok:
+        print("CAM_SHARE_RESULT public-verified=False route=%s link=none" % route)
+        print("[4/4] FAIL public not verified - link NOT created, NOT texted "
+              "(never text a local link)")
+        notes.append("public-not-verified link-not-created")
+        issues(notes, rc=2); return 2
     link = create(hours, base=base)
     notes.append("link created expiry=%sh public-verified=%s route=%s base-host=%s" %
                  (hours, public_ok, route, urllib.parse.urlparse(base).netloc))
@@ -799,6 +867,11 @@ def main(a):
         ensure_watchdog()
         base, public_ok, pnotes, route = auto_public()
         for n in pnotes: print(n)
+        if not public_ok:
+            print("CAM_SHARE_RESULT public-verified=False route=%s link=none" % route)
+            print("NOT CREATED public HTTPS not verified - never text a local link")
+            issues(pnotes+["link not created public-verified=False route=%s" % route], rc=2)
+            return 2
         link = create(hours, base=base)
         print("CAM_SHARE_RESULT public-verified=%s route=%s link=%s" %
               (public_ok, route, link))

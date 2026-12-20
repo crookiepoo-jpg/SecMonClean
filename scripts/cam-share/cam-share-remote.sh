@@ -102,9 +102,9 @@ case "$ACTION" in
     # made CORE text/copy ".../s/REDACTED" — gf got no working link.
     printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
     RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
-    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
-    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | grep -v '/s/REDACTED' | tail -1)
-    PUB=0; printf '%s' "$OUT" | grep -Eq 'public-verified=(True|true)' && PUB=1
+    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https://[^ ]+/s/[A-Za-z0-9_-]+' | grep -Ev 'https://(127\.|localhost|192\.168\.|10\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^ ]*\.(ts\.net|local|lan)/)' | tail -1)
+    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https://[^ ]+/s/[A-Za-z0-9_-]+' | grep -Ev 'https://(127\.|localhost|192\.168\.|10\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^ ]*\.(ts\.net|local|lan)/)' | grep -v '/s/REDACTED' | tail -1)
+    PUB=0; printf '%s' "$RESULT" | grep -Eq 'public-verified=(True|true)' && [ -n "$LINK" ] && PUB=1
     ROUTE=$(printf '%s' "$RESULT" | sed -n 's/.*route=\([^ ]*\).*/\1/p'); [ -z "$ROUTE" ] && ROUTE=unknown
     if [ -n "$LINK" ]; then
       echo "CAM_SHARE_RESULT public-verified=$([ "$PUB" = 1 ] && echo True || echo False) route=$ROUTE link=$LINK"
@@ -119,7 +119,7 @@ case "$ACTION" in
     if [ -n "$LINK" ]; then
       echo "NOT SENT — public HTTPS not verified route=$ROUTE, link NOT texted (off-LAN viewer could not open it). Tap Public HTTPS check, then Text link again. Copy/Share fallback in CORE card."
       echo "ISSUES cam-share-remote rc=2 - verde text public-not-verified route=$ROUTE link-not-texted"
-      printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null && echo "link copied to Samsung clipboard LAST (fallback, hidden in CORE)"
+      echo "link NOT copied - never text/copy a local link"
       exit 2
     fi
     echo "NOT SENT — no link returned from verde (rc=$RC). Run Public HTTPS check / core repair, then Text link again."
@@ -131,17 +131,21 @@ case "$ACTION" in
     RC=$?
     printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
     RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
-    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | tail -1)
-    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https?://[^ ]+/s/[A-Za-z0-9_-]+' | grep -v '/s/REDACTED' | tail -1)
-    PUB=0; printf '%s' "$OUT" | grep -Eq 'public-verified=(True|true)' && PUB=1
+    LINK=$(printf '%s' "$RESULT" | grep -Eo 'https://[^ ]+/s/[A-Za-z0-9_-]+' | grep -Ev 'https://(127\.|localhost|192\.168\.|10\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^ ]*\.(ts\.net|local|lan)/)' | tail -1)
+    [ -z "$LINK" ] && LINK=$(printf '%s\n' "$OUT" | grep -Eo 'https://[^ ]+/s/[A-Za-z0-9_-]+' | grep -Ev 'https://(127\.|localhost|192\.168\.|10\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^ ]*\.(ts\.net|local|lan)/)' | grep -v '/s/REDACTED' | tail -1)
+    PUB=0; printf '%s' "$RESULT" | grep -Eq 'public-verified=(True|true)' && [ -n "$LINK" ] && PUB=1
     ROUTE=$(printf '%s' "$RESULT" | sed -n 's/.*route=\([^ ]*\).*/\1/p'); [ -z "$ROUTE" ] && ROUTE=unknown
     if [ -n "$LINK" ]; then
       echo "CAM_SHARE_RESULT public-verified=$([ "$PUB" = 1 ] && echo True || echo False) route=$ROUTE link=$LINK"
     fi
     # link last: with a link, ISSUES never copies over it
     [ -z "$LINK" ] && issues "$RC" "verde $ACTION rc=$RC route=$ROUTE no-link"
-    [ -n "$LINK" ] && printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null \
-      && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
+    if [ -n "$LINK" ] && [ "$PUB" = 1 ]; then
+      printf '%s' "$LINK" | termux-clipboard-set 2>/dev/null \
+        && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
+    elif [ -n "$LINK" ]; then
+      echo "link NOT copied - public not verified, never text a local link"
+    fi
     exit "$RC" ;;
   prewarm|public)
     run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=150 ~/bin/cam-share $ACTION" 240 2>&1 | redact

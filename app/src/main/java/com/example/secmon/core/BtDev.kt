@@ -124,8 +124,11 @@ object AdvertBuilderLogic {
         var s = raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }
             .trim('-')
         if (!s.startsWith("CORE")) s = "CORE-" + s.removePrefix("-")
-        if (s == "CORE") s = "CORE-TEST"
-        return s.take(MAX_LABEL).trimEnd('-').ifBlank { "CORE-TEST" }
+        s = s.take(MAX_LABEL).trimEnd('-')
+        // v4.0.8 CI fix: empty label became "CORE-" -> trimmed to
+        // "CORE", failing cleanLabel("") == "CORE-TEST".
+        if (s.isBlank() || s == "CORE") s = "CORE-TEST"
+        return s
     }
 
     /** Exact AD-structure bytes the design represents [flags + service

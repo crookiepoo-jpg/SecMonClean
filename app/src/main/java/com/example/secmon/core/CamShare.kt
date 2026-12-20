@@ -65,14 +65,14 @@ object CamShareLogic {
         return REMOTE + body
     }
 
-    /** Cam website (cam-site v1.2.1 controller on Samsung, website
+    /** Cam website (cam-site v1.2.2 controller on Samsung, website
      *  on verde): Bridge allowlist ONLY site/public/status — no
      *  free-form shell through this lane. Missing controller is an
      *  honest PENDING naming the zip, never a dead button. */
     val SITE_ACTIONS = listOf("site", "public", "status")
     const val SITE_PENDING =
         "PENDING cam-site controller not installed — install " +
-        "cam-site-v1.2.1.zip (unzip to ~/downloads, run its " +
+        "cam-site-v1.2.2.zip (unzip to ~/downloads, run its " +
         "install.sh), then tap Cam website again"
     fun siteCommand(action: String): String? {
         if (action !in SITE_ACTIONS) return null
@@ -87,32 +87,65 @@ object CamShareLogic {
             .replace(Regex("(?i)(token=)[^\\s]+"), "$1REDACTED")
             .replace(Regex("(?i)(text\\s+)\\+?[0-9][0-9 .()-]{6,}[0-9]"),
                 "$1NUMBER-REDACTED")
-    /** Fresh link from verde job output (used once for SMS/clipboard,
-     *  never stored/logged/shown). */
+    /** Internet HTTPS only. Local/LAN/tailnet/http links are NEVER
+     *  textable: off-LAN viewer gets site-could-not-be-reached
+     *  (v4.0.8 root cause: a 127.0.0.1:18888 link escaped). */
+    fun isPublicHttpsLink(link: String?): Boolean {
+        if (link.isNullOrBlank() || link.endsWith("/s/REDACTED")) return false
+        val m = Regex("^https://([^/:]+)(?::[0-9]+)?/s/[A-Za-z0-9_\\-]+$")
+            .matchEntire(link.trim()) ?: return false
+        val host = m.groupValues[1].lowercase()
+        if (host == "localhost" || host.endsWith(".local") ||
+            host.endsWith(".ts.net") || host.endsWith(".lan") ||
+            host.endsWith(".home")) return false
+        if (Regex("^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.)")
+                .containsMatchIn(host)) return false
+        Regex("^172\\.(\\d+)\\.").find(host)?.let {
+            if (it.groupValues[1].toInt() in 16..31) return false }
+        Regex("^100\\.(\\d+)\\.").find(host)?.let {
+            if (it.groupValues[1].toInt() in 64..127) return false }
+        return ':' !in host
+    }
+    /** Fresh PUBLIC link from verde job output (used once for
+     *  SMS/clipboard, never stored/logged/shown). Local/private
+     *  links are dropped here; never accept a redacted token, so they can never be texted/copied. */
     fun extractLink(output: String): String? {
-        // v3.7.1 ROOT CAUSE: remote redacted the link before CORE saw
-        // it, so CORE texted/copied ".../s/REDACTED". Prefer the
-        // structured RESULT line; never accept a redacted token.
-        val result = Regex("CAM_SHARE_RESULT[^\\n]*\\blink=(https?://[^\\s]+/s/[A-Za-z0-9_\\-]+)")
-            .findAll(output).lastOrNull()?.groupValues?.get(1)
-        if (result != null && !result.endsWith("/s/REDACTED")) return result
-        return Regex("https?://[^\\s]+/s/[A-Za-z0-9_\\-]+").findAll(output)
-            .map { it.value }.lastOrNull { !it.endsWith("/s/REDACTED") }
+        val result = Regex("CAM_SHARE_RESULT[^\\n]*\\blink=(https://[^\\s]+/s/[A-Za-z0-9_\\-]+)")
+            .findAll(output).map { it.groupValues[1] }
+            .lastOrNull { isPublicHttpsLink(it) }
+        if (result != null) return result
+        return Regex("https://[^\\s]+/s/[A-Za-z0-9_\\-]+").findAll(output)
+            .map { it.value }.lastOrNull { isPublicHttpsLink(it) }
     }
     /** Route that made the link public (funnel/tunnel/base/none). */
     fun publicRoute(output: String): String =
         Regex("CAM_SHARE_RESULT[^\\n]*\\broute=(\\S+)").findAll(output)
             .lastOrNull()?.groupValues?.get(1) ?: "unknown"
-    /** Public gate: only text when verde verified public HTTPS. */
-    fun publicVerified(output: String): Boolean =
-        output.contains("public-verified=True") ||
-        output.contains("PUBLIC-VERIFIED True") ||
-        output.contains("PUBLIC-VERIFIED=true") ||
-        output.contains("public-verified=true")
+    /** Public gate: the SAME result must carry a public HTTPS link
+     *  AND the verified flag. A stray PUBLIC-VERIFIED line elsewhere
+     *  in output never unlocks a local link. */
+    fun publicVerified(output: String): Boolean {
+        val link = extractLink(output) ?: return false
+        val resultLine = output.lineSequence().lastOrNull {
+            it.contains("CAM_SHARE_RESULT") && it.contains(link) }
+        if (resultLine != null) return Regex(
+            "public-verified=(True|true)").containsMatchIn(resultLine)
+        return output.contains("PUBLIC-VERIFIED True") ||
+            output.contains("PUBLIC-VERIFIED=true")
+    }
     fun smsBody(link: String): String = "Verde cam (just the camera): $link"
 
     data class Device(val id: String, val state: String, val consent: String,
                       val line: String)
+    data class Attempt(val stage: String, val reason: String,
+                       val line: String)
+    /** Parse ATTEMPT lines (stage/reason only, no token/number). */
+    fun parseAttempts(feedback: String): List<Attempt> =
+        feedback.lineSequence().mapNotNull { line ->
+            val m = Regex("ATTEMPT ts=\\S+ \\S+ stage=(\\S+) reason=(\\S+)")
+                .find(line) ?: return@mapNotNull null
+            Attempt(m.groupValues[1], m.groupValues[2], line.trim())
+        }.toList()
     /** Parse DEVICE lines from `cam-share dashboard` job output. */
     fun parseDevices(feedback: String): List<Device> =
         feedback.lineSequence().mapNotNull { line ->

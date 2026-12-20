@@ -189,9 +189,9 @@ fun VerdeScreen(state: AppState) {
                 BigButton("Site status", { state.queueCamSite("status") },
                     Modifier.weight(1f))
             }
-            Text("Cam website = cam-site v1.2.1 controller via Bridge " +
+            Text("Cam website = cam-site v1.2.2 controller via Bridge " +
                 "(allowlist site/public/status); missing controller " +
-                "shows PENDING naming cam-site-v1.2.1.zip.",
+                "shows PENDING naming cam-site-v1.2.2.zip.",
                 color = Mx.Dim, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,6 +202,13 @@ fun VerdeScreen(state: AppState) {
                         state.queueCamShare("revoke")
                     } else confirmAction = "share-revoke"
                 }, Modifier.weight(1f), color = Mx.Bad)
+            }
+            val attempts = CamShareLogic.parseAttempts(state.camShareFeedback)
+            if (attempts.isNotEmpty()) {
+                SectionTitle("Link attempts (stage / reason)")
+                attempts.forEach { a ->
+                    Text(a.line, color = Mx.Dim, fontSize = 11.sp)
+                }
             }
             val devices = CamShareLogic.parseDevices(state.camShareFeedback)
             if (devices.isNotEmpty()) {

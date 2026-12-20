@@ -868,8 +868,28 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
         assertTrue(CamShareLogic.summary().contains("revoke"))
         // v3.7.1 TEXT LINK fix: public gate + link extract + redaction
-        assertTrue(CamShareLogic.publicVerified("public-verified=True"))
+        // v4.0.8: flag alone never unlocks; same RESULT + public link
+        assertFalse(CamShareLogic.publicVerified("public-verified=True"))
         assertFalse(CamShareLogic.publicVerified("public-verified=False"))
+        assertTrue(CamShareLogic.publicVerified(
+            "CAM_SHARE_RESULT public-verified=True route=tunnel " +
+            "link=https://x.trycloudflare.com/s/AbC123_-tok"))
+        assertFalse(CamShareLogic.publicVerified(
+            "PUBLIC-VERIFIED True\nCAM_SHARE_RESULT public-verified=False " +
+            "route=none link=http://127.0.0.1:18888/s/AbC123_-tok"))
+        assertNull(CamShareLogic.extractLink(
+            "link http://127.0.0.1:18888/s/AbC123_-tok done"))
+        assertNull(CamShareLogic.extractLink(
+            "link https://192.168.4.26/s/AbC123_-tok done"))
+        assertFalse(CamShareLogic.isPublicHttpsLink(
+            "https://verde.taild5e596.ts.net/s/AbC123_-tok"))
+        assertTrue(CamShareLogic.isPublicHttpsLink(
+            "https://x.trycloudflare.com/s/AbC123_-tok"))
+        val att = CamShareLogic.parseAttempts(
+            "ATTEMPT ts=2026-12-20 06:36:00 stage=link-open reason=revoked share=abcd1234")
+        assertEquals(1, att.size); assertEquals("link-open", att[0].stage)
+        assertEquals("revoked", att[0].reason)
+        assertFalse(att[0].line.contains("/s/"))
         assertEquals("https://h.example/s/AbC123_-x",
             CamShareLogic.extractLink("old http://127.0.0.1:18888/s/oldtok123 new https://h.example/s/AbC123_-x"))
         assertTrue(CamShareLogic.smsBody("https://h/s/t").contains("https://h/s/t"))
@@ -886,7 +906,7 @@ class CoreLogicTest {
                 "link=https://x.lhr.life/s/AbC123_-tok"))
         assertEquals("tunnel", CamShareLogic.publicRoute(
             "CAM_SHARE_RESULT public-verified=True route=tunnel link=https://x/s/t"))
-        assertTrue(CamShareLogic.publicVerified("public-verified=true"))
+        assertFalse(CamShareLogic.publicVerified("public-verified=true"))
         // v3.9.2 cam-share: cold tunnel budget, priority, queue stale 20s
         assertEquals(20, HelperLogic.queueTimeoutFor("Cam-share text"))
         assertEquals(45, HelperLogic.queueTimeoutFor("Cyberdeck status"))
@@ -909,7 +929,7 @@ class CoreLogicTest {
         assertTrue(CamShareLogic.siteCommand("public")!!.contains("cam-site public"))
         assertTrue(CamShareLogic.siteCommand("status")!!.contains("cam-site status"))
         assertTrue(CamShareLogic.siteCommand("site")!!
-            .contains("cam-site-v1.2.1.zip"))
+            .contains("cam-site-v1.2.2.zip"))
         assertTrue(CamShareLogic.siteCommand("site")!!.contains("PENDING"))
         assertNull(CamShareLogic.siteCommand("install"))
         assertNull(CamShareLogic.siteCommand("site; rm -rf /"))

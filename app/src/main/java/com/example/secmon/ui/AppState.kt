@@ -1293,6 +1293,16 @@ class AppState(ctxIn: Context) {
      *  CORE cannot send SMS itself — verdict always says tap SEND. */
     fun openCamShareMessages(number: String = camShareNumber): Boolean {
         val link = lastCamShareLink
+        if (link != null && (!camShareLinkPublic ||
+                !CamShareLogic.isPublicHttpsLink(link))) {
+            // v4.0.8: never text a local link, even via Messages again.
+            lastCamShareLink = null; camShareLinkReady = false
+            camShareLinkPublic = false
+            camShareFeedback = "NOT SENT — link was local/not public-verified, " +
+                "cleared. Tap Public HTTPS check, then Text link."
+            actionFeedback = camShareFeedback; toast(camShareFeedback)
+            return false
+        }
         if (link == null) {
             camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
             toast(camShareFeedback); return false
@@ -1324,15 +1334,28 @@ class AppState(ctxIn: Context) {
         val link = lastCamShareLink
         camShareFeedback = if (link == null)
             "PENDING no cam-share link yet — tap Text link or Create link first"
-            else { copyCamLink(link)
-                "OK link copied (hidden here) — paste into Messages" +
-                if (camShareLinkPublic) "" else
-                    " · WARN public NOT verified, off-LAN viewer may not open it" }
+            else if (!camShareLinkPublic ||
+                !CamShareLogic.isPublicHttpsLink(link)) {
+                lastCamShareLink = null; camShareLinkReady = false
+                camShareLinkPublic = false
+                "NOT COPIED — link was local/not public-verified, cleared. " +
+                    "Tap Public HTTPS check, then Text link."
+            } else { copyCamLink(link)
+                "OK PUBLIC-VERIFIED link copied (hidden here) — paste into Messages" }
         actionFeedback = camShareFeedback; toast(camShareFeedback)
         return camShareFeedback
     }
     fun shareLastCamShareLink(): String {
         val link = lastCamShareLink
+        if (link != null && (!camShareLinkPublic ||
+                !CamShareLogic.isPublicHttpsLink(link))) {
+            lastCamShareLink = null; camShareLinkReady = false
+            camShareLinkPublic = false
+            camShareFeedback = "NOT SENT — link was local/not public-verified, " +
+                "cleared. Tap Public HTTPS check, then Text link."
+            actionFeedback = camShareFeedback; toast(camShareFeedback)
+            return camShareFeedback
+        }
         if (link == null) {
             camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
             toast(camShareFeedback); return camShareFeedback
@@ -1462,11 +1485,11 @@ class AppState(ctxIn: Context) {
                     actionFeedback = camShareFeedback
                 }
                 action == "text" && link != null && !pub -> {
-                    copyCamLink(link)
+                    lastCamShareLink = null; camShareLinkReady = false
+                    camShareLinkPublic = false
                     camShareFeedback = "NOT SENT — public HTTPS not verified (route=$route), " +
-                        "link NOT texted: off-LAN viewer could not open it. " +
-                        "Tap Public HTTPS check, then Text link again. " +
-                        "Link copied + Copy/Share fallback below."
+                        "link NOT texted/copied: off-LAN viewer could not open it. " +
+                        "Tap Public HTTPS check, then Text link again."
                     actionFeedback = camShareFeedback; toast(camShareFeedback)
                     lastIssues = IssuesLogic.build("core", "cam-share text",
                         listOf(camShareFeedback), 2)
@@ -1486,10 +1509,13 @@ class AppState(ctxIn: Context) {
                     actionFeedback = camShareFeedback
                 }
                 (action == "create" || action == "auto") && link != null -> {
-                    copyCamLink(link)
+                    if (pub) copyCamLink(link) else {
+                        lastCamShareLink = null; camShareLinkReady = false
+                        camShareLinkPublic = false
+                    }
                     camShareFeedback = (if (pub)
                         "OK PUBLIC-VERIFIED route=$route link copied (hidden here) — tap Messages again or Share link to send it"
-                        else "WARN link copied but public NOT verified (route=$route) — do not text until Public HTTPS check passes") +
+                        else "NOT COPIED public NOT verified (route=$route) — local link cleared, never text it; Public HTTPS check first") +
                         " · dashboard/revoke in this card"
                     actionFeedback = camShareFeedback; toast(camShareFeedback)
                     lastIssues = IssuesLogic.build("core", "cam-share $action",
@@ -1503,6 +1529,20 @@ class AppState(ctxIn: Context) {
                     actionFeedback = camShareFeedback; toast(camShareFeedback)
                     copyIssues("core", "cam-share public", listOf(camShareFeedback),
                         if (pub) 0 else 2)
+                }
+                action == "dashboard" -> {
+                    // Device + attempt stage/reason lines, no token/number.
+                    val keep = raw.lineSequence().filter {
+                        it.startsWith("CAM-SHARE DASHBOARD") ||
+                        it.startsWith("links active") ||
+                        it.startsWith("ACCESS ") || it.startsWith("DEVICE ") ||
+                        it.startsWith("ATTEMPT ") }.take(30)
+                    camShareFeedback = CamShareLogic.redact(
+                        keep.joinToString("\n").ifBlank {
+                            HelperLogic.jobLine("Cam-share dashboard", "",
+                                if (done) "DONE" else "FAILED", null, raw, 0) })
+                    copyIssues("core", "cam-share dashboard",
+                        listOf(camShareFeedback), if (done) 0 else 2)
                 }
                 else -> {
                     camShareFeedback = CamShareLogic.redact(
@@ -1524,7 +1564,7 @@ class AppState(ctxIn: Context) {
     }
     /** Cam website button/lane: Bridge allowlist site/public/status
      *  only (CamShareLogic.siteCommand); missing controller returns
-     *  honest PENDING naming cam-site-v1.2.1.zip. Feedback lands on
+     *  honest PENDING naming cam-site-v1.2.2.zip. Feedback lands on
      *  the cam-share card; ISSUES stored only, never clipboard. */
     fun queueCamSite(action: String = "site"): String {
         val cmd = CamShareLogic.siteCommand(action) ?: run {
