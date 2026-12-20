@@ -1,3 +1,5 @@
+## v4.0.15 — CI fix: CellInfo timeStamp (was timestamp, unresolved); all enumeration API refs audited vs android-35 android.jar via javap — Wi-Fi ScanResult fields, cell identity/signal per RAT, BLE ScanResult/ScanRecord, BluetoothDevice/Class, NsdServiceInfo, DhcpInfo/WifiManager all verified present; only timestamp was wrong. Manual-only, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.14 — CI fix: CellIdentity operatorAlphaLong/Short (was alphaLong/alphaShort, unresolved)
 
 ## v4.0.13 — full enumeration, every scan lane

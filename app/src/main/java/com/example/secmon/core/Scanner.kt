@@ -240,7 +240,7 @@ class Scanner(private val ctx: Context) {
                     }
                     else -> {}
                 } }
-                runCatching { f += "cell_timestamp_ns" to "${c.timestamp}" }
+                runCatching { f += "cell_timestamp_ns" to "${c.timeStamp}" }
                 Signal("cell:$i:${c.cellIdentity}", Source.CELL,
                     if (c.isRegistered) "Serving cell" else "Neighbour cell",
                     c.cellIdentity.toString(), c.cellSignalStrength.dbm,
