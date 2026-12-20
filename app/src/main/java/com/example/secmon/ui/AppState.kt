@@ -1514,7 +1514,7 @@ class AppState(ctxIn: Context) {
     }
     /** Cam website button/lane: Bridge allowlist site/public/status
      *  only (CamShareLogic.siteCommand); missing controller returns
-     *  honest PENDING naming cam-site-v1.1.0.zip. Feedback lands on
+     *  honest PENDING naming cam-site-v1.2.1.zip. Feedback lands on
      *  the cam-share card; ISSUES stored only, never clipboard. */
     fun queueCamSite(action: String = "site"): String {
         val cmd = CamShareLogic.siteCommand(action) ?: run {

@@ -87,7 +87,7 @@ run_ssh() { # run_ssh <remote-cmd> [cap-sec] ; v3.9.2 cap 12s warm
   [ $rc -eq 124 ] && echo "FAIL verde $ACTION timed out at ${cap}s hard cap — NOT SENT, retry Text link (prewarm + helper auto-heal)"
   return $rc
 }
-REMOTE_ENV="CAM_SHARE_NO_CLIP=1 CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=80"
+REMOTE_ENV="CAM_SHARE_NO_CLIP=1 CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=150"
 case "$ACTION" in
   text)
     NUM=""; HOURS=24
@@ -95,7 +95,7 @@ case "$ACTION" in
       --hours) HOURS="${2:-24}"; shift 2;;
       --hours=*) HOURS="${1#--hours=}"; shift;;
       *) [ -z "$NUM" ] && NUM="$1"; shift;; esac; done
-    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 190 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share auto --hours $HOURS" 240 2>&1)
     RC=$?
     # human lines redacted; ONE structured RESULT line carries the real
     # link to CORE exactly once. v3.7.1 root cause: redacting ALL output
@@ -127,7 +127,7 @@ case "$ACTION" in
     exit 2 ;;
   create|auto)
     HOURS="${2:-24}"; [ "$ACTION" = "auto" ] && HOURS="${2:-24}"
-    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 190 2>&1)
+    OUT=$(run_ssh "$REMOTE_ENV ~/bin/cam-share $ACTION --hours $HOURS" 240 2>&1)
     RC=$?
     printf '%s\n' "$OUT" | grep -v '^CAM_SHARE_RESULT' | redact
     RESULT=$(printf '%s\n' "$OUT" | grep '^CAM_SHARE_RESULT' | tail -1)
@@ -144,7 +144,7 @@ case "$ACTION" in
       && echo "link copied to Samsung clipboard LAST (hidden in CORE)"
     exit "$RC" ;;
   prewarm|public)
-    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=80 ~/bin/cam-share $ACTION" 190 2>&1 | redact
+    run_ssh "CAM_SHARE_CAM=http://127.0.0.1:8788 CAM_SHARE_PORT=18888 CAM_SHARE_BUDGET_SEC=150 ~/bin/cam-share $ACTION" 240 2>&1 | redact
     RC=${PIPESTATUS[0]}
     [ "$ACTION" = "public" ] && issues "$RC" "verde public rc=$RC"
     exit "$RC" ;;

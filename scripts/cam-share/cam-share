@@ -14,7 +14,7 @@ import fcntl, hashlib, json, os, re, secrets, shutil, signal, socket, subprocess
 import sys, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VER = "1.8.0"
+VER = "1.8.1"
 try: sys.stdout.reconfigure(line_buffering=True)
 except Exception: pass
 HOME = os.path.expanduser("~")
@@ -101,8 +101,10 @@ def health(timeout=2):
 def spawn(args, logname):
     os.makedirs(DIR, exist_ok=True)
     out = open(os.path.join(DIR, logname), "ab")
+    def _detach():
+        import signal as _s; _s.signal(_s.SIGHUP, _s.SIG_IGN)
     p = subprocess.Popen(args, stdout=out, stderr=out, stdin=subprocess.DEVNULL,
-                         start_new_session=True, close_fds=True)
+                         start_new_session=True, close_fds=True, preexec_fn=_detach)
     return p.pid
 def write_pid(name, pid):
     os.makedirs(DIR, exist_ok=True)
@@ -247,7 +249,7 @@ def tailscale_bin():
 # persisted probes + 2 tunnels x(24s wait+verify) past 200s while
 # CORE showed RUNNING 113s/300s with no verdict. Every stage now
 # checks the deadline and fast-fails to a NOT SENT verdict.
-BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "80"))  # v3.9.3 four-provider ladder caps fit; warm cached base ~2s
+BUDGET_SEC = float(os.environ.get("CAM_SHARE_BUDGET_SEC", "150"))  # v3.9.3 four-provider ladder caps fit; warm cached base ~2s
 _DEADLINE = [None]
 def budget_start():
     _DEADLINE[0] = time.time() + BUDGET_SEC
@@ -433,7 +435,7 @@ def ensure_cloudflared(notes):
     return None
 # per-provider caps (wait-for-URL sec, verify sec): maxima, overall
 # BUDGET_SEC still hard — cloudflared+pinggy get first claim.
-PROVIDER_CAPS = {"cloudflared": (24, 14), "pinggy": (16, 10),
+PROVIDER_CAPS = {"cloudflared": (45, 30), "pinggy": (25, 15),
                  "localhost.run": (10, 8), "serveo.net": (10, 8)}
 def diag_note():
     """Failure DIAG: arch / dns / outbound, each check bounded."""

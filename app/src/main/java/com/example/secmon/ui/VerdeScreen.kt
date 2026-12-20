@@ -189,9 +189,9 @@ fun VerdeScreen(state: AppState) {
                 BigButton("Site status", { state.queueCamSite("status") },
                     Modifier.weight(1f))
             }
-            Text("Cam website = cam-site v1.1.0 controller via Bridge " +
+            Text("Cam website = cam-site v1.2.1 controller via Bridge " +
                 "(allowlist site/public/status); missing controller " +
-                "shows PENDING naming cam-site-v1.1.0.zip.",
+                "shows PENDING naming cam-site-v1.2.1.zip.",
                 color = Mx.Dim, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

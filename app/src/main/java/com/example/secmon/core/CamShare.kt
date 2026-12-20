@@ -65,14 +65,14 @@ object CamShareLogic {
         return REMOTE + body
     }
 
-    /** Cam website (cam-site v1.1.0 controller on Samsung, website
+    /** Cam website (cam-site v1.2.1 controller on Samsung, website
      *  on verde): Bridge allowlist ONLY site/public/status — no
      *  free-form shell through this lane. Missing controller is an
      *  honest PENDING naming the zip, never a dead button. */
     val SITE_ACTIONS = listOf("site", "public", "status")
     const val SITE_PENDING =
         "PENDING cam-site controller not installed — install " +
-        "cam-site-v1.1.0.zip (unzip to ~/downloads, run its " +
+        "cam-site-v1.2.1.zip (unzip to ~/downloads, run its " +
         "install.sh), then tap Cam website again"
     fun siteCommand(action: String): String? {
         if (action !in SITE_ACTIONS) return null
