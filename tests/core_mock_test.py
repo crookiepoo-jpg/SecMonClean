@@ -8,7 +8,7 @@ def check(name, cond):
     if not cond: fails.append(name)
 
 check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
-check("version 3.9.7", (ROOT/"version.txt").read_text().strip() == "4.0.4")
+check("version 3.9.7", (ROOT/"version.txt").read_text().strip() == "4.0.5")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
 check("stable keystore present", (ROOT/"debug.keystore").stat().st_size > 1000)
@@ -427,7 +427,7 @@ check("helper phase mirror", phase("queued",0,0,46_000)=="STALE"
 
 issues = (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text()
 check("issues logic present", "object IssuesLogic" in issues and "redacted" in issues)
-check("issues version 3.9.7", 'VERSION = "4.0.4"' in issues)
+check("issues version 3.9.7", 'VERSION = "4.0.5"' in issues)
 check("copy issues wired", "fun copyIssues" in appstate and "autoCopyIssues" in appstate)
 check("issues copied toast", "Issues copied to clipboard" in appstate)
 for scr in ["ScanScreen.kt","PentestScreen.kt","ExecutiveScreen.kt"]:
@@ -601,7 +601,7 @@ check("digest sections before detail tools", _dv.index("HubDigest.SECTIONS") < _
 check("digest ble open others summary", 'mutableStateOf(setOf("BLE"))' in _dv and "openSections" in _dv and "Expand $section" in _dv)
 check("digest compact meta type detected wayin", "HubDigest.compactMeta(r)" in _dv and "tap way-in" in (ROOT/"app/src/main/java/com/example/secmon/core/HubDigest.kt").read_text() and "way-in: ${r.wayIn}" in _dv)
 check("digest tools collapsed behind tap", all(x in _dv for x in ["showTagTools","showSandbox","showBtPkg","Show detail"]))
-check("nrf advert behind tap", "showAdvert" in _dv and "Show nRF advert detail" in _dv and _dv.index("if (showAdvert)") < _dv.index("Text(state.btDebugText"))
+check("nrf advert behind tap", "showAdvert" in _dv and "Advert debugger" in _dv and "advertSel" in _dv)
 check("digest row truncation", "maxLines = 1" in _dv and "maxLines = 2" in _dv)
 check("digest unit test", "digestCompactOneScreen" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("digest corestyle kept", "ScreenHeader(\"DIGEST\"" in _dv and "sectionColor(section)" in _dv)
@@ -723,7 +723,7 @@ check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/co
 # v3.7.1 compile fix AppState.kt:360 unresolved id
 _app370=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("appstate no undefined job id log", "job=${job.id}" not in _app370 and "direct=$directCleared job=$out0" in _app370)
-check("version 3.9.7 everywhere", (ROOT/"version.txt").read_text().strip()=="4.0.4" and 'VERSION = "4.0.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.9.7 everywhere", (ROOT/"version.txt").read_text().strip()=="4.0.5" and 'VERSION = "4.0.5"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.7.1 gf didn't get text/link
 _cs371=(ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text()
@@ -739,7 +739,7 @@ check("gf public funnel tunnel fallback", all(x in _pay371 for x in ["ensure_tun
 check("gf clear verdicts", all(x in _app371 for x in ["NOT SENT — public HTTPS not verified","NOT SENT — no link returned","OK PUBLIC-VERIFIED route="]) and "NOT SENT" in _rem371)
 check("gf link not logged", "CamShareLogic.redact(m)" in _app371)
 check("gf unit asserts", "gf no-text root causes" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("version 3.9.7 everywhere", (ROOT/"version.txt").read_text().strip()=="4.0.4" and 'VERSION = "4.0.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("version 3.9.7 everywhere", (ROOT/"version.txt").read_text().strip()=="4.0.5" and 'VERSION = "4.0.5"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 
 # v3.7.3 cam-share text hang 113s/300s
@@ -800,7 +800,7 @@ _all376="\n".join(f.read_text(errors="replace") for f in ROOT.rglob("*")
 check("376 shell clipboard-set cam link only",
       _all376.count("termux-clipboard-set")==3
       and _all376.count('printf \'%s\' "$LINK" | termux-clipboard-set')==3)
-check("377 version 3.9.7", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("377 version 3.9.7", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.2 float drag unlock + BLE grouping/filter
 _fc377=(ROOT/"app/src/main/java/com/example/secmon/core/FloatCam.kt").read_text()
@@ -819,7 +819,7 @@ _pt378=(ROOT/"app/src/test/java/com/example/secmon/PureLogicTest.kt").read_text(
 check("378 float clampW 260", "assertEquals(260, FloatCamLogic.clampW(10, 1080))" in _ct378)
 check("378 ble faint group + strong individual", "-90 - it % 5" in _ct378 and 'strong.count { it.label == "Apple beacon"' in _ct378)
 check("378 imei luhn digit", 'imeiLuhnValid("490154203237617")' in _pt378 and 'assertFalse(Geo.imeiLuhnValid("490154203237618"))' in _pt378)
-check("378 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("378 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.2 repeat notifications stop
 _nt379=(ROOT/"app/src/main/java/com/example/secmon/core/Notify.kt").read_text()
@@ -837,7 +837,7 @@ check("380 run big filled + keyboard dismiss", "▶ Run command" in _ex380 and "
 check("380 ime padding + clearance", ".imePadding()" in _ex380 and ".imePadding()" in _ma380 and "height(120.dp)" in _ex380)
 check("380 banner capped dismissible", "maxLines = 2" in _ma380 and 'state.actionFeedback = ""' in _ma380)
 check("380 chip touch 48", "heightIn(min = 48.dp)" in _th380)
-check("380 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("380 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.2 Bridge pipeline v2 overhaul
@@ -856,7 +856,7 @@ check("381 unified lock", ".core-helper.lock" in _tb381 and ".core-helper122" no
 check("381 watcher 250ms change-only", "delay(250)" in _as381 and "lastPublish" in _as381 and "bridge.isHelperAlive()" in _as381)
 check("381 no clipboard in helper", "termux-clipboard-set" not in _tb381)
 check("381 unit asserts", "bridgePipelineV2" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("381 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("381 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.2 cam-share Text link function (PTY tunnel + cold budget)
 _pay382=(ROOT/"scripts/cam-share/cam-share").read_text()
@@ -866,7 +866,7 @@ check("382 cold budget 80 cap 190", 'CAM_SHARE_BUDGET_SEC", "150"' in _pay382 an
 check("382 watchdog off manual-only", "watchdog OFF (manual only" in _pay382 and "ensure_tunnel([])" not in _pay382)
 check("382 no verde clipboard stall", 'CAM_SHARE_CLIP' in _pay382 and "CAM_SHARE_NO_CLIP=1" in _rem382)
 check("382 verify patient 503", "tries=8" in _pay382 and "cam-share-verify" in _pay382)
-check("382 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("382 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.2 professional architecture (everything except mini-PC)
@@ -890,7 +890,7 @@ check("390 unit asserts", "proArchitectureLogic" in
       (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("390 no clipboard in pro", "setPrimaryClip" not in _pa390
       and "termux-clipboard-set" not in _pa390)
-check("390 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("390 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.2 unit-test fixes: camShareLogic:786 + proArchitectureLogic:1024
 _t391=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
@@ -898,7 +898,7 @@ check("391 camshare queue cap 20", "assertEquals(20, HelperLogic.queueTimeoutFor
 check("391 camshare run cap 200", "assertEquals(200, HelperLogic.runTimeoutFor" in _t391
       and 'progressLine(9).contains("200s")' in _t391)
 check("391 deploy mismatch fails", 'deployVerdict("core-v3.9.7.zip", "3.9.0", false)' in _t391)
-check("391 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("391 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.2 cam-share public tunnel: cloudflared auto-install on verde
 _cs392=(ROOT/"scripts/cam-share/cam-share").read_text()
@@ -915,7 +915,7 @@ check("392 caps install+tunnel", " 240 2>&1" in _rm392
       and "TIMEOUT_SEC = 200" in (ROOT/"app/src/main/java/com/example/secmon/core/CamShare.kt").read_text())
 check("392 payload ver 1.8.0", 'VER = "1.8.1"' in _cs392)
 check("392 no clipboard in tunnel fix", "termux-clipboard-set" not in _cs392.split("def ensure_cloudflared")[1].split("def auto_public")[0])
-check("392 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("392 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v3.9.7 cloudflared install ladder + pinggy + Cam website lane
 _pay393=(ROOT/"scripts/cam-share/cam-share").read_text()
@@ -968,8 +968,8 @@ check("393 unit asserts", "cam website lane" in
 check("393 no clipboard in ladder lane", "termux-clipboard-set" not in
       _pay393.split("def ensure_cloudflared")[1].split("def auto_public")[0]
       and "setPrimaryClip" not in _cs393)
-check("393 version", (ROOT/"version.txt").read_text().strip()=="4.0.4"
-      and 'VERSION = "4.0.4"' in
+check("393 version", (ROOT/"version.txt").read_text().strip()=="4.0.5"
+      and 'VERSION = "4.0.5"' in
       (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 
 # v3.9.7 MANUAL ONLY: cam repair + connect auto loops stopped
@@ -989,13 +989,13 @@ check("394 no verde auto loops", "state.prewarmCamShare()" not in _vs394 and "st
 check("394 enqueue no auto-connect", "if (!bridge.isHelperAlive()) autoConnectBridge()" not in _app394)
 check("394 cam-share watchdog killed", "watchdog OFF (manual only" in _pay394 and "prewarm OFF (manual only)" in _pay394)
 check("394 unit asserts", "manualOnlyLoops394" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("394 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("394 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.7 buttonExecutionAudit stale Auto-connect assert fix
 _t395=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("395 stale toast manual connect", '.contains("manual: tap Connect")' in _t395 and '.contains("Auto-connect")' not in _t395)
-check("395 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("395 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.7 helper reliability
@@ -1012,7 +1012,7 @@ check("396 embedded engine state metrics", 'self.state = "starting"' in _sh396 a
 check("396 boot helper kept", ".termux/boot/core-helper" in _sh396)
 check("396 toast no copied", "ISSUES copied" not in _hl396)
 check("396 unit asserts", "helperReliability396" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("396 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("396 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.7 Tailscale-max overhaul
@@ -1038,7 +1038,7 @@ check("397 architecture doc", all(x in _arch397 for x in
 check("397 unit asserts", "tailnet-only probes" in _t395 and "Tailscale-max" in _t395)
 check("397 no clipboard arch", "termux-clipboard-set" not in _pro397
       and "setPrimaryClip" not in _ports397)
-check("397 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("397 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 
 # v3.9.9 crash guards + full ops audit
@@ -1060,23 +1060,23 @@ check("398 ops audit exec", "ops audit" in _app and "crash log" in _app and '"au
 check("398 no clipboard crash", "setPrimaryClip" not in _cg and "termux-clipboard-set" not in _cg)
 check("398 manual kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 check("398 unit asserts", "crashGuard398" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text() and "opsAudit398" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("398 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("398 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 check("399 no try around composable", "try { SecMonApp" not in _main and "CrashBoundary" in _main)
 check("399 crash fallback kept", "CrashFallback" in _main and "CrashGuard.install(this)" in _main)
-check("399 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("399 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 
 # v4.0.0 CoreLogicTest:639 stale version assert fix
 _t400=(ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text()
 check("400 issues assert tracks VERSION", 'ISSUES mesh-guard v${IssuesLogic.VERSION} verify rc=2' in _t400 and 'ISSUES mesh-guard v3.9.7' not in _t400)
-check("400 version", (ROOT/"version.txt").read_text().strip()=="4.0.4" and 'VERSION = "4.0.4"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
+check("400 version", (ROOT/"version.txt").read_text().strip()=="4.0.5" and 'VERSION = "4.0.5"' in (ROOT/"app/src/main/java/com/example/secmon/core/Issues.kt").read_text())
 check("400 manual/clipboard kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
 # v4.0.1 Push FAILED pre-v1.5 / bridge pending / cam-ssh down
 _app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
 check("401 push node bootstrap", "core node push && core cam restart" in _app)
 check("401 push no server-push.sh", "server-push.sh" not in _app)
-check("401 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("401 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 check("401 manual clipboard kept", "manual" in _app.lower())
 # v4.0.4 audit top fixes
 _th=(ROOT/"app/src/main/java/com/example/secmon/ui/Theme.kt").read_text()
@@ -1089,17 +1089,29 @@ check("402 carbon cache", "drawWithCache" in _th and "ImageShader" in _th and "T
 check("402 button semantics", "clickable(role = Role.Button)" in _th and "selectable(selected = selected, role = Role.Tab)" in _th and "contentDescription = text" not in _th)
 check("402 packet cap", "MAX_EVENTS = 2000" in _pl and "LIVE_CAP = 500" in _pl and 'proto != "live"' in _pl and "PacketLabLogic.MAX_EVENTS" in _app)
 check("402 lint baseline", "abortOnError = true" in _bg and "checkReleaseBuilds = true" in _bg and (ROOT/"app/lint-baseline.xml").exists())
-check("402 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("402 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 check("402 manual clipboard kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
 _cs403=(ROOT/"scripts/cam-share/cam-share").read_text()
 check("403 cam tunnel detach", "SIGHUP" in _cs403 and "SIG_IGN" in _cs403 and '"cloudflared": (45, 30)' in _cs403)
-check("403 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("403 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 check("403 manual clipboard kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
 check("404 cam-site test current", "cam-site-v1.2.1.zip" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
-check("404 version", (ROOT/"version.txt").read_text().strip()=="4.0.4")
+check("404 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
 check("404 manual clipboard kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
+
+# v4.0.5 advert debugger detailed easy tap-row
+_bt=(ROOT/"app/src/main/java/com/example/secmon/core/BluetoothPkg.kt").read_text()
+_sc=(ROOT/"app/src/main/java/com/example/secmon/ui/ScanScreen.kt").read_text()
+_app=(ROOT/"app/src/main/java/com/example/secmon/ui/AppState.kt").read_text()
+check("405 advert logic", "object AdvertDebugLogic" in _bt and "fun decodeHex" in _bt and "Truncated field" in _bt and "never proves identity" in _bt)
+check("405 advert verdict", "fun verdict" in _bt and "addressKind" in _bt and "fun zone" in _bt)
+check("405 tap row ui", "advertSel" in _sc and "Advert fields, decoded" in _sc and "Refresh adverts" in _sc and "raw advert hex" in _sc)
+check("405 button starts scan", "if (!scanning) updateScanning(true)" in _app and "advertDevices = scanner.bleDevicesSnapshot()" in _app)
+check("405 no clipboard advert", "clipboard" not in _bt.lower().split("advertdebuglogic")[1])
+check("405 version", (ROOT/"version.txt").read_text().strip()=="4.0.5")
+check("405 manual clipboard kept", "AUTO_CAM_REPAIR = false" in (ROOT/"app/src/main/java/com/example/secmon/core/HelperLogic.kt").read_text())
 
 print(f"\n{'ALL PASS'    if not fails else 'FAILURES: '+str(fails)}")
 sys.exit(1 if fails else 0)

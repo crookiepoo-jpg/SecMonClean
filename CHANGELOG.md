@@ -413,3 +413,6 @@ Fix compile: AppState setScanning/setSafeMode clashed with property setters (pla
 
 ## v3.8.2
 Repeat notifications stopped: one toast gate, same message suppressed until change or 5 minutes; foreground notifications silent/alert-once. No clipboard ISSUES copying.
+
+## v4.0.5
+- Advert debugger rebuilt: tap starts BLE scan, live tap-row inspector, structured AD decode with plain-English explanation per field, verdict (likely/zone/connectable/name-source/address privacy), malformed-advert warning, raw hex. Read-only.

@@ -176,3 +176,154 @@ object BtPkgLogic {
         classic.map { "CORE-BT ${it.address} ${it.name} ${it.classLabel} " +
             "rssi=${it.rssi ?: "?"} bonded=${it.bonded}" }
 }
+
+
+/** v4.0.5 Advert debugger, detailed + easy: structured AD decode with
+ *  plain-English explanation per field, tap-row verdict. Read-only:
+ *  decode only, never connect/write/clone/spoof/replay. */
+data class AdvertField(val label: String, val value: String, val plain: String)
+
+object AdvertDebugLogic {
+    fun decodeHex(hex: String): List<AdvertField> {
+        val clean = hex.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        if (clean.length < 4 || clean.length % 2 != 0) return listOf(
+            AdvertField("No advert captured", "—",
+                "No raw BLE advert stored for this device yet. Tap Advert debugger " +
+                "with scan on and the device nearby; classic/bonded-only gear never " +
+                "sends BLE adverts, so it will always show this."))
+        return decode(clean.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+    }
+
+    fun decode(bytes: ByteArray): List<AdvertField> {
+        val out = mutableListOf<AdvertField>()
+        var i = 0
+        fun hex(from: Int, len: Int) = BtPkgLogic.hexOf(
+            bytes.copyOfRange(from, minOf(from + len, bytes.size)))
+        while (i + 1 < bytes.size) {
+            val len = bytes[i].toInt() and 0xFF
+            if (len == 0) break
+            val type = bytes[i + 1].toInt() and 0xFF
+            val v = i + 2; val n = len - 1
+            if (v + n > bytes.size) {
+                out += AdvertField("⚠ Truncated field",
+                    "AD 0x%02x claims %d bytes, only %d left".format(type, n, bytes.size - v),
+                    "Advert is cut off or malformed. Treat identity claims from it as " +
+                    "untrusted; a well-behaved device never sends this.")
+                break
+            }
+            fun le16(o: Int) = (bytes[o].toInt() and 0xFF) or
+                ((bytes[o + 1].toInt() and 0xFF) shl 8)
+            out += when (type) {
+                0x01 -> AdvertField("Flags", hex(v, n),
+                    "How it wants to be found: " +
+                    BtPkgLogic.flagsText(if (n > 0) bytes[v].toInt() and 0xFF else 0) +
+                    ". 'BR/EDR not supported' = BLE-only device.")
+                0x02, 0x03 -> AdvertField(
+                    "Services offered (${if (type == 0x02) "partial list" else "full list"})",
+                    (0 until n step 2).filter { v + it + 1 < v + n }
+                        .joinToString(", ") { val u = "%04x".format(le16(v + it))
+                            "$u ${BtPkgLogic.serviceName(u)}" },
+                    "What the device can do if connected. HID = keyboard/mouse/" +
+                    "controller, Battery/Device Info are normal, Fast Pair/Eddystone " +
+                    "= setup/beacon. A service listed is a claim, not proof.")
+                0x04, 0x05 -> AdvertField("Services (32-bit)", hex(v, n),
+                    "Less common service IDs. Rare on consumer gear.")
+                0x06, 0x07 -> AdvertField("Services (128-bit)", hex(v, n),
+                    "Custom/vendor service ID. Identifies the product family, " +
+                    "not the individual device.")
+                0x08 -> AdvertField("Short name", String(bytes, v, n, Charsets.UTF_8),
+                    "Name the device broadcasts. Anyone nearby can copy a name — " +
+                    "name alone never proves identity.")
+                0x09 -> AdvertField("Name", String(bytes, v, n, Charsets.UTF_8),
+                    "Full broadcast name. Anyone nearby can copy a name — " +
+                    "name alone never proves identity.")
+                0x0A -> AdvertField("Transmit power",
+                    "${if (n > 0) bytes[v].toInt() else 0} dBm",
+                    "How loud it claims to shout. Compared with received signal " +
+                    "(RSSI) it gives a rough distance — walls/body skew it.")
+                0x0D -> AdvertField("Device class", hex(v, n),
+                    "Classic-Bluetooth category (phone/headphones/etc).")
+                0x16 -> if (n >= 2) { val u = "%04x".format(le16(v))
+                    AdvertField("Service data · $u ${BtPkgLogic.serviceName(u)}",
+                        hex(v + 2, n - 2),
+                        "Live data inside the advert (battery %, tracker ID, " +
+                        "beacon payload). This is the part trackers/beacons use.")
+                } else AdvertField("Service data", hex(v, n), "Live advert payload.")
+                0x19 -> AdvertField("Appearance",
+                    if (n >= 2) BtPkgLogic.appearanceName(le16(v)) else hex(v, n),
+                    "What the device says it looks like. Self-declared — a " +
+                    "controller can claim 'remote control', a tracker can claim 'tag'.")
+                0x20, 0x21 -> AdvertField("Service data (wide UUID)", hex(v, n),
+                    "Live advert payload under a custom service ID.")
+                0xFF -> if (n >= 2) { val c = le16(v)
+                    AdvertField("Manufacturer · ${BtPkgLogic.companyName(c)}",
+                        hex(v + 2, n - 2),
+                        "Maker ID + vendor payload (model/state/serial fragments). " +
+                        "Apple/Microsoft/Google/Samsung payloads are usually phones, " +
+                        "buds, watches or find-my style beacons.")
+                } else AdvertField("Manufacturer data", hex(v, n), "Vendor payload.")
+                else -> AdvertField("AD type 0x%02x".format(type), hex(v, n),
+                    "Uncommon field type. Not decoded — raw bytes shown so " +
+                    "nothing is hidden.")
+            }
+            i += len + 1
+        }
+        if (out.isEmpty()) out += AdvertField("Empty advert", hex(0, bytes.size),
+            "Bytes captured but no readable fields. Weak/corrupt reception or " +
+            "a device sending a bare beacon.")
+        return out
+    }
+
+    /** Address privacy guess from first octet top bits (random-address
+     *  encoding). Heuristic: public addresses can share the pattern. */
+    fun addressKind(address: String): String {
+        val first = address.substringBefore(':').toIntOrNull(16) ?: return "address type unknown"
+        return when (first and 0xC0) {
+            0xC0 -> "random static address (fixed fake MAC — trackable until reset)"
+            0x40 -> "resolvable private address (rotates; normal phone/watch privacy)"
+            0x00 -> "non-resolvable private address (rotates; anonymous beacon style)"
+            else -> "public or reserved address (real burned-in MAC if public)"
+        }
+    }
+
+    fun zone(rssi: Int?): String = when {
+        rssi == null -> "distance unknown (no signal reading)"
+        rssi >= -55 -> "very close — same spot/arm's reach"
+        rssi >= -70 -> "close — same room"
+        rssi >= -85 -> "nearby — next room / through a wall"
+        else -> "far or shielded — faint, may be a neighbour's"
+    }
+
+    /** Plain verdict lines for one tapped device. */
+    fun verdict(d: BleDevice): List<String> {
+        val fields = decodeHex(d.rawAdv)
+        val lines = mutableListOf<String>()
+        lines += "Likely: ${d.kind}" +
+            if (d.manufacturer.isNotBlank()) " · maker ${d.manufacturer}" else ""
+        lines += "Signal: ${d.rssi?.let { "$it dBm" } ?: "—"} — ${zone(d.rssi)}" +
+            (d.txPower?.let { " · claims tx $it dBm" } ?: "")
+        lines += "Connectable: " + when (d.connectable) {
+            true -> "yes — it accepts connections (pairing still only in Settings)"
+            false -> "no — broadcast-only beacon, cannot be connected to"
+            null -> "unknown"
+        }
+        lines += "Name: " + BtPkgLogic.nameVerdict(
+            if (d.nameSource.contains("advert", true)) d.name else null,
+            if (d.bonded) d.name else null, null, d.address)
+        lines += "Address: ${d.address} — ${addressKind(d.address)}"
+        if (d.phy.isNotBlank() || d.legacy != null)
+            lines += "Radio: phy=${d.phy.ifBlank { "?" }} legacy=${d.legacy ?: "?"} " +
+                "(legacy = old-style advert, coded/2M phy = newer long-range/fast)"
+        if (fields.any { it.label.startsWith("⚠") })
+            lines += "⚠ Malformed advert — do not trust its identity claims."
+        if (d.rawAdv.isBlank())
+            lines += "No raw advert: classic/bonded only, or BLE scan has not " +
+                "heard it yet — keep scan on, bring it close, tap Refresh."
+        return lines
+    }
+
+    fun header(devices: List<BleDevice>, scanning: Boolean): String =
+        "Advert debugger: ${devices.size} BLE device(s) heard · scan " +
+        (if (scanning) "ON (live)" else "OFF — tap Advert debugger to start") +
+        " · tap a row to decode its advert in plain English"
+}

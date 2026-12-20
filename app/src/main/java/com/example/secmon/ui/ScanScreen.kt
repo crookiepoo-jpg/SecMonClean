@@ -20,6 +20,7 @@ import com.example.secmon.core.HubDigest
 import com.example.secmon.core.Source
 import com.example.secmon.core.BleDashboardLogic
 import com.example.secmon.core.BtPkgLogic
+import com.example.secmon.core.AdvertDebugLogic
 import com.example.secmon.core.HelperLogic
 import com.example.secmon.core.LayoutLogic
 import com.example.secmon.core.MeshGuardLogic
@@ -112,6 +113,7 @@ fun DigestView(state: AppState) {
     var showSandbox by remember { mutableStateOf(false) }
     var showBtPkg by remember { mutableStateOf(false) }
     var showAdvert by remember { mutableStateOf(false) }
+    var advertSel by remember { mutableStateOf<String?>(null) }
     var openSections by remember { mutableStateOf(setOf("BLE")) }
     val ctx = LocalContext.current
     // v3.7.1: live NFC state every recomposition (remember{} went stale).
@@ -377,14 +379,62 @@ fun DigestView(state: AppState) {
             if (state.classicDevices.isEmpty())
                 Text("No classic yet — tap Classic scan (headphones on; pairing mode if never bonded).",
                     color = Mx.Amber, fontSize = 12.sp)
-            if (state.btDebugText.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Chip(if (showAdvert) "Hide nRF advert detail" else "Show nRF advert detail (raw AD)",
-                    showAdvert) { showAdvert = !showAdvert }
-                if (showAdvert) {
-                    Text("nRF-style advert inspector (raw AD decode, sandboxed read-only):",
-                        color = Mx.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(state.btDebugText, color = Mx.Dim, fontSize = 10.sp)
+            if (showAdvert || state.advertOpen) {
+                Spacer(Modifier.height(8.dp))
+                Text(AdvertDebugLogic.header(state.advertDevices, state.scanning),
+                    color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Every BLE device shouts a tiny advert packet. Tap a row: " +
+                    "CORE decodes each field and says in plain English what it means, " +
+                    "what the device likely is, how close it is, and whether its " +
+                    "claims can be trusted. Read-only — nothing connects or pairs here.",
+                    color = Mx.Dim, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("↻ Refresh adverts", { state.advertRefresh() },
+                        Modifier.weight(1f))
+                    BigButton("Hide debugger", { showAdvert = false; state.advertOpen = false },
+                        Modifier.weight(1f))
+                }
+                if (state.advertDevices.isEmpty())
+                    Text("No BLE adverts heard yet — scan is ON, wait a few seconds, " +
+                        "bring the device close/wake it, tap Refresh adverts. " +
+                        "Classic headphones never appear here (no BLE advert).",
+                        color = Mx.Amber, fontSize = 12.sp)
+                state.advertDevices.take(15).forEach { d ->
+                    val open = advertSel == d.address
+                    Column(Modifier.fillMaxWidth().clickable {
+                        advertSel = if (open) null else d.address }
+                        .padding(vertical = 5.dp)) {
+                        Row(Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text((if (open) "▾ " else "▸ ") + d.name,
+                                color = Mx.Magenta, fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f))
+                            Text("${d.rssi?.let { "$it dBm" } ?: "—"} · " +
+                                AdvertDebugLogic.zone(d.rssi).substringBefore(" —"),
+                                color = Mx.Dim, fontSize = 11.sp)
+                        }
+                        Text("${d.address} · ${d.kind}" +
+                            if (d.manufacturer.isNotBlank()) " · ${d.manufacturer}" else "",
+                            color = Mx.Dim, fontSize = 11.sp)
+                        if (open) {
+                            AdvertDebugLogic.verdict(d).forEach { line ->
+                                Text("• $line", color = Mx.Cyan, fontSize = 12.sp) }
+                            Spacer(Modifier.height(4.dp))
+                            Text("Advert fields, decoded:",
+                                color = Mx.Text, fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold)
+                            AdvertDebugLogic.decodeHex(d.rawAdv).forEach { f ->
+                                Text("${f.label}: ${f.value}",
+                                    color = Mx.Text, fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                                Text("   ${f.plain}", color = Mx.Dim, fontSize = 11.sp)
+                            }
+                            if (d.rawAdv.isNotBlank())
+                                SelectableText("raw advert hex: ${d.rawAdv}",
+                                    color = Mx.Dim, fontSize = 10.sp)
+                        }
+                    }
                 }
             }
         }

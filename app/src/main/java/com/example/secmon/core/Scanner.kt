@@ -397,6 +397,9 @@ class Scanner(private val ctx: Context) {
                 "CLASSIC ${it.name} ${it.address} ${it.rssi?.let { r -> "$r dBm" } ?: "—"} " +
                 "${it.classLabel} bonded=${it.bonded}" }).joinToString("\n")
     }
+    fun bleDevicesSnapshot(): List<BleDevice> =
+        synchronized(bleDevices) { bleDevices.values.toList() }
+            .sortedByDescending { it.rssi ?: -999 }
     fun bleDevice(address: String): BleDevice? =
         synchronized(bleDevices) { bleDevices[address] ?: bleDevices.values
             .firstOrNull { it.address.equals(address, true) } }

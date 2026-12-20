@@ -120,6 +120,8 @@ class AppState(ctxIn: Context) {
     var classicDiag by mutableStateOf("classic not started — tap Classic scan (headphones live here)")
     var classicDiscovering by mutableStateOf(false)
     var btDebugText by mutableStateOf("")
+    var advertDevices by mutableStateOf<List<com.example.secmon.core.BleDevice>>(emptyList())
+    var advertOpen by mutableStateOf(false)
     // v2.10 Packet Lab (snoop-first Wireshark loop)
     var packetEvents by mutableStateOf<List<com.example.secmon.core.PacketEvent>>(emptyList())
     var packetPaused by mutableStateOf(false)
@@ -830,6 +832,7 @@ class AppState(ctxIn: Context) {
     fun liveBleTick() {
         if (!scanning) return
         syncClassic()
+        if (advertOpen) advertDevices = scanner.bleDevicesSnapshot()
         val ble = scanner.bleSignals().map { it.copy(approved = ApprovedLogic.isApproved(it, approved)) }
         radioFeedback = radioStatusLine()
         if (ble.isEmpty()) return
@@ -1672,10 +1675,20 @@ class AppState(ctxIn: Context) {
             "inquiry finds the rest in ~12s — headphones must be on/pairing-mode if never bonded"
         store.log("bt-classic", bleFeedback); return bleFeedback
     }
+    /** v4.0.5 Advert debugger (manual tap): starts BLE scan if off,
+     *  opens live tap-row inspector. No auto loops. */
     fun btDebug(): String {
+        if (!scanning) updateScanning(true)
+        advertOpen = true
+        advertDevices = scanner.bleDevicesSnapshot()
         btDebugText = scanner.bleDebugText()
-        bleFeedback = "nRF-style advert debugger updated (raw AD decode below)"
-        return btDebugText
+        bleFeedback = com.example.secmon.core.AdvertDebugLogic.header(advertDevices, scanning)
+        store.log("bt-debug", bleFeedback)
+        return bleFeedback
+    }
+    fun advertRefresh() {
+        advertDevices = scanner.bleDevicesSnapshot()
+        btDebugText = scanner.bleDebugText()
     }
     fun toggleBeacon() {
         tagFeedback = if (scanner.beacon.on) scanner.beacon.stop() else scanner.beacon.start()

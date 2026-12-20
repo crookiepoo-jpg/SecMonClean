@@ -410,6 +410,24 @@ class CoreLogicTest {
         val dbg = BtPkgLogic.debugLine(BleDevice("x", "AA:BB", -56,
             rawAdv = BtPkgLogic.hexOf(adv), nameSource = "advert/scan-response"))
         assertTrue(dbg.contains("complete name: CORE-X"))
+        // v4.0.5 advert debugger: structured plain-English decode
+        val fields = AdvertDebugLogic.decodeHex(BtPkgLogic.hexOf(adv))
+        assertTrue(fields.any { it.label == "Name" && it.value == "CORE-X" &&
+            it.plain.contains("never proves identity") })
+        assertTrue(fields.any { it.label.contains("Apple") })
+        assertTrue(fields.any { it.value.contains("1812 HID") })
+        assertTrue(AdvertDebugLogic.decodeHex("").first().label
+            .contains("No advert"))
+        assertTrue(AdvertDebugLogic.decodeHex("05ff4c").any {
+            it.label.contains("Truncated") })
+        assertTrue(AdvertDebugLogic.addressKind("C4:74:F8:6D:1F:1A")
+            .contains("random static"))
+        assertTrue(AdvertDebugLogic.zone(-60).contains("same room"))
+        val verdict = AdvertDebugLogic.verdict(BleDevice("CORE-X",
+            "C4:74:F8:6D:1F:1A", -60, rawAdv = BtPkgLogic.hexOf(adv),
+            connectable = true, nameSource = "advert/scan-response"))
+        assertTrue(verdict.any { it.contains("Connectable: yes") })
+        assertTrue(AdvertDebugLogic.header(emptyList(), true).contains("tap a row"))
     }
 
     @Test fun packetLabBtsnoopSmp() {
