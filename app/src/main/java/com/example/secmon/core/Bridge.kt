@@ -42,6 +42,9 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     private val mStale = AtomicLong(0); private val mLongpolls = AtomicLong(0)
     private val mChunks = AtomicLong(0); private val mQueueMs = AtomicLong(0)
     private val mRunMs = AtomicLong(0)
+    private val mDenied = AtomicLong(0); private val mRestarts = AtomicLong(0)
+    @Volatile private var startedAt = 0L
+    @Volatile private var wantRunning = false
     @Volatile private var helperWaiters = 0
     private val wakeLock = Object()
 
@@ -53,7 +56,9 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         val d = maxOf(1L, mDispatched.get()); val f = maxOf(1L, mDone.get() + mFailed.get())
         return HelperLogic.metricsLine(mEnqueued.get(), mDispatched.get(),
             mDone.get(), mFailed.get(), mStale.get(), mLongpolls.get(),
-            mChunks.get(), mQueueMs.get() / d, mRunMs.get() / f, helperWaiters)
+            mChunks.get(), mQueueMs.get() / d, mRunMs.get() / f, helperWaiters,
+            mDenied.get(), mRestarts.get(),
+            if (startedAt > 0) (System.currentTimeMillis() - startedAt) / 1000 else 0)
     }
 
     private fun prune(nowMs: Long) {
@@ -80,6 +85,16 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         }
         val job = ShellJob(UUID.randomUUID().toString().take(8), cmd, label = label)
         job.seq = seqGen.incrementAndGet()
+        // v4.0.7 queue cap: never unbounded pileup behind a dead helper
+        if (jobs.count { it.state == "queued" || it.state == "running" } >=
+                HelperLogic.QUEUE_CAP) {
+            job.state = "failed"; job.finishedAt = System.currentTimeMillis()
+            job.output = "QUEUE FULL ${HelperLogic.QUEUE_CAP} active — " +
+                "not queued. Doctor: " + HelperLogic.DOCTOR_CMD
+            jobs += job; mFailed.incrementAndGet(); prune(job.finishedAt)
+            store.log("shell", "queue-full ${job.id} rejected")
+            return job
+        }
         jobs += job; mEnqueued.incrementAndGet(); prune(System.currentTimeMillis())
         store.log("shell", "queued ${job.id}: $cmd")
         synchronized(wakeLock) { wakeLock.notifyAll() }  // wake longpoll now
@@ -146,6 +161,9 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     }
 
     private fun finish(job: ShellJob, exit: Int?, streamed: Boolean) {
+        // v4.0.7 duplicate done/done2 after terminal = ignored, no
+        // double counters, no resurrecting a cancelled job
+        if (HelperLogic.isTerminalState(job.state)) return
         job.exit = exit
         if (!streamed) job.output = runCatching {
             File(sharedDir, "out.txt").readText().take(HelperLogic.STREAM_CAP)
@@ -163,28 +181,57 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     private fun b64(s: String): String =
         Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP)
 
+    /** v4.0.7 bulletproof server: bind/accept retry with backoff —
+     *  a transient bind clash or accept failure never kills Bridge
+     *  for the session. stop() is the only off switch. */
     fun start() {
-        if (server != null) return
+        if (wantRunning) return
+        wantRunning = true
         scope.launch {
-            runCatching {
-                val ss = ServerSocket()
-                ss.reuseAddress = true
-                ss.bind(java.net.InetSocketAddress(
-                    InetAddress.getByName("127.0.0.1"), 47821), 64)
-                server = ss
-                while (!ss.isClosed) {
-                    val client = ss.accept()
-                    launch { runCatching { handle(client) }.onFailure {
-                        lastError = "bridge handle " + it.javaClass.simpleName +
-                            ": " + (it.message ?: "") } }
+            var backoffMs = 500L
+            while (wantRunning) {
+                var ss: ServerSocket? = null
+                try {
+                    ss = ServerSocket()
+                    ss.reuseAddress = true
+                    ss.bind(java.net.InetSocketAddress(
+                        InetAddress.getByName("127.0.0.1"), 47821), 64)
+                    server = ss; startedAt = System.currentTimeMillis()
+                    backoffMs = 500L
+                    while (wantRunning && !ss.isClosed) {
+                        val client = ss.accept()
+                        launch { runCatching { handle(client) }.onFailure {
+                            lastError = "bridge handle " + it.javaClass.simpleName +
+                                ": " + (it.message ?: "") } }
+                    }
+                } catch (e: Exception) {
+                    if (wantRunning) {
+                        mRestarts.incrementAndGet()
+                        lastError = "bridge restart: " + (e.message ?: e.javaClass.simpleName)
+                        delay(backoffMs)
+                        backoffMs = minOf(backoffMs * 2, 10_000L)
+                    }
+                } finally {
+                    if (server === ss) server = null
+                    runCatching { ss?.close() }
                 }
-            }.onFailure { if (server?.isClosed != true)
-                    lastError = it.message ?: "bridge failed"; server = null }
+            }
         }
     }
     fun stop() {
+        wantRunning = false
         runCatching { server?.close() }; server = null
         synchronized(wakeLock) { wakeLock.notifyAll() }
+    }
+    /** v4.0.7 proof job: server nonce echoed by a real helper job. */
+    fun enqueueProof(): Pair<ShellJob, String> {
+        val nonce = UUID.randomUUID().toString().replace("-", "").take(16)
+        return enqueue(HelperLogic.proofCmd(nonce), "Bridge proof") to nonce
+    }
+    fun jobStateLine(id: String?): String {
+        val job = jobs.firstOrNull { it.id == id } ?: return "JOBSTATE unknown"
+        return "JOBSTATE ${job.id} ${job.state} ${job.exit ?: -1} " +
+            b64(job.output.takeLast(2000))
     }
 
     private fun handle(client: java.net.Socket) {
@@ -196,6 +243,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
             val tokenOk = parts.size >= 2 && MessageDigest.isEqual(
                 parts[0].toByteArray(), store.token().toByteArray())
             if (!tokenOk) {
+                mDenied.incrementAndGet()
                 lastError = "helper token mismatch — tap Connect in CORE"
                 out.write("DENIED bad token — tap Auto-connect in CORE (no typing)\n")
                 out.flush(); return
@@ -209,6 +257,12 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     out.write("HELLO ${HelperLogic.PROTOCOL} lanes=${HelperLogic.LANES} " +
                         "longpoll=${HelperLogic.LONGPOLL_MS} stream=chunk\n")
                 cmd == "shell metrics" -> out.write(metrics() + "\n")
+                cmd == "shell proof" -> {
+                    val (job, nonce) = enqueueProof()
+                    out.write("PROOF ${job.id} $nonce\n")
+                }
+                cmd.startsWith("shell job ") ->
+                    out.write(jobStateLine(cmd.removePrefix("shell job ").trim()) + "\n")
                 cmd == "rf diag" || cmd == "rf status" || cmd == "wifi scan" || cmd == "cell status" || cmd == "nfc status" -> {
                     val json = scanner?.rfSnapshotJson(0, "rf_status")
                         ?: "{\"ok\":false,\"type\":\"rf_status\",\"source\":\"secmon-rf\",\"status\":\"scanner unavailable\"}"
@@ -297,6 +351,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     when {
                         job == null -> out.write("UNKNOWN-JOB\n")
                         job.state == "cancelled" -> out.write("CANCELLED\n")
+                        HelperLogic.isTerminalState(job.state) ->
+                            out.write("TERMINAL\n")
                         else -> {
                             val payload = p.getOrNull(3)
                             if (!payload.isNullOrBlank() && payload != "-") {

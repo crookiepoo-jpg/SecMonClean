@@ -650,6 +650,13 @@ class CoreLogicTest {
         assertFalse(HelperLogic.helperAlive(1_000, 1_000 + 60_000))
         // start cmd: no reinstall every start, one-owner lanes kept
         assertTrue(HelperLogic.TERMUX_START_CMD.contains("core bridge start"))
+        // v4.0.7 bulletproof: proof nonce + queue cap + terminal guard
+        assertEquals(64, HelperLogic.QUEUE_CAP)
+        assertTrue(HelperLogic.proofOk("CORE-BRIDGE-PROOF abc12345", "abc12345"))
+        assertFalse(HelperLogic.proofOk("CORE-BRIDGE-PROOF other", "abc12345"))
+        assertTrue(HelperLogic.proofCmd("abc12345").contains("abc12345"))
+        assertTrue(HelperLogic.isTerminalState("done"))
+        assertFalse(HelperLogic.isTerminalState("running"))
         assertTrue(HelperLogic.TERMUX_START_CMD.contains("core-helper --start"))
         assertTrue(HelperLogic.TERMUX_START_CMD.indexOf("--install") >
             HelperLogic.TERMUX_START_CMD.indexOf("core bridge start"))

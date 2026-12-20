@@ -8,7 +8,7 @@ package com.example.secmon.core
  *  max 5 failure lines, no OK/counts/boilerplate. Secrets, tokens
  *  and proxy values are redacted, never copied. */
 object IssuesLogic {
-    const val VERSION = "4.0.6"
+    const val VERSION = "4.0.7"
     const val MAX_LINES = 5
     private val failRe = Regex(
         "\\b(EXPOSED|FAILED|FAIL|PENDING|MISSING|WEAK|REFUSED|" +

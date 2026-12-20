@@ -55,6 +55,7 @@ object HelperLogic {
     const val LANES = 3
     const val LONGPOLL_MS = 20_000
     const val STREAM_CAP = 512_000
+    const val QUEUE_CAP = 64  // v4.0.7 active queued+running cap
     /** Aging: queued jobs gain priority so general work cannot
      *  starve behind a stream of urgent taps. prio2 -> 0 in 60s. */
     fun effectivePriority(label: String, waitedSec: Long): Int =
@@ -64,11 +65,21 @@ object HelperLogic {
     fun metricsLine(enqueued: Long, dispatched: Long, done: Long,
                     failed: Long, stale: Long, longpolls: Long,
                     chunks: Long, avgQueueMs: Long, avgRunMs: Long,
-                    helperWaiters: Int): String =
+                    helperWaiters: Int, denied: Long = 0,
+                    restarts: Long = 0, uptimeSec: Long = 0): String =
         "bridge-v$PROTOCOL lanes=$LANES enqueued=$enqueued " +
         "dispatched=$dispatched done=$done failed=$failed stale=$stale " +
         "longpolls=$longpolls chunks=$chunks avgQueue=${avgQueueMs}ms " +
-        "avgRun=${avgRunMs}ms helperWaiters=$helperWaiters"
+        "avgRun=${avgRunMs}ms helperWaiters=$helperWaiters " +
+        "denied=$denied restarts=$restarts uptime=${uptimeSec}s"
+    /** v4.0.7 end-to-end proof: server-generated nonce only, no
+     *  arbitrary socket command. Helper must echo it via a real job. */
+    fun proofCmd(nonce: String): String =
+        "printf 'CORE-BRIDGE-PROOF %s\\n' '$nonce'"
+    fun proofOk(output: String, nonce: String): Boolean =
+        nonce.length >= 8 && output.contains("CORE-BRIDGE-PROOF $nonce")
+    fun isTerminalState(state: String): Boolean =
+        state in setOf("done", "failed", "cancelled")
     const val HELPER_CMD = "core bridge repair"
     const val DOCTOR_CMD = "core bridge doctor"
     const val INSTALL_CMD = "core bridge install; core bridge doctor"

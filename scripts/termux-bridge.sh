@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# CORE <-> Termux Bridge helper v3.9.7 pipeline v2: Samsung first, 47821.
+# CORE <-> Termux Bridge helper v4.0.7 pipeline v2: Samsung first, 47821.
 # Long-poll dispatch (no 2s sleep), 3 lanes (3rd urgent-reserved),
 # streamed output chunks, metrics ~/.core-helper-metrics.json, one
 # owner flock ~/.core-helper.lock (shared with core-tools helper —
@@ -60,7 +60,7 @@ PY
 
 ISSUES_FILE="$HOME/.bridge-issues.txt"
 copy_issues() {
-  # v3.9.7: NEVER copy issues to clipboard. Store only; manual
+  # v4.0.7: NEVER copy issues to clipboard. Store only; manual
   # copy is CORE Copy issues button / `core issues` in Termux.
   mkdir -p "$HOME/downloads" 2>/dev/null && cp "$ISSUES_FILE" "$HOME/downloads/issues.txt" 2>/dev/null \
     && echo "[ISSUES stored ~/downloads/issues.txt — clipboard untouched]" \
@@ -69,15 +69,15 @@ copy_issues() {
 doctor() {
   out=$(doctor_body 2>&1); rc=$?
   printf '%s\n' "$out"
-  { echo "ISSUES bridge v3.9.7 doctor rc=$rc"
+  { echo "ISSUES bridge v4.0.7 doctor rc=$rc"
     printf '%s\n' "$out" | grep -iE 'FAIL|PENDING|WARN' | awk '!seen[$0]++' | sed 's/^/- /' | head -n 5
   } > "$ISSUES_FILE"
-  # v3.9.7: no automatic clipboard copying, failure or success
+  # v4.0.7: no automatic clipboard copying, failure or success
   copy_issues
   return $rc
 }
 doctor_body() {
-  echo "SecMon Bridge v3.9.7 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
+  echo "SecMon Bridge v4.0.7 doctor — Samsung first/default 47821, verde/TV relay fallback; conceal/guard deferred"
   import_pairing >/dev/null 2>&1 || true
   [ -s "$TOKEN_FILE" ] && chmod 600 "$TOKEN_FILE" && echo "PASS token file mode 600" \
     || echo "FAIL token — tap Auto-connect in CORE (no typing), rerun core bridge doctor"
@@ -121,6 +121,7 @@ start_helper() {
   if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
     echo "helper already running pid=$(cat "$LOCK") — one owner"; return 0; fi
   # never unlink flock file (two-owner race)
+  [ -f "$LOG" ] && [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$LOG" "$LOG.1" 2>/dev/null || true
   setsid nohup bash "$HOME/bin/core-helper" --watchdog >>"$LOG" 2>&1 < /dev/null &
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null && break; sleep 0.25; done
@@ -132,7 +133,7 @@ case "${1:-}" in
   --install) install_helper "${2:-}"; exit 0 ;;
   --start) start_helper; exit $? ;;
   --doctor) doctor; exit $? ;;
-  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v3.9.7 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
+  --issues) [ -f "$ISSUES_FILE" ] || echo "ISSUES bridge v4.0.7 — no previous run" > "$ISSUES_FILE"; copy_issues; exit 0 ;;
   --once) import_pairing >/dev/null 2>&1; send ping; exit $? ;;
   --setup) pkg install -y tmux termux-api python 2>/dev/null || true; install_helper; start_helper; exit 0 ;;
   --watchdog) ;;  # fall through to poll loop with restart wrapper below
@@ -176,7 +177,9 @@ class HelperEngine:
         self._tok = ""; self._tok_mtime = 0; self._pair_check = 0
         self.m = {"polls": 0, "longpolls": 0, "reconnects": 0,
                   "jobs": 0, "done": 0, "failed": 0, "chunks": 0,
-                  "bytes": 0, "job_ms_total": 0, "last_job_ms": 0}
+                  "bytes": 0, "job_ms_total": 0, "last_job_ms": 0,
+                  "errors": 0, "done_retries": 0}
+        self._started = time.time(); self._last_ok = 0
         self._metrics_at = 0
 
     # -- pairing / token (cached, mtime-checked) --
@@ -248,6 +251,7 @@ class HelperEngine:
                 if not chunk:
                     break
                 data += chunk
+            self._last_ok = time.time()
             return data.decode(errors="replace").splitlines()[0] if data else ""
         except Exception:
             return None
@@ -287,6 +291,9 @@ class HelperEngine:
                      "state": self.state,
                      "active": self.active, "pid": os.getpid(),
                      "avg_job_ms": self.m["job_ms_total"] // jobs,
+                     "uptime_s": int(now - self._started),
+                     "last_ok_age_s": (int(now - self._last_ok)
+                                       if self._last_ok else -1),
                      "updated": int(now)})
         try:
             tmp = self.metrics_path + ".tmp"
@@ -295,6 +302,46 @@ class HelperEngine:
             os.replace(tmp, self.metrics_path)
         except Exception:
             pass
+
+    def report_done(self, jid, code, out_tail=b""):
+        # v4.0.7/v1.4.7 done-report retries: a dropped socket at job
+        # end must not strand the job RUNNING until timeout.
+        for attempt in range(3):
+            if self.protocol == 2:
+                r = self.send(f"shell done2 {jid} {code}", timeout=5)
+            else:
+                try:
+                    shared = self.shared_dir()
+                    with open(os.path.join(shared, "out.txt"), "wb") as f:
+                        f.write(bytes(out_tail[-self.OUT_CAP:]))
+                except Exception:
+                    pass
+                r = self.send(f"shell done {jid} {code}", timeout=5)
+            if r is not None:
+                return True
+            self.m["done_retries"] += 1
+            time.sleep(0.5 * (attempt + 1))
+        self.m["errors"] += 1
+        return False
+
+    def run_job_safe(self, job):
+        # Lane release in finally: an exception anywhere in run_job
+        # can never leak a lane and wedge the helper at lanes_full.
+        try:
+            self.run_job(job)
+        except Exception as e:
+            self.m["errors"] += 1
+            self.log(f"job {job.get('id','?')} ERROR {type(e).__name__}: {e}")
+            try: self.report_done(job.get("id", "?"), 1)
+            except Exception: pass
+        finally:
+            if not job.get("_lane_released"):
+                job["_lane_released"] = True
+                with self._cond:
+                    self.active = max(0, self.active - 1)
+                    self._cond.notify_all()
+                self.wake_poll()
+            self.metrics_write(force=True)
 
     # -- job execution with streamed output --
     def run_job(self, job):
@@ -372,21 +419,13 @@ class HelperEngine:
         self.m["jobs"] += 1; self.m["job_ms_total"] += ms
         self.m["last_job_ms"] = ms
         self.m["done" if code == 0 else "failed"] += 1
-        if self.protocol == 2:
-            self.send(f"shell done2 {jid} {code}", timeout=5)
-        else:
-            try:
-                shared = self.shared_dir()
-                with open(os.path.join(shared, "out.txt"), "wb") as f:
-                    f.write(bytes(out_tail[-self.OUT_CAP:]))
-            except Exception:
-                pass
-            self.send(f"shell done {jid} {code}", timeout=5)
+        self.report_done(jid, code, bytes(out_tail))
         self.log(f"[{time.strftime('%H:%M:%S')}] job {jid} "
                  f"{'CANCELLED' if cancelled else 'DONE'} exit {code} {ms}ms")
         self.metrics_write(force=True)
+        job["_lane_released"] = True
         with self._cond:
-            self.active -= 1
+            self.active = max(0, self.active - 1)
             urgent_waiting = self.active < self.RESERVE_AT
             self._cond.notify_all()
         if urgent_waiting:
@@ -424,89 +463,94 @@ class HelperEngine:
         submitted = 0; backoff = 0.5
         try:
             while True:
-                with self._cond:
-                    done_all = (max_jobs is not None
-                                and submitted >= max_jobs and self.active == 0)
-                    lanes_full = self.active >= self.LANES
-                    active = self.active
-                if done_all:
-                    break
-                if lanes_full or (max_jobs is not None
-                                  and submitted >= max_jobs):
+                try:
                     with self._cond:
-                        self._cond.wait(timeout=0.5)
-                    continue
-                self.import_pairing()
-                if not self.token():
-                    self.state = "no-token"
-                    if self._state_logged != self.state:
-                        self._state_logged = self.state
-                        self.log("no token — tap Connect in CORE (pairing file)")
-                    time.sleep(2); continue
-                if self.protocol == 0:
-                    self.negotiate()
-                self.state = "polling" if self.protocol == 2 else "legacy-polling"
-                urgent = active >= self.RESERVE_AT
-                if self.protocol == 2:
-                    self.m["longpolls"] += 1
-                    reply = self.send(
-                        f"shell pollwait {self.LONGPOLL_MS} "
-                        f"{'urgent' if urgent else 'any'}",
-                        timeout=self.LONGPOLL_MS / 1000 + 5, register=True)
-                else:
-                    self.m["polls"] += 1
-                    reply = self.send("shell poll", timeout=5)
-                with self._cond:
-                    woke = self._wake; self._wake = False
-                if reply is None:
-                    if woke:
-                        continue  # lane freed; re-poll in any mode now
-                    self.m["reconnects"] += 1; self.protocol = 0
-                    self.state = "bridge-down"
-                    self.log(f"[{time.strftime('%H:%M:%S')}] bridge "
-                             f"down/no token, retry {backoff:.1f}s")
-                    time.sleep(backoff + _random.uniform(0, 0.25))
-                    backoff = min(backoff * 2, 10); continue
-                backoff = 0.5
-                if reply.startswith("JOB2 "):
-                    parts = reply.split(" ")
-                    try:
-                        job = {"id": parts[1], "prio": int(parts[2]),
-                               "timeout": int(parts[3]),
-                               "label": _b64.b64decode(parts[4]).decode(
-                                   errors="replace"),
-                               "cmd": _b64.b64decode(parts[5]).decode()}
-                    except Exception:
-                        self.log("bad JOB2 line — skipped"); continue
-                elif reply.startswith("JOB "):
-                    jid = reply.split()[1]
-                    cmd = ""
-                    for d in self.candidates:
-                        cf = os.path.join(d, "cmd.txt")
-                        if os.path.isfile(cf):
-                            cmd = open(cf).read(); break
-                    job = {"id": jid, "prio": 2, "timeout": 300,
-                           "label": "legacy", "cmd": cmd}
-                elif reply == "NONE":
-                    if self.protocol == 1:
-                        time.sleep(0.3)  # fast-poll fallback, no 2s lag
-                    continue
-                elif reply.startswith("DENIED"):
-                    self.state = "denied-token-mismatch"
-                    if self._state_logged != self.state:
-                        self._state_logged = self.state
-                        self.log("DENIED token mismatch — tap Connect in CORE")
-                    self.import_pairing(force=True); time.sleep(5); continue
-                else:
-                    # UNKNOWN on hello-era server: drop to legacy once
+                        done_all = (max_jobs is not None
+                                    and submitted >= max_jobs and self.active == 0)
+                        lanes_full = self.active >= self.LANES
+                        active = self.active
+                    if done_all:
+                        break
+                    if lanes_full or (max_jobs is not None
+                                      and submitted >= max_jobs):
+                        with self._cond:
+                            self._cond.wait(timeout=0.5)
+                        continue
+                    self.import_pairing()
+                    if not self.token():
+                        self.state = "no-token"
+                        if self._state_logged != self.state:
+                            self._state_logged = self.state
+                            self.log("no token — tap Connect in CORE (pairing file)")
+                        time.sleep(2); continue
+                    if self.protocol == 0:
+                        self.negotiate()
+                    self.state = "polling" if self.protocol == 2 else "legacy-polling"
+                    urgent = active >= self.RESERVE_AT
                     if self.protocol == 2:
-                        self.protocol = 1; continue
-                    time.sleep(0.5); continue
-                with self._cond:
-                    self.active += 1
-                submitted += 1
-                pool.submit(self.run_job, job)
-                self.metrics_write()
+                        self.m["longpolls"] += 1
+                        reply = self.send(
+                            f"shell pollwait {self.LONGPOLL_MS} "
+                            f"{'urgent' if urgent else 'any'}",
+                            timeout=self.LONGPOLL_MS / 1000 + 5, register=True)
+                    else:
+                        self.m["polls"] += 1
+                        reply = self.send("shell poll", timeout=5)
+                    with self._cond:
+                        woke = self._wake; self._wake = False
+                    if reply is None:
+                        if woke:
+                            continue  # lane freed; re-poll in any mode now
+                        self.m["reconnects"] += 1; self.protocol = 0
+                        self.state = "bridge-down"
+                        self.log(f"[{time.strftime('%H:%M:%S')}] bridge "
+                                 f"down/no token, retry {backoff:.1f}s")
+                        time.sleep(backoff + _random.uniform(0, 0.25))
+                        backoff = min(backoff * 2, 10); continue
+                    backoff = 0.5
+                    if reply.startswith("JOB2 "):
+                        parts = reply.split(" ")
+                        try:
+                            job = {"id": parts[1], "prio": int(parts[2]),
+                                   "timeout": int(parts[3]),
+                                   "label": _b64.b64decode(parts[4]).decode(
+                                       errors="replace"),
+                                   "cmd": _b64.b64decode(parts[5]).decode()}
+                        except Exception:
+                            self.log("bad JOB2 line — skipped"); continue
+                    elif reply.startswith("JOB "):
+                        jid = reply.split()[1]
+                        cmd = ""
+                        for d in self.candidates:
+                            cf = os.path.join(d, "cmd.txt")
+                            if os.path.isfile(cf):
+                                cmd = open(cf).read(); break
+                        job = {"id": jid, "prio": 2, "timeout": 300,
+                               "label": "legacy", "cmd": cmd}
+                    elif reply == "NONE":
+                        if self.protocol == 1:
+                            time.sleep(0.3)  # fast-poll fallback, no 2s lag
+                        continue
+                    elif reply.startswith("DENIED"):
+                        self.state = "denied-token-mismatch"
+                        if self._state_logged != self.state:
+                            self._state_logged = self.state
+                            self.log("DENIED token mismatch — tap Connect in CORE")
+                        self.import_pairing(force=True); time.sleep(5); continue
+                    else:
+                        # UNKNOWN on hello-era server: drop to legacy once
+                        if self.protocol == 2:
+                            self.protocol = 1; continue
+                        time.sleep(0.5); continue
+                    with self._cond:
+                        self.active += 1
+                    submitted += 1
+                    pool.submit(self.run_job_safe, job)
+                    self.metrics_write()
+                except Exception as e:
+                    self.m["errors"] += 1
+                    self.log(f"helper loop ERROR {type(e).__name__}: {e} — continuing")
+                    time.sleep(1)
         finally:
             pool.shutdown(wait=True)
             self.metrics_write(force=True)
@@ -520,5 +564,15 @@ _eng = HelperEngine(_home, os.path.join(_home, ".secmon_token"),
      os.path.join(_home, "downloads/secmon-bridge")],
     os.path.join(_home, ".core-helper.lock"),
     os.path.join(_home, ".core-helper-metrics.json"))
-sys.exit(_eng.loop())
+while True:
+    try:
+        sys.exit(_eng.loop())  # 0 = already-running one owner, exit clean
+    except Exception as e:
+        print(f"helper supervisor restart: {type(e).__name__}: {e}", flush=True)
+        time.sleep(2)
+        _eng = HelperEngine(_home, os.path.join(_home, ".secmon_token"),
+            [os.path.join(_home, "storage/downloads/secmon-bridge"),
+             os.path.join(_home, "downloads/secmon-bridge")],
+            os.path.join(_home, ".core-helper.lock"),
+            os.path.join(_home, ".core-helper-metrics.json"))
 PYEOF

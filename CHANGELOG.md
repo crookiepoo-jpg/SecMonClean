@@ -1,3 +1,10 @@
+## v4.0.7 — bulletproof Bridge helper (pair core-tools v1.4.7)
+- Bridge server bind/accept retry with backoff (transient failure never kills Bridge for the session), queue cap 64, duplicate done/chunk-after-terminal ignored, denied/restarts/uptime metrics.
+- `shell proof`/`shell job <id>` + Exec `bridge proof|metrics`: server-nonce job echoed by helper = end-to-end queue proof, no arbitrary socket commands.
+- Helper engine (both copies identical): lane release in finally, done-report retries x3, loop-iteration exception guard, supervisor restart (already-running exits clean), errors/last-ok/uptime metrics, log rotation 1MB.
+- core-tools: `core bridge proof`, `core bridge doctor --proof`, lock/metrics pid + duplicate-helper checks, start retry x3 with wedged-kill between attempts.
+- Manual-only cam/connect, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.6 — Bluetooth debug/develop practice: row-expand fix + GATT explorer + advert builder
 - Row expand FIXED: selection moved to AppState (v4.0.5 local remember reset under live 1.5s advert refresh), explicit big Open/Close button per row, detail pinned at top of debugger so expansion is always visible.
 - GATT explorer (any row, explicit tap): read-only connect, discover all services, read every readable characteristic (cap 48), decode values (battery/appearance/PnP/HID/text/hex/LE ints), write/notify listed never touched, no bond, serial masked, 25s timeout.
