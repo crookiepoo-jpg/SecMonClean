@@ -1,3 +1,5 @@
+## v4.0.14 — CI fix: CellIdentity operatorAlphaLong/Short (was alphaLong/alphaShort, unresolved)
+
 ## v4.0.13 — full enumeration, every scan lane
 - Cody: all scans Bluetooth/BLE/Wi-Fi/LAN/any = full enumeration. Signal.fields carries every field each OS API exposes; digest row expand, raw BLE list, Exec `enum [ble|wifi|lan|cell|mdns|ssdp|tailnet|all]`, and RF snapshot JSON `enum[]` all render the same complete set. Digest caps removed (all Wi-Fi/cell/LAN rows, BLE top 200, SSDP/mDNS rows added to digest).
 - Wi-Fi: SSID/BSSID/vendor-OUI/RSSI/channel/frequency+band/width/center freqs/security decoded (auth+cipher+ESS)/raw capabilities/802.11 standard/802.11mc RTT/passpoint operator+venue/timestamp/distance.

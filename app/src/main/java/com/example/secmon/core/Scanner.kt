@@ -209,11 +209,11 @@ class Scanner(private val ctx: Context) {
                     else -> f += "identity" to id.toString()
                 } }
                 runCatching { if (Build.VERSION.SDK_INT >= 28 &&
-                    id.alphaLong?.isNotBlank() == true)
-                    f += "alpha_long" to id.alphaLong.toString() }
+                    id.operatorAlphaLong?.isNotBlank() == true)
+                    f += "alpha_long" to id.operatorAlphaLong.toString() }
                 runCatching { if (Build.VERSION.SDK_INT >= 28 &&
-                    id.alphaShort?.isNotBlank() == true)
-                    f += "alpha_short" to id.alphaShort.toString() }
+                    id.operatorAlphaShort?.isNotBlank() == true)
+                    f += "alpha_short" to id.operatorAlphaShort.toString() }
                 val ss = c.cellSignalStrength
                 f += "dbm" to "${ss.dbm}"
                 f += "asu" to "${ss.asuLevel}"; f += "level_0_4" to "${ss.level}"
