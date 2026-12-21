@@ -250,4 +250,21 @@ class PureLogicTest {
             tagKind = "iBeacon tag")), true, "NDEF tag uid=04…c3")
         assertEquals(3, lines.size); assertTrue(lines[0].startsWith("CORE-TAG"))
     }
+
+    @Test fun companionNoAdb418() {
+        assertEquals(0f, CompanionLogic.clamp01(-1.0)); assertEquals(1f, CompanionLogic.clamp01(2.0))
+        assertEquals(720 to 1600, CompanionLogic.scaled(1080, 2400))
+        assertEquals(800 to 600, CompanionLogic.scaled(800, 600))
+        assertEquals(0 to 0, CompanionLogic.scaled(0, 10))
+        assertTrue(CompanionLogic.durationMs("tap") > 0)
+        assertTrue(CompanionLogic.durationMs("longpress") > CompanionLogic.durationMs("tap"))
+        assertEquals(0L, CompanionLogic.durationMs("shell"))
+        assertTrue(CompanionLogic.globalAction("back") >= 0)
+        assertEquals(-1, CompanionLogic.globalAction("copy"))
+        assertTrue(CompanionLogic.nodeAction("copy") >= 0)
+        assertEquals(-1, CompanionLogic.nodeAction("rm"))
+        assertTrue(CompanionLogic.validCode("123456"))
+        assertFalse(CompanionLogic.validCode("12345")); assertFalse(CompanionLogic.validCode("abcdef"))
+        assertTrue(CompanionLogic.BASE.startsWith("http://127.0.0.1:"))
+    }
 }

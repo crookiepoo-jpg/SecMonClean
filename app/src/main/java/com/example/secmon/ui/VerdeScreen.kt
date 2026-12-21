@@ -16,6 +16,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.example.secmon.core.CamShareLogic
 import com.example.secmon.core.FloatCam
+import com.example.secmon.core.CompanionAccessibility
+import com.example.secmon.core.CompanionClient
+import com.example.secmon.core.CompanionService
+import com.example.secmon.core.CompanionState
+import com.example.secmon.core.CompanionStore
 import com.example.secmon.core.VerdeLogic
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -67,6 +72,57 @@ fun VerdeScreen(state: AppState) {
             BigButton(if (state.verdeBusy) "Working…" else "Connect",
                 { state.verdeConnect() }, Modifier.weight(1f))
             BigButton("Refresh", { state.verdeRefresh() }, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth()) {
+            var compCode by remember { mutableStateOf("") }
+            var compMsg by remember { mutableStateOf("") }
+            Text("TV display companion — no ADB", color = Mx.Phosphor,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("MediaProjection capture + accessibility TV-mouse input, " +
+                "loopback only. Paired: " +
+                (if (CompanionStore.paired(ctx)) "yes" else "no") +
+                " · Accessibility: " +
+                (if (CompanionAccessibility.enabled(ctx)) "on" else "OFF") +
+                " · Live: " + (if (CompanionState.live) "yes" else "no") +
+                ". Termux: tv-display companion-code, type 6 digits once. " +
+                "Consent dialog every session (Android-mandated).",
+                color = Mx.Dim, fontSize = 12.sp)
+            if (compMsg.isNotBlank())
+                Text(compMsg, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = compCode, onValueChange = { compCode = it.take(6) },
+                label = { Text("Pair code (6 digits)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("PAIR", {
+                    compMsg = "pairing…"
+                    Thread { val r = CompanionClient.pair(ctx, compCode)
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                            .post { compMsg = r; compCode = "" } }.start()
+                }, Modifier.weight(1f))
+                BigButton("ACCESSIBILITY", {
+                    ctx.startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("START COMPANION", {
+                    compMsg = if (!CompanionStore.paired(ctx))
+                        "VERDICT companion PENDING pair first. ERROR: tv-display companion-code"
+                    else if (!CompanionAccessibility.enabled(ctx))
+                        "VERDICT companion PENDING accessibility OFF. ERROR: tap ACCESSIBILITY, enable CORE companion"
+                    else { ctx.startActivity(android.content.Intent(ctx,
+                            CompanionActivity::class.java))
+                        "VERDICT companion starting — accept screen-share consent. ERROR: none yet" }
+                }, Modifier.weight(1f), filled = true)
+                BigButton("STOP", { compMsg = CompanionService.stop(ctx) },
+                    Modifier.weight(1f))
+            }
         }
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
