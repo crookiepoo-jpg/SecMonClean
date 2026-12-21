@@ -39,7 +39,8 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             KV("TV TCL (client)", "tailnet 100.80.21.46 / tv · ssh:8022 sshd:2222 · 2 Xbox / 4 TV household")
             KV("Router .1", "192.168.4.1 · eero gateway · UPnP/remote-admin OFF")
             KV("Xbox .24 + .30", "approved/mine · manual🔒 ID 100% · Xbox OS")
-            KV("Roku .161", "192.168.4.161 · streaming (SSDP Roku, not eero)")
+            KV("LR Roku .31", "192.168.4.31 · TCL Roku TV P103X · Roku OS 16.0.4 · AirPlay 377.40.00 · ECP limited · manual🔒")
+            KV("Party Room Roku .161", "192.168.4.161 · onn Roku TV C250X · Roku OS 16.0.4 · AirPlay 377.40.00 · manual🔒 (not eero)")
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
         if (seg == "mesh") {

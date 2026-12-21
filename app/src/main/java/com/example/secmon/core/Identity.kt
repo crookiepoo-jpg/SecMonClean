@@ -27,9 +27,11 @@ object IdentityLogic {
 
     /** Cody's manual identifications, seeded locked forever. */
     fun seeds(now: Long = System.currentTimeMillis()): Map<String, IdentityRecord> {
-        fun seed(ip: String, label: String, device: String, os: String) =
+        fun seed(ip: String, label: String, device: String, os: String,
+                 extra: Set<String> = emptySet()) =
             ip to IdentityRecord(ip, label, device, os, 100,
-                setOf("manual:Cody confirmed household device"), true, now, now, 1)
+                setOf("manual:Cody confirmed household device") + extra,
+                true, now, now, 1)
         return mapOf(
             seed("192.168.4.24", "Xbox 192.168.4.24", "Microsoft Xbox console", "Xbox OS"),
             seed("192.168.4.30", "Xbox 192.168.4.30", "Microsoft Xbox console", "Xbox OS"),
@@ -37,6 +39,16 @@ object IdentityLogic {
             seed("192.168.4.26", "Verde 192.168.4.26", "Verde server phone (Hotpepper)", "Android 14"),
             seed("192.168.4.23", "TV 192.168.4.23", "TCL BeyondTV5 (peer, untrusted LAN)", "Android TV 9"),
             seed("192.168.4.1", "Router 192.168.4.1", "eero gateway", "eeroOS (Linux)"),
+            // v4.0.16 Roku AirPlay TVs, confirmed by mDNS _airplay._tcp
+            // enumeration 2026-12-20 (model/manufacturer/srcvers only;
+            // deviceid/serial/pk never stored).
+            seed("192.168.4.31", "LR Roku 192.168.4.31",
+                "TCL Roku TV P103X (LR)", "Roku OS 16.0.4",
+                setOf("mDNS:_airplay._tcp", "AirPlay:srcvers 377.40.00",
+                    "ECP:8060 limited")),
+            seed("192.168.4.161", "Party Room Roku 192.168.4.161",
+                "onn Roku TV C250X (Party Room)", "Roku OS 16.0.4",
+                setOf("mDNS:_airplay._tcp", "AirPlay:srcvers 377.40.00")),
         )
     }
 
@@ -44,6 +56,8 @@ object IdentityLogic {
         val os: String, val conf: Int, val ev: String)
     private val RULES = listOf(
         Rule(listOf("xbox"), "Microsoft Xbox console", "Xbox OS", 92, "name/service:Xbox"),
+        Rule(listOf("p103x", "c250x"), "Roku TV (TCL/onn)", "Roku OS", 96,
+            "mDNS:AirPlay model"),
         Rule(listOf("roku"), "Roku TV/box", "Roku OS", 90, "SSDP/mDNS:Roku"),
         Rule(listOf("eero"), "eero gateway/extender", "eeroOS (Linux)", 90, "SSDP:eero"),
         Rule(listOf("tcl", "beyondtv", "android tv", "googlecast", "_googlecast"),
@@ -70,6 +84,18 @@ object IdentityLogic {
         "b8:27:eb" to "Raspberry Pi", "dc:a6:32" to "Raspberry Pi", "e4:5f:01" to "Raspberry Pi",
         "00:17:88" to "Philips Hue", "ec:fa:bc" to "Espressif ESP", "24:0a:c4" to "Espressif ESP",
         "d8:a0:1d" to "Roku", "b0:a7:37" to "Roku", "cc:6d:a0" to "Roku")
+
+    /** v4.0.16 known Roku AirPlay TVs by LAN IP (labels only). */
+    val KNOWN_ROKU = mapOf(
+        "192.168.4.31" to "LR · TCL Roku TV P103X",
+        "192.168.4.161" to "Party Room · onn Roku TV C250X")
+    fun knownRokuLabel(ip: String): String = KNOWN_ROKU[ip] ?: ""
+
+    /** mDNS TXT keys never stored/shown: device-unique identifiers. */
+    val SENSITIVE_TXT = setOf("deviceid", "serialnumber", "pk", "pi",
+        "psi", "gid", "fex")
+    fun safeTxt(txt: Map<String, String>): Map<String, String> =
+        txt.filterKeys { it.lowercase() !in SENSITIVE_TXT }
 
     fun evidenceOf(s: Signal): Set<String> {
         val t = "${s.label} ${s.detail} ${s.sensors}".lowercase()

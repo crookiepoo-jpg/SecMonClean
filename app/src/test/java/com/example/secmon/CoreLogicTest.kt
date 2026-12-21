@@ -1279,4 +1279,25 @@ class CoreLogicTest {
         assertEquals("core pro audit", ProArchLogic.shellCommand("audit"))
         assertEquals(null, ProArchLogic.shellCommand("audit; rm -rf /"))
     }
+
+    @Test fun rokuAirplay416() {
+        val seeds = IdentityLogic.seeds(1000)
+        assertTrue(seeds["192.168.4.31"]!!.manualLocked)
+        assertEquals(100, seeds["192.168.4.31"]!!.confidence)
+        assertTrue(seeds["192.168.4.31"]!!.device.contains("P103X"))
+        assertTrue(seeds["192.168.4.161"]!!.device.contains("C250X"))
+        assertTrue(seeds["192.168.4.161"]!!.label.contains("Party Room"))
+        assertTrue(IdentityLogic.knownRokuLabel("192.168.4.31").contains("LR"))
+        assertEquals("", IdentityLogic.knownRokuLabel("192.168.4.99"))
+        val safe = IdentityLogic.safeTxt(mapOf("model" to "P103X",
+            "deviceid" to "x", "serialNumber" to "y", "pk" to "z",
+            "srcvers" to "377.40.00"))
+        assertEquals(setOf("model", "srcvers"), safe.keys)
+        // Roku model beats generic AirPlay/Apple TV inference.
+        val sig = Signal("mdns:192.168.4.31:7000:_airplay._tcp", Source.MDNS,
+            "192.168.4.31", "LR _airplay._tcp model=P103X integrator=Roku")
+        val rec = IdentityLogic.merge(null, sig, 2000)
+        assertTrue(rec.device.contains("Roku"))
+        assertTrue(rec.confidence >= 96)
+    }
 }

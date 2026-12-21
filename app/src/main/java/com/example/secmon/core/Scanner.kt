@@ -1045,7 +1045,7 @@ class Scanner(private val ctx: Context) {
         if (mdnsStarted) return; mdnsStarted = true
         runCatching {
             val nsd = ctx.getSystemService(NsdManager::class.java) ?: return
-            listOf("_http._tcp", "_https._tcp", "_googlecast._tcp", "_airplay._tcp", "_raop._tcp", "_ssh._tcp", "_smb._tcp", "_ftp._tcp", "_ipp._tcp", "_printer._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp", "_spotify-connect._tcp", "_workstation._tcp", "_device-info._tcp", "_companion-link._tcp", "_hap._tcp", "_homekit._tcp", "_matter._tcp", "_amzn-wplay._tcp", "_androidtvremote2._tcp", "_viziocast._tcp").forEach { type ->
+            listOf("_http._tcp", "_https._tcp", "_googlecast._tcp", "_airplay._tcp", "_raop._tcp", "_ssh._tcp", "_smb._tcp", "_ftp._tcp", "_ipp._tcp", "_printer._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp", "_spotify-connect._tcp", "_workstation._tcp", "_device-info._tcp", "_companion-link._tcp", "_hap._tcp", "_homekit._tcp", "_matter._tcp", "_amzn-wplay._tcp", "_androidtvremote2._tcp", "_viziocast._tcp", "_roku-rcp._tcp").forEach { type ->
                 nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, object : NsdManager.DiscoveryListener {
                     override fun onDiscoveryStarted(t: String) {}
                     override fun onDiscoveryStopped(t: String) {}
@@ -1057,21 +1057,37 @@ class Scanner(private val ctx: Context) {
                             override fun onResolveFailed(i: NsdServiceInfo, e: Int) {}
                             override fun onServiceResolved(i: NsdServiceInfo) {
                                 val ip = i.host?.hostAddress ?: return
-                                val txt = runCatching { i.attributes.entries
-                                    .joinToString(", ") { e ->
-                                        e.key + "=" + runCatching {
-                                            String(e.value, Charsets.UTF_8) }
-                                            .getOrDefault("?") } }
-                                    .getOrDefault("")
+                                // v4.0.16 AirPlay enumeration: parse TXT,
+                                // redact device-unique keys, label known Rokus.
+                                val txtMap = runCatching { i.attributes.entries
+                                    .associate { e -> e.key to runCatching {
+                                        String(e.value, Charsets.UTF_8) }
+                                        .getOrDefault("?") } }
+                                    .getOrDefault(emptyMap())
+                                val safe = IdentityLogic.safeTxt(txtMap)
+                                val txt = safe.entries
+                                    .joinToString(", ") { e -> e.key + "=" + e.value }
+                                val known = IdentityLogic.knownRokuLabel(ip)
                                 synchronized(mdnsSeen) { mdnsSeen["mdns:$ip:${i.port}:${i.serviceType}"] = Signal(
                                     "mdns:$ip:${i.port}:${i.serviceType}", Source.MDNS, ip,
-                                    "${i.serviceName} · ${i.serviceType} :${i.port}", rssi = null, confidence = 88,
+                                    "${i.serviceName} · ${i.serviceType} :${i.port}" +
+                                        if (known.isNotBlank()) " · $known" else "",
+                                    rssi = null, confidence = 88,
+                                    approved = known.isNotBlank(),
                                     fields = listOf("ip" to ip,
                                         "service_name" to i.serviceName,
                                         "service_type" to i.serviceType,
                                         "port" to "${i.port}",
                                         "port_service" to EnumLogic.portService(i.port),
                                         "host" to (i.host?.hostName ?: ""),
+                                        "known_label" to known.ifBlank { "unknown" },
+                                        "airplay_model" to (safe["model"] ?: ""),
+                                        "airplay_manufacturer" to (safe["manufacturer"] ?: ""),
+                                        "airplay_integrator" to (safe["integrator"] ?: ""),
+                                        "airplay_srcvers" to (safe["srcvers"] ?: ""),
+                                        "airplay_fv" to (safe["fv"] ?: ""),
+                                        "airplay_protovers" to (safe["protovers"] ?: ""),
+                                        "airplay_features" to (safe["features"] ?: ""),
                                         "txt_records" to txt.ifBlank { "none" })) }
                             }
                         })

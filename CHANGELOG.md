@@ -1,3 +1,5 @@
+## v4.0.16 — Roku AirPlay identities: LR .31 TCL P103X + Party Room .161 onn C250X manual-locked seeds, mDNS _airplay/_raop/_roku-rcp enumeration fields (model/manufacturer/integrator/srcvers/fv/protovers, sensitive TXT keys redacted), Devices rows. IDs/labels/enumeration only — AirTunes technique is standalone airtunes-check. Manual-only, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
+
 ## v4.0.15 — CI fix: CellInfo timeStamp (was timestamp, unresolved); all enumeration API refs audited vs android-35 android.jar via javap — Wi-Fi ScanResult fields, cell identity/signal per RAT, BLE ScanResult/ScanRecord, BluetoothDevice/Class, NsdServiceInfo, DhcpInfo/WifiManager all verified present; only timestamp was wrong. Manual-only, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
 
 ## v4.0.14 — CI fix: CellIdentity operatorAlphaLong/Short (was alphaLong/alphaShort, unresolved)
