@@ -1,3 +1,6 @@
+## 4.0.19
+- Fix CI unit-test compile: ACTION_SELECT_ALL does not exist; select-all via ACTION_SET_SELECTION with 0..len args.
+
 ## v4.0.18 — no-ADB tv-display companion: MediaProjection capture FGS + AccessibilityService gesture/global/node input, loopback 127.0.0.1:8796 pair (tv-display companion-code)/frame JPEG q75 max1600 ~15fps/input poll. Verde tab card PAIR/ACCESSIBILITY/START/STOP. Consent dialog every session, accessibility once. Manual-only, no clipboard, token private never shown.
 ## v4.0.17 — CI fix only: identityConstantRefinementManualLocked used 192.168.4.161 as the unknown-climbing example, but v4.0.16 made .161 a manual-locked seed (100%, Roku OS 16.0.4), so confidence-climb/OS asserts failed in unit tests (run 173). Climb example moved to unknown 192.168.4.199; .161 seed assertions stay in rokuAirplay416. No app behavior change. Manual-only, no clipboard ISSUES, no repeat notifications, conceal/guard deferred.
 

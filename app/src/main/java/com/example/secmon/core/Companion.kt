@@ -31,7 +31,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** v4.0.18 no-ADB tv-display companion: MediaProjection capture +
+/** v4.0.19 no-ADB tv-display companion: MediaProjection capture +
  *  AccessibilityService input, loopback only to tv-display server
  *  (127.0.0.1:8796). Pair once with `tv-display companion-code`.
  *  Consent dialog every session is Android-mandated; accessibility
@@ -62,7 +62,7 @@ object CompanionLogic {
         "copy" -> AccessibilityNodeInfo.ACTION_COPY
         "cut" -> AccessibilityNodeInfo.ACTION_CUT
         "paste" -> AccessibilityNodeInfo.ACTION_PASTE
-        "select_all", "selectall" -> AccessibilityNodeInfo.ACTION_SELECT_ALL
+        "select_all", "selectall" -> AccessibilityNodeInfo.ACTION_SET_SELECTION
         else -> -1 }
     fun validCode(code: String): Boolean =
         code.length == 6 && code.all { it.isDigit() }
@@ -147,7 +147,15 @@ class CompanionAccessibility : AccessibilityService() {
             if (n >= 0) {
                 val node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     ?: rootInActiveWindow
-                node?.performAction(n)
+                if (n == AccessibilityNodeInfo.ACTION_SET_SELECTION) {
+                    val len = node?.text?.length ?: 0
+                    val args = android.os.Bundle().apply {
+                        putInt(AccessibilityNodeInfo
+                            .ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                        putInt(AccessibilityNodeInfo
+                            .ACTION_ARGUMENT_SELECTION_END_INT, len) }
+                    node?.performAction(n, args)
+                } else node?.performAction(n)
             }
             return
         }
