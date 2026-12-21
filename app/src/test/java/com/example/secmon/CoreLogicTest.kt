@@ -244,17 +244,18 @@ class CoreLogicTest {
         assertTrue(xb.device.contains("Xbox")); assertEquals("Xbox OS", xb.os)
         assertTrue(db["192.168.4.30"]!!.manualLocked)
         // Unknown climbs as evidence accumulates, never drops.
-        val s1 = Signal("lan:161", Source.LAN, "192.168.4.161", "host")
+        // (.161 is a manual-locked seed since v4.0.16 — use unknown .199.)
+        val s1 = Signal("lan:199", Source.LAN, "192.168.4.199", "host")
         db = IdentityLogic.updateAll(db, listOf(s1), 2000)
-        val c1 = db["192.168.4.161"]!!.confidence
-        val s2 = Signal("ssdp:161", Source.SSDP, "192.168.4.161", "Roku SSDP dhcp hostname roku")
+        val c1 = db["192.168.4.199"]!!.confidence
+        val s2 = Signal("ssdp:199", Source.SSDP, "192.168.4.199", "Roku SSDP dhcp hostname roku")
         db = IdentityLogic.updateAll(db, listOf(s2), 3000)
-        val r = db["192.168.4.161"]!!
+        val r = db["192.168.4.199"]!!
         assertTrue(r.confidence > c1); assertTrue(r.device.contains("Roku"))
         assertEquals("Roku OS", r.os); assertTrue(r.evidence.size >= 3)
         assertTrue(r.nextEvidence.isNotBlank())
         db = IdentityLogic.updateAll(db, listOf(s1), 4000)
-        assertTrue(db["192.168.4.161"]!!.confidence >= r.confidence)
+        assertTrue(db["192.168.4.199"]!!.confidence >= r.confidence)
         // BLE HID + OUI inference.
         val ble = IdentityLogic.merge(null,
             Signal("ble:1", Source.BLE, "Platco PR1", "hid 1812 microsoft"), 5000)
@@ -263,7 +264,7 @@ class CoreLogicTest {
         val back = IdentityLogic.decode(IdentityLogic.encode(db))
         assertEquals(db.size, back.size)
         assertTrue(back["192.168.4.24"]!!.manualLocked)
-        assertEquals(r.evidence, back["192.168.4.161"]!!.evidence)
+        assertEquals(r.evidence, back["192.168.4.199"]!!.evidence)
     }
 
     @Test fun selfAdbProxyLogic() {
