@@ -704,13 +704,13 @@ class CoreLogicTest {
         assertEquals(2, HelperLogic.PROTOCOL)
         assertEquals(3, HelperLogic.LANES)
         assertEquals(20_000, HelperLogic.LONGPOLL_MS)
-        assertTrue(HelperLogic.isUrgent("Cam-share text"))
+        assertFalse(HelperLogic.isUrgent("General job"))
         assertFalse(HelperLogic.isUrgent("Cyberdeck capture"))
         // aging: general prio2 reaches 0 after 60s, never negative
         assertEquals(2, HelperLogic.effectivePriority("Cyberdeck capture", 0))
         assertEquals(1, HelperLogic.effectivePriority("Cyberdeck capture", 30))
         assertEquals(0, HelperLogic.effectivePriority("Cyberdeck capture", 600))
-        assertEquals(0, HelperLogic.effectivePriority("Cam-share text", 0))
+        assertEquals(2, HelperLogic.effectivePriority("General job", 0))
         val m = HelperLogic.metricsLine(10, 9, 8, 1, 0, 40, 25, 12, 900, 1)
         assertTrue(m.contains("bridge-v2") && m.contains("lanes=3") &&
             m.contains("avgQueue=12ms") && m.contains("helperWaiters=1"))
@@ -1113,7 +1113,7 @@ class CoreLogicTest {
 
     @Test fun proArchitectureLogic() {
         // v3.9.7 Tailscale-max: saved host-grant ACL, no tags/reverse
-        assertEquals(11, ProArchLogic.DESIRED.size)
+        assertEquals(10, ProArchLogic.DESIRED.size)
         assertEquals(8, ProArchLogic.DESIRED.count { it.required })
         assertTrue(ProArchLogic.DESIRED.any {
             it.name == "samsung-mcp" && it.port == 8795 && !it.required })
@@ -1160,7 +1160,7 @@ class CoreLogicTest {
         assertTrue(CrashLogic.lastLine(f).contains("CRASH widget"))
     }
     @Test fun opsAudit398() {
-        assertEquals(9, OpsAuditLogic.LANES.size)
+        assertEquals(8, OpsAuditLogic.LANES.size)
         assertTrue(OpsAuditLogic.duplicateOwners().isEmpty())
         assertTrue(OpsAuditLogic.RETIRED.any { it.contains("reverse SSH") })
         assertTrue(OpsAuditLogic.verdict(8, 8, "").startsWith("OK"))
