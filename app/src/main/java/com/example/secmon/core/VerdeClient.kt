@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  *  /health /api/login /status
  *  /security/events|ack|intrusion|lockdown|allowlist
  *  /power/status|optimize|rollback /update/status
- *  v4.0.20: verde cam removed — /camera/* is 410 Gone on the node;
+ *  v4.0.20: verde cam removed — the /camera endpoints are 410 Gone on the node;
  *  DVR is the camera source, verde is server/node only.
  *  v4.0.9: Verde Guard lane REMOVED (deferred). CHECK NODE is
  *  GET /health + GET /status over the tunnel — the old guard
