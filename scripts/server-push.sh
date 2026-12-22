@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# SERVER PUSH (ADB OFF): Samsung uploads update bundle via cam tunnel
-# 127.0.0.1:18788 ONLY (Tailscale SSH :8022 to verde tailnet; no LAN cam
+# SERVER PUSH (ADB OFF): Samsung uploads update bundle via node tunnel
+# 127.0.0.1:18788 ONLY (Tailscale SSH :8022 to verde tailnet; no LAN
 # path), node token, SHA-256 verified,
 # node swaps + restarts, Guard installs APK via PackageInstaller (verde tap
 # only if Android demands it). Rollback: bash server-push.sh --rollback
@@ -10,7 +10,7 @@ D=~/downloads; LAN=192.168.4.26; BASE=http://127.0.0.1:18788
 [ -f ~/.oldphone-node.env ] && { set -a; . ~/.oldphone-node.env; set +a; }
 [ -n "${NODE_TOKEN:-}" ] || { echo "FAIL: NODE_TOKEN missing in ~/.oldphone-node.env"; exit 1; }
 OUT=$(curl -s --connect-timeout 3 -m 6 -H "X-Node-Token: $NODE_TOKEN" $BASE/update/status 2>/dev/null)
-case "$OUT" in *server_push*) echo "Server-push via cam tunnel: $BASE"; echo "$OUT";; *) echo "FAIL: cam tunnel /update/status unreachable - run core cam restart (Tailscale SSH :8022), retry"; exit 1;; esac
+case "$OUT" in *server_push*) echo "Server-push via node tunnel: $BASE"; echo "$OUT";; *) echo "FAIL: node tunnel /update/status unreachable - run core repair (Tailscale SSH :8022), retry"; exit 1;; esac
 if [ "${1:-}" = "--rollback" ]; then
   curl -s --connect-timeout 3 -m 10 -X POST $BASE/update/rollback -H "X-Node-Token: $NODE_TOKEN" -H "Content-Type: application/json" -d '{}'; echo
   echo "Rollback sent. Watch: curl -H \"X-Node-Token: \$NODE_TOKEN\" $BASE/update/status"; exit 0
@@ -55,4 +55,4 @@ done
 if timeout 3 bash -c "exec 3<>/dev/tcp/$LAN/5555" 2>/dev/null; then
   echo "WARN: verde ADB :5555 still OPEN. Turn Wireless debugging OFF on verde (server push needs no ADB)."
 else echo "ADB-off verified: verde :5555 closed ✓"; fi
-H=$(curl -s --connect-timeout 3 -m 6 $BASE/health 2>/dev/null); echo "health cam-tunnel 127.0.0.1:18788: ${H:-none}"
+H=$(curl -s --connect-timeout 3 -m 6 $BASE/health 2>/dev/null); echo "health node-tunnel 127.0.0.1:18788: ${H:-none}"

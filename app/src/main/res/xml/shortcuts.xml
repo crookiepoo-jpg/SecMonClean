@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="float_verde_cam" android:enabled="true"
-        android:icon="@android:drawable/ic_menu_camera"
-        android:shortcutShortLabel="@string/shortcut_float_cam"
-        android:shortcutLongLabel="@string/shortcut_float_cam_long">
+    <shortcut android:shortcutId="status_float" android:enabled="true"
+        android:icon="@android:drawable/ic_menu_info_details"
+        android:shortcutShortLabel="@string/shortcut_status_float"
+        android:shortcutLongLabel="@string/shortcut_status_float_long">
         <intent android:action="android.intent.action.VIEW"
             android:targetPackage="com.example.secmon"
             android:targetClass="com.example.secmon.ui.MainActivity"
-            android:data="core://float" />
+            android:data="core://status" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
 </shortcuts>

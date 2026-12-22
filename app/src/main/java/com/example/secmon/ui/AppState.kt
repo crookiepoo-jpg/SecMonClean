@@ -88,7 +88,7 @@ class AppState(ctxIn: Context) {
     var meshVerdeAdb by mutableStateOf<Boolean?>(null)
     var meshTvAdb by mutableStateOf<Boolean?>(null)
     // Mesh upgrade v2.3.2: shield/gate removed — direct tailnet paths.
-    var meshCamTunnel by mutableStateOf<Boolean?>(null)
+    var meshNodeTunnel by mutableStateOf<Boolean?>(null)
     var meshVerdeSsh by mutableStateOf<Boolean?>(null)
     var meshTvSsh by mutableStateOf<Boolean?>(null)
     var meshTvAgent by mutableStateOf<Boolean?>(null)
@@ -134,20 +134,7 @@ class AppState(ctxIn: Context) {
     var packetPaused by mutableStateOf(false)
     var packetFeedback by mutableStateOf("")
     var hashcatFeedback by mutableStateOf("")
-    var camShareFeedback by mutableStateOf("")
-    var camShareBusy by mutableStateOf(false)
-    private var camShareCancelled = false
-    // v3.7.1: number + last link kept in AppState (survive tab switch,
-    // in-memory only, never persisted/shown/logged) for Copy/Share/
-    // Messages-again fallback when the first text attempt fails.
-    var camShareNumber by mutableStateOf("")
-    var camShareLinkReady by mutableStateOf(false)
-    var camShareLinkPublic by mutableStateOf(false)
-    private var lastCamShareLink: String? = null
-    private var camShareLinkAt = 0L
-    private var camSharePrewarming = false
-    private var camSharePrewarmAt = 0L
-    private var pendingCamShareText = ""
+    // v4.0.20: cam-share state removed (verde cam gone, DVR is camera source)
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
@@ -299,10 +286,10 @@ class AppState(ctxIn: Context) {
             verdeState = runCatching { verde.connect(token) }
                 .getOrElse { VerdeState("CONNECT FAILED", "", it.message ?: "failed") }
             verdeBusy = false; store.log("verde", verdeState.phase + " " + verdeState.base)
-            // v3.9.7 MANUAL ONLY: cam down never auto-repairs/retries.
+            // v3.9.7 MANUAL ONLY: node down never auto-repairs/retries.
             if (verdeState.phase != "LIVE") {
                 verdeState = verdeState.copy(banner =
-                    com.example.secmon.core.ManualLoopsLogic.CAM_DOWN_HINT)
+                    com.example.secmon.core.ManualLoopsLogic.NODE_DOWN_HINT)
             }
         }
     }
@@ -337,14 +324,15 @@ class AppState(ctxIn: Context) {
         coreScope.launch {
             val r = runCatching { verde.checkNode() }.getOrNull()
             verdeState = verdeState.copy(banner =
-                r?.body ?: "CHECK NODE FAILED — no route, tap Connect / core cam restart")
+                r?.body ?: "CHECK NODE FAILED — no route, tap Connect / Node repair")
             verdeBusy = false; store.log("verde", verdeState.banner)
             actionFeedback = verdeState.banner; toast(verdeState.banner)
             if (r != null && r.code == 200) verdeRefresh()
         }
     }
-    /** v4.0.9 RESTART NODE: Bridge `core cam restart` (Tailscale
-     *  SSH lane), manual one pass, no guard command. */
+    /** v4.0.9 RESTART NODE: Bridge node restart over the Tailscale
+     *  SSH lane (legacy ops alias `core cam restart` kept until
+     *  core-tools renames it), manual one pass, no guard command. */
     fun verdeRestartNode(): String {
         val out = enqueueRemedy("core cam restart || ~/bin/core cam restart",
             "Restart node (manual)")
@@ -379,11 +367,11 @@ class AppState(ctxIn: Context) {
             }
             val (probes, wan) = mesh
             meshVerdeAdb = probes[0]; meshTvAdb = probes[1]
-            meshCamTunnel = probes[2]; meshVerdeSsh = probes[3]
+            meshNodeTunnel = probes[2]; meshVerdeSsh = probes[3]
             meshTvSsh = probes[4]; meshTvAgent = probes[5]; meshProxy = probes[6]
             if (wan.isNotBlank()) wanIp = wan
             meshCheckedAt = System.currentTimeMillis(); meshBusy = false
-            store.log("mesh", "camTunnel=$meshCamTunnel verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
+            store.log("mesh", "nodeTunnel=$meshNodeTunnel verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
                 "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
                 "wan=${wan.ifBlank { "?" }} shield=removed")
         }
@@ -513,7 +501,7 @@ class AppState(ctxIn: Context) {
                 val probes = listOf(
                     listOf("samsung", "TV receiver", "8787", "svc", "192.168.4.28", "100.68.211.98"),
                     listOf("samsung", "ADB", "5555", "bad", "192.168.4.28", "100.68.211.98"),
-                    listOf("verde", "cam-ssh tunnel", "18788", "cam", "127.0.0.1", "127.0.0.1"),
+                    listOf("verde", "node-ssh tunnel", "18788", "node", "127.0.0.1", "127.0.0.1"),
                     listOf("verde", "web", "8080", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "ADB", "5555", "bad", "192.168.4.26", "100.86.112.88"),
@@ -524,8 +512,8 @@ class AppState(ctxIn: Context) {
                 val found = mutableMapOf<String, MutableList<GuardFinding>>()
                 probes.forEach { pr ->
                     val port = pr[2].toInt()
-                    // cam: Samsung tunnel end ONLY, never verde LAN/tailnet
-                    val f = if (pr[3] == "cam")
+                    // node: Samsung tunnel end ONLY, never verde LAN/tailnet
+                    val f = if (pr[3] == "node")
                         MeshGuardLogic.portFinding(pr[1], port, "svc",
                             open("127.0.0.1", port), false)
                     else MeshGuardLogic.portFinding(pr[1], port, pr[3],
@@ -595,21 +583,21 @@ class AppState(ctxIn: Context) {
         helperFeedback = "Connect (manual, one pass): $a"
         return helperFeedback
     }
-    /** v3.3.0 Cam: ONE lane — helper runs `core cam restart`:
-     *  control/health/restart/watchdog ONLY over Tailscale SSH
-     *  :8022 to verde tailnet, stream via 127.0.0.1:18788 tunnel.
-     *  No LAN cam path, no ADB cam fallback. */
-    fun runCam(): String {
+    /** v4.0.20 Node: ONE lane — helper runs `core repair`:
+     *  node control/health/restart/watchdog ONLY over Tailscale SSH
+     *  :8022 to verde tailnet, node via 127.0.0.1:18788 tunnel.
+     *  Verde cam removed; DVR is the camera source. */
+    fun runNode(): String {
         // v3.9.7 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
-        val out = enqueueRemedy("core repair || ~/bin/core repair", "Cam repair (manual)")
-        helperFeedback = "Cam repair (manual, one pass): $out"
+        val out = enqueueRemedy("core repair || ~/bin/core repair", "Node repair (manual)")
+        helperFeedback = "Node repair (manual, one pass): $out"
         return helperFeedback
     }
-    /** v3.3.0 Push: server-push via cam tunnel 127.0.0.1:18788
+    /** v3.3.0 Push: server-push via node tunnel 127.0.0.1:18788
      *  (SHA verified by old push script); PENDING if script missing. */
     fun runPush(): String {
         // v4.0.1: Push = verde-node v1.5.0 bootstrap over Tailscale SSH
-        // (core node push installs payload + restarts node, then cam
+        // (core node push installs payload + restarts node, then node
         // tunnel). Old old push script required pre-v1.5 /update/status
         // on the RUNNING node + a script in ~/downloads — both dead ends
         // in screenshots. Manual one pass, no loop.
@@ -1060,15 +1048,13 @@ class AppState(ctxIn: Context) {
     private fun publishJob(m0: String, label: String = "") {
         // v3.7.1 routed feedback: only the owning card updates, so a
         // concurrent auto-repair/mesh job can no longer overwrite the
-        // cam-share/hashcat/deck result Cody is waiting on.
-        // cam-share token/link never shown unnecessarily in CORE/logs
+        // hashcat/deck result Cody is waiting on. Secrets redacted.
         val m = if (HelperLogic.feedbackRoute(label) == "deck")
             com.example.secmon.core.CyberdeckLogic
-                .normalizeDeckFeedback(CamShareLogic.redact(m0))
-            else CamShareLogic.redact(m0)
+                .normalizeDeckFeedback(IssuesLogic.redact(m0))
+            else IssuesLogic.redact(m0)
         actionFeedback = m; remedyFeedback = m; execFeedback = m
         when (HelperLogic.feedbackRoute(label)) {
-            "camshare" -> camShareFeedback = m
             "hashcat" -> hashcatFeedback = m
             "deck" -> deckFeedback = m
             "guard" -> { guardFeedback = m; meshFeedback = m }
@@ -1095,7 +1081,7 @@ class AppState(ctxIn: Context) {
             return line
         }
         // v3.9.7: explicit tap = start helper if dead (user-initiated,
-        // throttled, no loop; cam/connect manual-only unchanged).
+        // throttled, no loop; node/connect manual-only unchanged).
         ensureHelperForJob()
         val job = bridge.enqueue(cmd, label)
         val out = HelperLogic.jobLine(label, job.id, "QUEUED", null, "", 0)
@@ -1114,10 +1100,7 @@ class AppState(ctxIn: Context) {
                     HelperLogic.queueTimeoutFor(label))
                 val waited = (now - j.queuedAt) / 1000
                 val m = HelperLogic.jobLine(label, j.id, phase, j.exit,
-                    j.output, waited, cap) +
-                    if (phase == "RUNNING" && (label.startsWith("Cam-share") ||
-                        label.startsWith("Cam website")))
-                        " · " + CamShareLogic.progressLine(waited) else ""
+                    j.output, waited, cap)
                 // publish on real change (phase/streamed tail), else
                 // 5s countdown refresh — no 1s recompose churn
                 if (m != lastLine && (phase != lastPhase ||
@@ -1128,14 +1111,14 @@ class AppState(ctxIn: Context) {
                     publishJob(m, label); lastLine = m; lastPublish = now
                 }
                 if (HelperLogic.isTerminal(phase)) {
-                    store.log("remedy", CamShareLogic.redact(m))
+                    store.log("remedy", IssuesLogic.redact(m))
                     remedyWatchers.remove(job.id)
                     if (phase == "DONE") meshCheck(force = true)
-                    // v3.9.2 cam auto-repair NEVER copies/toasts ISSUES:
-                    // evidence v3.7.4 cam auto-repair copied. Silent
+                    // v3.9.2 node auto-repair NEVER copies/toasts ISSUES:
+                    // evidence v3.7.4 auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
                     // filtered by core-tools v1.2.5 clip-guard.
-                    val silentAuto = label == "Cam auto-repair" || label == "Cam repair (manual)"
+                    val silentAuto = label == "Node auto-repair" || label == "Node repair (manual)"
                     if (!silentAuto) toast(HelperLogic.toastLine(label, phase))
                     if (onDone == null && !silentAuto)
                         copyIssues("core", label, listOf(m),
@@ -1262,7 +1245,7 @@ class AppState(ctxIn: Context) {
         meshCheck(force = true)
         val lines = HelperLogic.doctorLines(bridge.running,
             bridge.helperLastSeen, System.currentTimeMillis(),
-            meshCamTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent,
+            meshNodeTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent,
             aliveOverride = bridge.isHelperAlive())
         helperFeedback = lines.joinToString("\n")
         copyIssues("bridge", "doctor", lines)
@@ -1271,7 +1254,7 @@ class AppState(ctxIn: Context) {
     }
     fun bridgeDeviceLines(): List<String> = HelperLogic.deviceLines(
         bridge.running && bridge.isHelperAlive(),
-        meshCamTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent)
+        meshNodeTunnel, meshVerdeSsh, meshTvSsh, meshTvAgent)
     /** ADB flag only (v3.3.0): open ADB is reported, never
      *  auto-disabled. It is left running. */
     fun adbFlagLine(name: String): String =
@@ -1286,10 +1269,10 @@ class AppState(ctxIn: Context) {
             "investigate" -> enqueueRemedy(
                 "command -v hub >/dev/null && hub investigate || echo 'hub CLI not installed in Termux — install HUB, then retry'", "Investigate")
             "mesh-verify" -> { meshCheck(force = true)
-                "mesh verify running: cam tunnel 127.0.0.1:18788 · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
+                "mesh verify running: node tunnel 127.0.0.1:18788 · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
             "server-push" -> enqueueRemedy(
-                "core node status; core cam status", "Server-push status")
-            "stream" -> { verdeConnect(); "verde stream connecting via cam tunnel 127.0.0.1:18788 — camera in Verde tab" }
+                "core node status", "Server-push status")
+            "stream" -> { verdeConnect(); "verde node connecting via node tunnel 127.0.0.1:18788 — Node/Intrusion in Verde tab (DVR is camera source)" }
             "report" -> { generateExecutiveReport(); "executive report generated below" }
             "mesh-proxy-start" -> enqueueRemedy(
                 "mesh proxy start 2>/dev/null || bash ~/downloads/mesh-upgrade/mesh-upgrade.sh proxy start || echo 'mesh-upgrade not installed — unzip mesh-upgrade-v1.0.0.zip, run install'", "Mesh proxy start")
@@ -1330,315 +1313,6 @@ class AppState(ctxIn: Context) {
         store.log("hashcat", "$action: $out")
         return out
     }
-    /** v3.7.1 Cam-share SMS link + dashboard: queue Termux
-     *  `cam-share` via Bridge, watched, stored ISSUES (manual copy only) (token
-     *  redacted). Widget only, consent-first analytics, Funnel honest. */
-    private fun copyCamLink(link: String) {
-        runCatching {
-            val cm = appCtx.getSystemService(
-                android.content.ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                "cam-share link", link)) }
-    }
-    /** Open Messages prefilled (CORE foreground). Returns opened.
-     *  CORE cannot send SMS itself — verdict always says tap SEND. */
-    fun openCamShareMessages(number: String = camShareNumber): Boolean {
-        val link = lastCamShareLink
-        if (link != null && (!camShareLinkPublic ||
-                !CamShareLogic.isPublicHttpsLink(link))) {
-            // v4.0.8: never text a local link, even via Messages again.
-            lastCamShareLink = null; camShareLinkReady = false
-            camShareLinkPublic = false
-            camShareFeedback = "NOT SENT — link was local/not public-verified, " +
-                "cleared. Tap Public HTTPS check, then Text link."
-            actionFeedback = camShareFeedback; toast(camShareFeedback)
-            return false
-        }
-        if (link == null) {
-            camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
-            toast(camShareFeedback); return false
-        }
-        if (!CamShareLogic.phoneValid(number)) {
-            camShareFeedback = "PENDING enter her number first (digits, optional +), then Messages again"
-            toast(camShareFeedback); return false
-        }
-        camShareNumber = number
-        val sms = android.content.Intent(
-            android.content.Intent.ACTION_SENDTO,
-            android.net.Uri.parse("smsto:" + CamShareLogic.phoneDigits(number)))
-            .putExtra("sms_body", CamShareLogic.smsBody(link))
-            .putExtra(android.content.Intent.EXTRA_TEXT,
-                CamShareLogic.smsBody(link))
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opened = runCatching { appCtx.startActivity(sms); true }
-            .getOrDefault(false)
-        copyCamLink(link)  // clipboard LAST, fallback if Messages fails
-        camShareFeedback = if (opened)
-            "TEXT READY — Messages opened prefilled: tap SEND (not sent yet) · link also copied as fallback"
-            else "NOT SENT — Messages did not open; link copied — paste into Messages, or tap Share link"
-        actionFeedback = camShareFeedback; toast(camShareFeedback)
-        lastIssues = IssuesLogic.build("core", "cam-share text",
-            listOf(camShareFeedback), if (opened) 0 else 2)
-        return opened
-    }
-    fun copyLastCamShareLink(): String {
-        val link = lastCamShareLink
-        camShareFeedback = if (link == null)
-            "PENDING no cam-share link yet — tap Text link or Create link first"
-            else if (!camShareLinkPublic ||
-                !CamShareLogic.isPublicHttpsLink(link)) {
-                lastCamShareLink = null; camShareLinkReady = false
-                camShareLinkPublic = false
-                "NOT COPIED — link was local/not public-verified, cleared. " +
-                    "Tap Public HTTPS check, then Text link."
-            } else { copyCamLink(link)
-                "OK PUBLIC-VERIFIED link copied (hidden here) — paste into Messages" }
-        actionFeedback = camShareFeedback; toast(camShareFeedback)
-        return camShareFeedback
-    }
-    fun shareLastCamShareLink(): String {
-        val link = lastCamShareLink
-        if (link != null && (!camShareLinkPublic ||
-                !CamShareLogic.isPublicHttpsLink(link))) {
-            lastCamShareLink = null; camShareLinkReady = false
-            camShareLinkPublic = false
-            camShareFeedback = "NOT SENT — link was local/not public-verified, " +
-                "cleared. Tap Public HTTPS check, then Text link."
-            actionFeedback = camShareFeedback; toast(camShareFeedback)
-            return camShareFeedback
-        }
-        if (link == null) {
-            camShareFeedback = "PENDING no cam-share link yet — tap Text link or Create link first"
-            toast(camShareFeedback); return camShareFeedback
-        }
-        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(android.content.Intent.EXTRA_TEXT,
-                CamShareLogic.smsBody(link))
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val chooser = android.content.Intent.createChooser(send, "Share verde cam link")
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opened = runCatching { appCtx.startActivity(chooser); true }
-            .getOrDefault(false)
-        copyCamLink(link)
-        camShareFeedback = if (opened)
-            "SHARE READY — pick Messages/her contact in the share sheet, then tap SEND · link also copied"
-            else "NOT SENT — share sheet did not open; link copied — paste into Messages"
-        actionFeedback = camShareFeedback; toast(camShareFeedback)
-        lastIssues = IssuesLogic.build("core", "cam-share share",
-            listOf(camShareFeedback), if (opened) 0 else 2)
-        return camShareFeedback
-    }
-    /** v3.9.2: Cancel a hung cam-share job — verdict now, not at cap. */
-    fun cancelCamShare(): String {
-        val job = bridge.jobs.firstOrNull {
-            it.label.startsWith("Cam-share") &&
-                (it.state == "running" || it.state == "queued") }
-        camShareCancelled = true; camShareBusy = false
-        camSharePrewarming = false; pendingCamShareText = ""
-        camShareFeedback = if (job != null) {
-            bridge.cancel(job.id)
-            "CANCELLED cam-share ${job.id} — NOT SENT. Tap Text link to retry " +
-                "(hard cap ${CamShareLogic.TIMEOUT_SEC}s)."
-        } else "CANCELLED — no cam-share job running; NOT SENT."
-        actionFeedback = camShareFeedback; toast(camShareFeedback)
-        copyIssues("core", "cam-share cancel", listOf(camShareFeedback), 2)
-        return camShareFeedback
-    }
-    /** v3.9.2 auto-heal helper BEFORE cam-share: evidence was helper
-     *  not polling (QUEUED 21s/45s stale). Force-restart helper via
-     *  RUN_COMMAND + pairing, bypassing the 20s auto-connect throttle,
-     *  so the job is picked up in seconds — no manual core bridge repair. */
-    fun healHelperForCamShare(): Boolean {
-        // v3.9.7 MANUAL ONLY: no auto-heal; report alive, user taps Connect.
-        if (!bridge.running) { bridge.start(); store.bridgeOn = true }
-        return bridge.isHelperAlive()
-    }
-    /** v3.9.2 prewarm: opening Verde silently creates+verifies the
-     *  public link in background, so Text link is one tap / instant.
-     *  Guarded: fresh link or recent prewarm = no job, no pileup. */
-    fun prewarmCamShare(): String {
-        // v3.9.7 MANUAL ONLY: prewarm loop disabled; Text link is explicit.
-        return "prewarm off (manual only)"
-    }
-    fun queueCamShare(action: String, number: String = "",
-                      hours: Int = CamShareLogic.DEFAULT_HOURS,
-                      deviceId: String = ""): String {
-        // One tap while prewarming: remember number, Messages opens
-        // automatically the second the link verdict lands.
-        if (camShareBusy && camSharePrewarming && action == "text" &&
-            CamShareLogic.phoneValid(number)) {
-            pendingCamShareText = CamShareLogic.phoneDigits(number)
-            camShareNumber = number
-            camShareFeedback = "▶ Link warming — Messages will open " +
-                "automatically, then tap SEND"
-            toast(camShareFeedback); return camShareFeedback
-        }
-        if (camShareBusy) {
-            camShareFeedback = "▶ Cam-share already running — wait for " +
-                "the verdict above the buttons, then tap again (not queued twice)"
-            toast(camShareFeedback); return camShareFeedback
-        }
-        // Instant path: prewarmed public link fresh = Messages NOW,
-        // zero queue, zero ssh. This is the normal one-tap flow.
-        if (action == "text" && CamShareLogic.phoneValid(number) &&
-            camShareLinkPublic && lastCamShareLink != null &&
-            System.currentTimeMillis() - camShareLinkAt < 10 * 60_000L) {
-            camShareNumber = number
-            openCamShareMessages(CamShareLogic.phoneDigits(number))
-            camShareFeedback = camShareFeedback + " · prewarmed link, instant"
-            actionFeedback = camShareFeedback
-            return camShareFeedback
-        }
-        if (action == "text" && !CamShareLogic.phoneValid(number)) {
-            camShareFeedback = "NOT SENT — enter her number first (digits, optional +), then Text link"
-            toast(camShareFeedback); return camShareFeedback
-        }
-        if (action == "revoke-device" && !CamShareLogic.deviceValid(deviceId)) {
-            camShareFeedback = "PENDING cam-share: tap Dashboard first, then Revoke on a device row"
-            toast(camShareFeedback); return camShareFeedback
-        }
-        if (number.isNotBlank()) camShareNumber = number
-        healHelperForCamShare()
-        camShareBusy = true
-        camShareFeedback = "▶ Cam-share $action running on verde…"
-        actionFeedback = camShareFeedback
-        val cmd = CamShareLogic.command(action, number, hours, deviceId)
-        val digits = CamShareLogic.phoneDigits(number)
-        // v3.7.1: real link arrives ONCE on CAM_SHARE_RESULT (human
-        // lines redacted; /s/REDACTED never accepted). CORE foreground
-        // opens Messages; Copy/Share/Messages-again fallback kept.
-        // Public gate: never text a local/tailnet link. Clipboard:
-        // link LAST, ISSUES stored only, never overwriting the link.
-        camShareCancelled = false
-        val out = enqueueRemedy(cmd, "Cam-share $action") { raw, done ->
-            camShareBusy = false; camSharePrewarming = false
-            if (camShareCancelled) return@enqueueRemedy
-            val link = CamShareLogic.extractLink(raw)
-            val pub = CamShareLogic.publicVerified(raw)
-            val route = CamShareLogic.publicRoute(raw)
-            if (link != null) {
-                lastCamShareLink = link; camShareLinkAt =
-                    System.currentTimeMillis()
-                camShareLinkReady = true; camShareLinkPublic = pub
-            }
-            if (action == "revoke" || action == "stop") {
-                lastCamShareLink = null
-                camShareLinkReady = false; camShareLinkPublic = false
-            }
-            when {
-                action == "text" && link != null && pub -> {
-                    // done may be false if remote rc!=0 despite a
-                    // verified link — link truth wins, still text it.
-                    openCamShareMessages(digits)
-                    camShareFeedback = camShareFeedback +
-                        " · public-verified route=$route"
-                    actionFeedback = camShareFeedback
-                }
-                action == "text" && link != null && !pub -> {
-                    lastCamShareLink = null; camShareLinkReady = false
-                    camShareLinkPublic = false
-                    camShareFeedback = "NOT SENT — public HTTPS not verified (route=$route), " +
-                        "link NOT texted/copied: off-LAN viewer could not open it. " +
-                        "Tap Public HTTPS check, then Text link again."
-                    actionFeedback = camShareFeedback; toast(camShareFeedback)
-                    lastIssues = IssuesLogic.build("core", "cam-share text",
-                        listOf(camShareFeedback), 2)
-                }
-                action == "text" && link == null -> {
-                    camShareFeedback = "NOT SENT — no link returned from verde. " +
-                        "Tap Public HTTPS check; if that fails run core repair, then Text link again."
-                    actionFeedback = camShareFeedback; toast(camShareFeedback)
-                    copyIssues("core", "cam-share text", listOf(camShareFeedback), 2)
-                }
-                (action == "create" || action == "auto") && link != null &&
-                    pendingCamShareText.isNotBlank() && pub -> {
-                    val num = pendingCamShareText; pendingCamShareText = ""
-                    openCamShareMessages(num)
-                    camShareFeedback = camShareFeedback +
-                        " · prewarmed, public-verified route=$route"
-                    actionFeedback = camShareFeedback
-                }
-                (action == "create" || action == "auto") && link != null -> {
-                    if (pub) copyCamLink(link) else {
-                        lastCamShareLink = null; camShareLinkReady = false
-                        camShareLinkPublic = false
-                    }
-                    camShareFeedback = (if (pub)
-                        "OK PUBLIC-VERIFIED route=$route link copied (hidden here) — tap Messages again or Share link to send it"
-                        else "NOT COPIED public NOT verified (route=$route) — local link cleared, never text it; Public HTTPS check first") +
-                        " · dashboard/revoke in this card"
-                    actionFeedback = camShareFeedback; toast(camShareFeedback)
-                    lastIssues = IssuesLogic.build("core", "cam-share $action",
-                        listOf(camShareFeedback), if (pub) 0 else 2)
-                }
-                action == "public" -> {
-                    camShareFeedback = if (pub)
-                        "OK PUBLIC-VERIFIED route=$route — viewer needs no LAN/tailnet. Now tap Text link."
-                        else "FAIL public HTTPS not verified (route=$route) — link would NOT open off-LAN. " +
-                            CamShareLogic.redact(HelperLogic.outputTail(raw, 2))
-                    actionFeedback = camShareFeedback; toast(camShareFeedback)
-                    copyIssues("core", "cam-share public", listOf(camShareFeedback),
-                        if (pub) 0 else 2)
-                }
-                action == "dashboard" -> {
-                    // Device + attempt stage/reason lines, no token/number.
-                    val keep = raw.lineSequence().filter {
-                        it.startsWith("CAM-SHARE DASHBOARD") ||
-                        it.startsWith("links active") ||
-                        it.startsWith("ACCESS ") || it.startsWith("DEVICE ") ||
-                        it.startsWith("ATTEMPT ") }.take(30)
-                    camShareFeedback = CamShareLogic.redact(
-                        keep.joinToString("\n").ifBlank {
-                            HelperLogic.jobLine("Cam-share dashboard", "",
-                                if (done) "DONE" else "FAILED", null, raw, 0) })
-                    copyIssues("core", "cam-share dashboard",
-                        listOf(camShareFeedback), if (done) 0 else 2)
-                }
-                else -> {
-                    camShareFeedback = CamShareLogic.redact(
-                        HelperLogic.jobLine("Cam-share $action", "",
-                            if (done) "DONE" else "FAILED", null, raw, 0))
-                    copyIssues("core", "cam-share $action",
-                        listOf(camShareFeedback), if (done) 0 else 2)
-                }
-            }
-        }
-        if (out.contains("already running")) camShareBusy = false
-        camShareFeedback = CamShareLogic.redact(out) +
-            if (action == "text") " · creating public link on verde, Messages opens when ready — then tap SEND"
-            else " · link/token hidden in CORE (clipboard/Messages only)"
-        lastIssues = IssuesLogic.build("core", "cam-share $action",
-            listOf(camShareFeedback))
-        store.log("cam-share", "$action: queued")
-        return camShareFeedback
-    }
-    /** Cam website button/lane: Bridge allowlist site/public/status
-     *  only (CamShareLogic.siteCommand); missing controller returns
-     *  honest PENDING naming cam-site-v1.2.2.zip. Feedback lands on
-     *  the cam-share card; ISSUES stored only, never clipboard. */
-    fun queueCamSite(action: String = "site"): String {
-        val cmd = CamShareLogic.siteCommand(action) ?: run {
-            val refused = "REFUSED cam-site $action — allowlist: " +
-                "cam-site site|public|status"
-            camShareFeedback = refused; actionFeedback = refused
-            toast(refused); return refused
-        }
-        healHelperForCamShare()
-        camShareFeedback = "▶ Cam website $action running via Bridge…"
-        actionFeedback = camShareFeedback
-        val out = enqueueRemedy(cmd, "Cam website $action") { raw, done ->
-            camShareFeedback = CamShareLogic.redact(
-                HelperLogic.jobLine("Cam website $action", "",
-                    if (done) "DONE" else "FAILED", null, raw, 0))
-            actionFeedback = camShareFeedback; toast(camShareFeedback)
-            copyIssues("core", "cam-site $action",
-                listOf(camShareFeedback), if (done) 0 else 2)
-        }
-        camShareFeedback = CamShareLogic.redact(out)
-        store.log("cam-site", "$action: queued")
-        return camShareFeedback
-    }
     fun queueTool(id: String): String {
         val out = when (id) {
             "scan" -> { updateScanning(true); runLive(); runGuardScan() }
@@ -1649,7 +1323,7 @@ class AppState(ctxIn: Context) {
             "bt" -> { classicScan(); packetLoopTick()
                 "bt: classic scan + Packet Lab loop (snoop import in Scan>Packet Lab)" }
             "hashcat" -> queueHashcat("status")
-            "cam-share" -> queueCamShare("dashboard")
+            "dvr" -> { verdeConnect(); "DVR is camera source — verde node connecting (Node/Intrusion in Verde tab)" }
             "cyberdeck" -> queueDeck("status")
             "caps" -> enqueueRemedy(
                 com.example.secmon.core.ConsolidatedLogic.command(
@@ -2034,32 +1708,6 @@ class AppState(ctxIn: Context) {
                         ProArchLogic.COMMANDS.joinToString(" · ")
                 else enqueueRemedy(shell, "Pro $arg")
             }
-            cmd == "cam" -> runCam()
-            cmd == "cam-share" || cmd == "share" ->
-                queueCamShare("dashboard")
-            cmd == "cam-share auto" -> queueCamShare("auto")
-            cmd == "cam-share create" -> queueCamShare("create")
-            cmd.startsWith("cam-share text ") ->
-                queueCamShare("text", cmd.removePrefix("cam-share text ").trim())
-            cmd == "cam-share status" -> queueCamShare("status")
-            cmd == "cam-share dashboard" -> queueCamShare("dashboard")
-            cmd == "cam-share public" -> queueCamShare("public")
-            cmd == "cam-share revoke" -> queueCamShare("revoke")
-            cmd.startsWith("cam-share revoke-device ") ->
-                queueCamShare("revoke-device", deviceId =
-                    cmd.removePrefix("cam-share revoke-device ").trim())
-            cmd == "cam-share log" -> queueCamShare("log")
-            cmd == "cam-share stop" -> queueCamShare("stop")
-            cmd == "cam-site" || cmd == "cam website" -> queueCamSite("site")
-            cmd == "cam-site site" -> queueCamSite("site")
-            cmd == "cam-site public" -> queueCamSite("public")
-            cmd == "cam-site status" -> queueCamSite("status")
-            cmd.startsWith("cam-site ") ->
-                "REFUSED $cmd — allowlist: cam-site site|public|status"
-            cmd == "float" || cmd == "cam float" ->
-                com.example.secmon.core.FloatCam.start(appCtx)
-            cmd == "float stop" || cmd == "cam float stop" ->
-                com.example.secmon.core.FloatCam.stop(appCtx)
             cmd == "status float" || cmd == "float status" ->
                 com.example.secmon.core.StatusFloat.start(appCtx)
             cmd == "status float stop" || cmd == "float status stop" ->
@@ -2191,15 +1839,16 @@ class AppState(ctxIn: Context) {
             cmd == "digest" || cmd == "status" -> HubDigest.summaryLine(signals,
                 HubDigest.rows(signals, verdeState.phase == "LIVE", meshVerdeAdb, meshTvAdb,
                     bridge.running, wanIp))
-            cmd == "verde" || cmd == "verde connect" -> { verdeConnect(); "verde cam connecting via tunnel 127.0.0.1:18788 (Tailscale SSH :8022)…" }
+            cmd == "verde" || cmd == "verde connect" -> { verdeConnect(); "verde node connecting via tunnel 127.0.0.1:18788 (Tailscale SSH :8022)…" }
+            cmd == "verde node" || cmd == "node repair" -> runNode()
             cmd == "ports" ->
                 com.example.secmon.core.Ports.mapLine() + "\n" +
-                com.example.secmon.core.Ports.CAM_ROUTE
+                com.example.secmon.core.Ports.NODE_ROUTE
             cmd == "verde check" -> { verdeCheckNode(); "CHECK NODE sent (/health + /status)" }
             cmd == "verde restart" -> verdeRestartNode()
             cmd == "mesh" || cmd == "mesh check" -> { meshCheck(force = true);
-                "mesh check running: cam tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
-            cmd == "help" -> "scan|contain|connect|push|ftp|bt|caps|issues|doctor (core prefix optional) · ports · cam · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|metadata|vpn|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · cam-share auto|create|text <number>|status|dashboard|public|revoke|revoke-device <id>|log|stop · cam-site site|public|status · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
+                "mesh check running: node tunnel · verde ssh/web · TV ssh · receiver/proxy/bridge · LAN ADB" }
+            cmd == "help" -> "scan|contain|connect|push|ftp|bt|caps|issues|doctor (core prefix optional) · ports · verde node · aliases: exec report · conn status · pipe <id> · mesh check|proxy start|upgrade · scope <host> · digest · status · verde connect|check|restart · mesh check · approve mine · approve mine all · approved list · approved clear · setup · layout reset · pentest · ble scan · ble export · tag scan · tag export · beacon on|off|status · bt classic|debug|export · platco probe · packetlab status|loop|pause|export|clear · deck status|metadata|vpn|capture [sec]|nmap discover|services|udp|os|hashcat|install|summary · mesh-guard status|scan|contain|verify · live · verde-live · verde-optimize · shellwatch status|scan|watch|contain|verify · caps doctor|go|node|docker|docker-alt|verde|install|hashcat status|install|benchmark|test|verde|identify <hash> · ftp scan|host <ip>|cycle [sec]|cycle stop|export · nfc tag · nfc status · nfc write <text> · ble fix · ble boost · ble status · rf · rf diag · rf live · pro doctor|reconcile|acl|ssh|metrics|bind|secrets|deploy list|snapshot|rollback|backup · bridge status|doctor|connect|proof|metrics · helper doctor · issues · shell run <cmd> · shell cancel · shell ping · token rotate · scan status · net status · lan list · help\nRUN button or keyboard Send submits · tap chip runs it · ↑Prev/↓Next history · long-press any output/finding/report text to highlight + copy; Copy buttons throughout"
             cmd == "bridge status" || cmd == "bridge doctor" ->
                 bridgeDoctor()
             cmd == "bridge proof" -> {

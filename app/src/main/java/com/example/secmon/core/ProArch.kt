@@ -2,7 +2,7 @@ package com.example.secmon.core
 
 /** CORE v3.9.7 Tailscale-max architecture — everything except mini-PC.
  *  Samsung = admin/control (outbound to verde/tv/muse), verde =
- *  server/camera node, TV = client+sshd, muse = MCP/SSH client.
+ *  server node (DVR is camera source), TV = client+sshd, muse = MCP/SSH client.
  *  ACL saved 2026-12-19 (host grants, no tags, key expiry disabled,
  *  TV renamed tv): inbound to Samsung blocked except muse tcp:8795;
  *  muse -> verde/tv SSH direct; verde/tv/muse intercommunicate.
@@ -11,7 +11,7 @@ package com.example.secmon.core
  *  auto-disabled). Pure logic mirror of core-tools v1.4.6
  *  `core pro …` / `core tailscale`; Termux lane does the work,
  *  CORE queues via Bridge v2. No clipboard ISSUES, no repeat
- *  notifications, manual-only cam/connect. */
+ *  notifications, manual-only node/connect. */
 object ProArchLogic {
     data class Desired(val name: String, val host: String, val port: Int,
                        val required: Boolean, val route: String)
@@ -20,11 +20,10 @@ object ProArchLogic {
         Desired("samsung-bridge", "127.0.0.1", 47821, true, "localhost"),
         Desired("samsung-receiver", "127.0.0.1", 8787, true, "localhost+LAN-TV"),
         Desired("samsung-proxy", "127.0.0.1", 15557, true, "localhost/tailnet"),
-        Desired("cam-tunnel", "127.0.0.1", 18788, true, "ssh-tunnel->verde-node-local"),
+        Desired("node-tunnel", "127.0.0.1", 18788, true, "ssh-tunnel->verde-node-local"),
         Desired("verde-ssh", "100.86.112.88", 8022, true, "tailscale-ssh"),
         Desired("verde-web", "100.86.112.88", 8080, true, "tailnet"),
         Desired("verde-homedroid", "100.86.112.88", 8800, false, "tailnet-optional"),
-        Desired("verde-cam-site", "100.86.112.88", 18888, false, "tailnet-optional-website"),
         Desired("tv-ssh", "100.80.21.46", 8022, true, "tailscale-ssh"),
         Desired("tv-simplesshd", "100.80.21.46", 2222, true, "tailnet-fallback"),
         Desired("samsung-mcp", "127.0.0.1", 8795, false, "muse-only-acl-manual"))
@@ -159,17 +158,17 @@ object OpsAuditLogic {
     val LANES = listOf(
         Lane("samsung-admin", "CORE+core-tools", "outbound-only ACL", true),
         Lane("bridge-helper", "core-tools boot", "127.0.0.1:47821 longpoll", true),
-        Lane("cam-tunnel", "core cam (manual)", "127.0.0.1:18788 ssh->verde", true),
+        Lane("node-tunnel", "core node (manual)", "127.0.0.1:18788 ssh->verde", true),
         Lane("verde-ssh-web", "verde Termux", "tailnet 8022/8080", true),
         Lane("tv-sshd", "tv-sshd watchdog", "tailnet 8022 + SimpleSSHD 2222", true),
         Lane("mcp", "termux-mcp-ts (manual)", "muse->samsung tcp:8795 only", false),
-        Lane("cam-site-public", "cam-site (manual)", "https tunnel, EULA gate", false),
         Lane("homedroid", "verde app", "tailnet :8800, ssh 18022", false),
         Lane("crash-log", "CrashGuard", "filesDir/crash.log redacted", true))
     val RETIRED = listOf(
         "reverse SSH tunnels (ACL-dead)",
         "LAN control fallback (tailnet-only)",
-        "cam/connect auto-repair + auto-connect loops (manual-only)",
+        "node/connect auto-repair + auto-connect loops (manual-only)",
+        "verde cam + cam-share + cam-site + float cam (removed v4.0.20, DVR is camera source)",
         "duplicate watchdogs (one owner per lane)",
         "guard autostart (deferred lane)",
         "old termux-mcp :8789 (replaced :8795)",
@@ -201,7 +200,7 @@ object OpsAuditLogic {
         lines += "helper=" + if (helperAlive) "CONNECTED" else
             "PENDING (tap Connect, manual)"
         lines += "retired: " + RETIRED.joinToString("; ")
-        lines += "rules: manual-only cam/connect · no clipboard ISSUES · " +
+        lines += "rules: manual-only node/connect · no clipboard ISSUES · " +
             "change-only notify · guard lane deferred · ADB flag-only"
         return lines.joinToString("\n")
     }

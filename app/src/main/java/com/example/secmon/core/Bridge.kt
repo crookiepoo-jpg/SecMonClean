@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong
  * CORE <-> Termux Bridge, pipeline v2 (v3.9.2 overhaul).
  * Localhost only, paired token (constant-time compare).
  * Old pipeline soft spots: helper slept 2s between polls, ONE serial
- * lane (long scan blocked cam-share), command/output via shared
+ * lane (long scan blocked urgent jobs), command/output via shared
  * files only at job end, unbounded job list, no metrics.
  * v2: `shell pollwait <ms> any|urgent` long-poll — server holds the
  * request and wakes it the instant a job is enqueued (dispatch
@@ -74,8 +74,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
 
     fun enqueue(cmd: String, label: String = ""): ShellJob {
         sweepStale()
-        // no pileup: a fresh cam-share tap supersedes queued
-        // cam-share jobs instead of queueing behind them.
+        // no pileup: a fresh urgent tap supersedes queued
+        // jobs instead of queueing behind them.
         if (label.startsWith("Cam-share") && label != "Cam-share prewarm") {
             jobs.filter { it.state == "queued" &&
                 it.label.startsWith("Cam-share") }

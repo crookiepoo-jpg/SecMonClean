@@ -34,7 +34,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
         SectionTitle("Core group")
         Card(Modifier.fillMaxWidth()) {
             KV("☀ Samsung (admin)", "tailnet 100.68.211.98 · inbound blocked except muse MCP:8795 · receiver:8787 proxy:15557 bridge:47821")
-            KV("Verde .26 (peer)", "tailnet 100.86.112.88 / verde · ssh:8022 web:8080 cam-ssh:18788 · " +
+            KV("Verde .26 (peer)", "tailnet 100.86.112.88 / verde · ssh:8022 web:8080 node-ssh:18788 · " +
                 if (state.verdeState.phase == "LIVE") "UP" else state.verdeState.phase)
             KV("TV TCL (client)", "tailnet 100.80.21.46 / tv · ssh:8022 sshd:2222 · 2 Xbox / 4 TV household")
             KV("Router .1", "192.168.4.1 · eero gateway · UPnP/remote-admin OFF")
@@ -44,7 +44,7 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             KV("Extender? .159", "192.168.4.159 · candidate, unproven — hub investigate")
         }
         if (seg == "mesh") {
-            val mesh = IntuitiveLogic.meshHealth(state.meshCamTunnel, state.meshVerdeSsh,
+            val mesh = IntuitiveLogic.meshHealth(state.meshNodeTunnel, state.meshVerdeSsh,
                 state.meshTvSsh, state.meshTvAgent, state.meshProxy,
                 state.meshVerdeAdb, state.meshTvAdb)
             SectionTitle("Mesh health")
@@ -62,9 +62,9 @@ fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
             }
             SectionTitle("Mesh (shield/gate removed)")
             Card(Modifier.fillMaxWidth()) {
-                MeshKv("Cam tunnel 127.0.0.1:18788 (Tailscale SSH :8022)", state.meshCamTunnel)
-                if (state.meshCamTunnel != true) FixChip("Fix: core cam restart (Tailscale SSH)") {
-                    state.runCam() }
+                MeshKv("Node tunnel 127.0.0.1:18788 (Tailscale SSH :8022)", state.meshNodeTunnel)
+                if (state.meshNodeTunnel != true) FixChip("Fix: node restart (Tailscale SSH)") {
+                    state.runNode() }
                 MeshKv("Verde ssh :8022 (tailnet)", state.meshVerdeSsh)
                 if (state.meshVerdeSsh != true) FixChip("Fix: mesh upgrade verde") {
                     state.queuePipe("mesh-upgrade") }

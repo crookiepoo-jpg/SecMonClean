@@ -1,3 +1,9 @@
+## v4.0.20 — verde cam REMOVED, DVR is camera source
+- Verde is server/node only. Removed: Verde tab camera segment (default segment is now Node; segments Node/Intrusion only), floating verde cam overlay + home widget, CamShare/cam-share SMS link + dashboard, cam-site card, `scripts/cam-share/`, FloatCamService/VerdeCamWidgetProvider manifest entries, `core://float` deep link (no-op), Ports cam-tunnel (renamed node-tunnel 127.0.0.1:18788 — same Tailscale SSH :8022 lane, now node/health/intrusion only), Exec `cam`/`cam-share`/`cam-site`/`float` commands (use `verde node` / `node repair`).
+- Preserved: mesh/server/node/intrusion, TV display companion, DVR references (DVR analog cameras are the camera source; verde pulls RTSP, DVR stays isolated off main LAN/internet).
+- Node (`node/node_server.py` v2.2.0): `/camera/*`, `/snapshot`, `/compute*` answer 410 Gone; cam watchdog/compute threads not started; `/health` `/status` `/security/*` `/power/*` `/update/*` preserved. Dead cam helper code remains in the file but is unreachable via endpoints/threads.
+- Legacy ops alias: node restart still queues `core cam restart` until core-tools renames it; labels say Node repair.
+
 ## v3.9.7 — buttonExecutionAudit test fix
 CI failed CoreLogicTest:1017: stale assert expected Auto-connect in STALE toast. Manual-only loops changed it to manual: tap Connect (already asserted in manualOnlyLoops394). Aligned buttonExecutionAudit, no behavior change. No clipboard ISSUES copying, no repeat notifications; conceal/guard deferred.
 

@@ -303,7 +303,7 @@ object EnumLogic {
         8022 -> "ssh-termux"; 8080 -> "http-alt"; 8081 -> "http-alt"
         8443 -> "https-alt"; 8787 -> "core-receiver"
         8795 -> "termux-mcp"; 8888 -> "http-alt"; 9100 -> "jetdirect"
-        10000 -> "webmin"; 18888 -> "cam-share"; 18889 -> "cam-site"
+        10000 -> "webmin"; 18888 -> "retired-cam-share"; 18889 -> "retired-cam-site"
         27015 -> "steam"; 32400 -> "plex"; 47821 -> "core-bridge"
         49152 -> "upnp-ephemeral"; 62078 -> "iphone-sync"
         else -> "port$p"

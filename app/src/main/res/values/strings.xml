@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CORE</string>
-    <string name="widget_cam_desc">Toggle floating verde camera over other apps</string>
-    <string name="widget_status_desc">CORE connections status: Samsung, verde, TV, Bridge, cam. FLOAT overlay, tap REPAIR</string>
-    <string name="shortcut_float_cam">Float cam</string>
-    <string name="shortcut_float_cam_long">Floating verde camera</string>
+        <string name="widget_status_desc">CORE connections status: Samsung, verde, TV, Bridge, node. FLOAT overlay, tap REPAIR</string>
+    <string name="shortcut_status_float">Status float</string>
+    <string name="shortcut_status_float_long">Floating CORE connections status</string>
     <string name="companion_a11y_desc">CORE companion: TV mouse tap/swipe/scroll + Back/Home for no-ADB tv-display. Gestures only, user-started.</string>
 </resources>

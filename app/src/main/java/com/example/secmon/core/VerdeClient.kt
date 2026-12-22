@@ -1,8 +1,6 @@
 package com.example.secmon.core
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.Dispatchers
@@ -17,17 +15,19 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Verde Portal client, merged into CORE. Node endpoints preserved exactly:
- *  /health /api/login /status /camera/snapshot|stream|mode|health
+/** Verde node client, merged into CORE. Node endpoints preserved:
+ *  /health /api/login /status
  *  /security/events|ack|intrusion|lockdown|allowlist
  *  /power/status|optimize|rollback /update/status
+ *  v4.0.20: verde cam removed — /camera/* is 410 Gone on the node;
+ *  DVR is the camera source, verde is server/node only.
  *  v4.0.9: Verde Guard lane REMOVED (deferred). CHECK NODE is
  *  GET /health + GET /status over the tunnel — the old guard
  *  check 403'd ("only the Samsung may control Verde Guard")
  *  because tunnel traffic arrives at verde as 127.0.0.1.
  *  Token: Keystore AES-GCM encrypted, never printed, never in zip/APK. */
 object VerdeLogic {
-    val ENDPOINTS = listOf(Ports.CAM_BASE)  // tunnel only, no LAN cam path
+    val ENDPOINTS = listOf(Ports.NODE_BASE)  // node tunnel only, no LAN path
     fun routeLabel(base: String) = "SSH TUNNEL via Tailscale :8022"
     fun tokenLooksValid(t: String?): Boolean =
         !t.isNullOrBlank() && t.trim().length >= 16 && !t.contains(" ") && !t.contains("<")
@@ -39,7 +39,7 @@ object VerdeLogic {
                 (if (version.isNotBlank()) " · node v$version" else "") +
                 (if (statusCode > 0) " · status HTTP $statusCode"
                  else " · status not checked (Connect first)")
-        else "CHECK NODE FAILED · health HTTP $healthCode — tap Connect / core cam restart"
+        else "CHECK NODE FAILED · health HTTP $healthCode — tap Connect / Node repair"
 }
 
 data class VerdeState(
@@ -135,11 +135,11 @@ class VerdeClient(ctx: Context) {
             for (b in VerdeLogic.ENDPOINTS) {
                 val h = runCatching { http("GET", "$b/health", cookie = null, timeout = 3000) }.getOrNull()
                 if (h != null && h.code == 200) return VerdeState("NEED TOKEN", b,
-                    "Verde cam tunnel reachable (${VerdeLogic.routeLabel(b)}) but no token saved. " +
+                    "Verde node tunnel reachable (${VerdeLogic.routeLabel(b)}) but no token saved. " +
                     "Paste node token in Verde tab or run verde-complete.sh to inject it.",
                     healthCode = h.code, tokenState = "none")
             }
-            return VerdeState("OFFLINE", "", "Cam tunnel down — run core cam restart (Tailscale SSH :8022 to verde), check Tailscale.",
+            return VerdeState("OFFLINE", "", "Node tunnel down — tap Node repair (Tailscale SSH :8022 to verde), check Tailscale.",
                 tokenState = "none")
         }
         var lastErr = ""
@@ -203,27 +203,4 @@ class VerdeClient(ctx: Context) {
         return http("POST", "$b$path", json = json ?: "{}", tokenHeader = tokenHeader)
     }
 
-    suspend fun snapshot(): Bitmap? = withContext(Dispatchers.IO) {
-        val b = base; val ck = cookie
-        if (b.isBlank() || ck == null) return@withContext null
-        val c = URL("$b/camera/snapshot?t=${System.currentTimeMillis()}")
-            .openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 5000; c.readTimeout = 8000
-            c.setRequestProperty("Cookie", ck); c.setRequestProperty("Cache-Control", "no-cache")
-            if (c.responseCode != 200) return@withContext null
-            val bytes = c.inputStream.use { it.readBytes() }
-            if (bytes.size > 4_000_000) return@withContext null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth !in 16..4096 || bounds.outHeight !in 16..4096)
-                return@withContext null
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 1280) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                BitmapFactory.Options().apply {
-                    inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
-        } catch (e: Throwable) { null }
-        finally { try { c.disconnect() } catch (e: Throwable) {} }
-    }
 }

@@ -36,7 +36,7 @@ object OverhaulLogic {
     // v3.9.7 tailnet-only control probes: no LAN fallback route.
     // (LAN ADB exposure is a scan finding, not a control target.)
     val MESH_TARGETS = listOf(
-        "127.0.0.1" to Ports.CAM_TUNNEL, // cam tunnel local end ONLY
+        "127.0.0.1" to Ports.NODE_TUNNEL, // node tunnel local end ONLY
         "127.0.0.1" to Ports.BRIDGE,     // Samsung Bridge loopback
         "127.0.0.1" to Ports.RECEIVER,   // Samsung receiver loopback
         "127.0.0.1" to Ports.PROXY,      // Samsung proxy loopback

@@ -27,7 +27,7 @@ class PureLogicTest {
     }
     @Test fun fusionMergesSensors() {
         val lan = Signal("lan:192.168.4.26", Source.LAN, "192.168.4.26", "host · MAC aa:bb:cc:dd:ee:ff", rssi = null, confidence = 90)
-        val verde = Signal("verde:cam-tunnel", Source.VERDE, "127.0.0.1:18788", "cam-ssh tunnel", rssi = null, confidence = 95)
+        val verde = Signal("verde:node-tunnel", Source.VERDE, "127.0.0.1:18788", "node-ssh tunnel", rssi = null, confidence = 95)
         val fused = FusionLogic.fuse(listOf(lan, verde))
         assertEquals(1, fused.size); assertEquals(99, fused[0].confidence)
         assertTrue(fused[0].sensors.contains("LAN")); assertTrue(fused[0].sensors.contains("VERDE"))
@@ -98,9 +98,9 @@ class PureLogicTest {
         // encode/decode round-trip
         assertEquals(defaults, LayoutLogic.decode(LayoutLogic.encode(defaults)))
         // saved order wins, unknowns dropped, new defaults appended, nothing lost
-        val saved = listOf("cam", "scan", "bogus", "cam")
+        val saved = listOf("node", "scan", "bogus", "node")
         val reconciled = LayoutLogic.reconcile(saved, defaults)
-        assertEquals(listOf("cam", "scan"), reconciled.take(2))
+        assertEquals(listOf("node", "scan"), reconciled.take(2))
         assertEquals(defaults.toSet(), reconciled.toSet())
         assertEquals(defaults.size, reconciled.size)
         // empty/corrupt saved -> defaults

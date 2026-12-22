@@ -84,8 +84,8 @@ object StatusLogic {
 
     fun bridgeUp(open: Map<String, Boolean>): Boolean =
         open["samsung:" + Ports.BRIDGE] == true
-    fun camUp(open: Map<String, Boolean>): Boolean =
-        open["verde:" + Ports.CAM_TUNNEL] == true
+    fun nodeUp(open: Map<String, Boolean>): Boolean =
+        open["verde:" + Ports.NODE_TUNNEL] == true
 
     fun overall(open: Map<String, Boolean>): String {
         if (open.isEmpty()) return "○ NOT CHECKED YET"
@@ -102,17 +102,17 @@ object StatusLogic {
         rows(open).any { it.verdict == "DOWN" } -> BAD
         else -> AMBER
     }
-    fun bridgeCamLine(open: Map<String, Boolean>): String =
+    fun bridgeNodeLine(open: Map<String, Boolean>): String =
         "Bridge " + (if (bridgeUp(open)) "● CONNECTED" else "○ DOWN") +
-            "   Cam " + (if (camUp(open)) "● LIVE" else "○ DOWN")
+            "   Node " + (if (nodeUp(open)) "● LIVE" else "○ DOWN")
     fun lines(open: Map<String, Boolean>): List<String> =
         listOf(overall(open)) + rows(open).map { it.line() } +
-            listOf(bridgeCamLine(open))
+            listOf(bridgeNodeLine(open))
     fun issues(open: Map<String, Boolean>): List<String> =
         VerdeLiveLogic.issues(open).map {
             it.replace("verde-optimize / mesh-guard contain", "core repair") }
 
-    /** Blocking probe, own LAN/tailnet only, cam localhost tunnel only. */
+    /** Blocking probe, own LAN/tailnet only, node localhost tunnel only. */
     fun probeAll(timeoutMs: Int = 700): Map<String, Boolean> {
         fun probe(host: String, port: Int): Boolean = runCatching {
             Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs); true }
@@ -202,7 +202,7 @@ class StatusFloatService : Service() {
     private var body: LinearLayout? = null
     private var overallView: TextView? = null
     private var rowViews: List<TextView> = emptyList()
-    private var bridgeCamView: TextView? = null
+    private var bridgeNodeView: TextView? = null
     private var timeView: TextView? = null
     private var pollJob: Job? = null
     private var collapsed = false
@@ -337,8 +337,8 @@ class StatusFloatService : Service() {
         body!!.addView(overallView)
         rowViews = VerdeLiveLogic.DEVICES.map {
             bigText(17f, Color.WHITE).also { v -> body!!.addView(v) } }
-        bridgeCamView = bigText(16f, Color.WHITE)
-        body!!.addView(bridgeCamView)
+        bridgeNodeView = bigText(16f, Color.WHITE)
+        body!!.addView(bridgeNodeView)
         timeView = bigText(12f, StatusLogic.DIM, bold = false)
         body!!.addView(timeView)
         val repair = pill("REPAIR") {
@@ -371,9 +371,9 @@ class StatusFloatService : Service() {
         StatusLogic.rows(open).forEachIndexed { i, row ->
             rowViews.getOrNull(i)?.text = row.line()
             rowViews.getOrNull(i)?.setTextColor(row.color()) }
-        bridgeCamView?.text = StatusLogic.bridgeCamLine(open)
-        bridgeCamView?.setTextColor(
-            if (StatusLogic.bridgeUp(open) && StatusLogic.camUp(open))
+        bridgeNodeView?.text = StatusLogic.bridgeNodeLine(open)
+        bridgeNodeView?.setTextColor(
+            if (StatusLogic.bridgeUp(open) && StatusLogic.nodeUp(open))
                 StatusLogic.PHOSPHOR else StatusLogic.AMBER)
         timeView?.text = "checked " + StatusFloat.snapshotTime(this) +
             " · drag header · ◢ resize"
@@ -383,7 +383,7 @@ class StatusFloatService : Service() {
         overallView?.text = lines.getOrNull(0) ?: "○ NOT CHECKED YET"
         overallView?.setTextColor(prefs.getInt("overall_color", StatusLogic.DIM))
         rowViews.forEachIndexed { i, v -> v.text = lines.getOrNull(i + 1) ?: "" }
-        bridgeCamView?.text = lines.getOrNull(4) ?: ""
+        bridgeNodeView?.text = lines.getOrNull(4) ?: ""
         timeView?.text = "checking…"
     }
 
@@ -515,7 +515,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_status_samsung, lines.getOrNull(1) ?: "")
             views.setTextViewText(R.id.widget_status_verde, lines.getOrNull(2) ?: "")
             views.setTextViewText(R.id.widget_status_tv, lines.getOrNull(3) ?: "")
-            views.setTextViewText(R.id.widget_status_bridge_cam, lines.getOrNull(4) ?: "")
+            views.setTextViewText(R.id.widget_status_bridge_node, lines.getOrNull(4) ?: "")
             val t = StatusFloat.snapshotTime(ctx)
             views.setTextViewText(R.id.widget_status_time,
                 if (t.isBlank()) "tap FLOAT to check" else "checked $t")

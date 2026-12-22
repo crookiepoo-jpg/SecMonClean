@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Old-phone home node: VerdeCam proxy + Wi-Fi signals, LAN/tailnet, Samsung-only.
+"""Old-phone home node: server/node + Wi-Fi signals, LAN/tailnet, Samsung-only.
+v4.0.20 (CORE): verde cam REMOVED — DVR is the camera source, verde is
+server/node only. /camera/*, /snapshot and /compute* answer 410 Gone;
+/health /status /security/* /power/* /update/* preserved.
 Own device / own home monitoring. Termux stdlib only."""
 import base64, hashlib, hmac, io, re, json, os, secrets, shutil, socket, subprocess, sys, threading, time, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,7 +22,7 @@ PORT = int(os.environ.get("NODE_PORT", "8788"))  # verde localhost only (tunnel 
 BIND = os.environ.get("NODE_BIND", "127.0.0.1")
 NODE_STARTED=int(time.time())
 NODE_CHECK_EVERY_SEC=600  # Samsung CHECK anytime; GuardService auto-checks/restarts far faster
-SERVER_VERSION = "2.1.0"  # v1.6.0 power optimizer + self-healing watchdog (server-push, ADB off)  # master script verifies this after restart; old server = fail loud
+SERVER_VERSION = "2.2.0"  # verde cam removed (410), DVR is camera source  # v1.6.0 power optimizer + self-healing watchdog (server-push, ADB off)  # master script verifies this after restart; old server = fail loud
 TOKEN = os.environ.get("NODE_TOKEN", "")
 ALERT_URL = os.environ.get("ALERT_URL", "http://192.168.4.28:8787/tv-event")  # main Samsung receiver
 MOCK = os.environ.get("NODE_MOCK", "") == "1"
@@ -543,21 +546,13 @@ def guard_command(command,via="samsung-guard",minutes=None):
     if cmd=="deny": res["denied_pending"]=had
     return 200,res
 def node_check(restart=False):
-    """Samsung CHECK NODE: prove node/camera/connection, nudge camera if stale.
-    restart=True re-execs node process in-place (env/token preserved, guard
-    state persisted) after reply is sent; Guard watchdog covers hard death."""
-    try: cam_ok,cam=cam_health()
-    except Exception as e: cam_ok,cam=False,{"error":str(e)[:120]}
-    age=cam.get("frame_age_s") if isinstance(cam,dict) else None
-    if (not cam_ok or (isinstance(age,(int,float)) and age>20)) and not MOCK:
-        try:
-            subprocess.Popen(["am","start","-n","com.crookiepoo.verdecam/.MainActivity"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            log_event("node_check_camera_nudge","online=%s frame_age=%s"%(cam_ok,age))
-        except Exception as e: log_event("node_check_camera_nudge_fail",str(e)[:120])
+    """Samsung CHECK NODE: prove node/connection (verde cam removed
+    v4.0.20; DVR is camera source). restart=True re-execs node
+    process in-place (env/token preserved) after reply is sent."""
     out={"ok":True,"version":SERVER_VERSION,"uptime_sec":max(0,int(time.time())-NODE_STARTED),
-         "check_every_sec":NODE_CHECK_EVERY_SEC,"camera_online":bool(cam_ok),"camera":cam,
+         "check_every_sec":NODE_CHECK_EVERY_SEC,"camera_source":"DVR","camera_online":False,
          "conn":dict(conn_state),"guard":guard_public(),"restarting":bool(restart)}
-    log_event("node_check","restart=%s camera=%s gateway=%s tailnet=%s"%(restart,cam_ok,conn_state.get("gateway_ok"),conn_state.get("tailnet_ok")))
+    log_event("node_check","restart=%s gateway=%s tailnet=%s"%(restart,conn_state.get("gateway_ok"),conn_state.get("tailnet_ok")))
     if restart:
         def _reexec():
             time.sleep(1.5)
@@ -577,7 +572,7 @@ def guard_power_event(connected,source="",pct=None):
         d["last_power_event"]=int(now); guard_save(d); pub=guard_public(d)
     if connected and was is not True:
         log_event("tv_usb_power_present","source="+source+" pct="+str(pct))
-        alert("Verde on TV USB power","Battery %s%% via %s. Verde awake, guard/camera/node active, charging on lock screen."%(pct,source or "usb"))
+        alert("Verde on TV USB power","Battery %s%% via %s. Verde awake, guard/node active, charging on lock screen."%(pct,source or "usb"))
     elif not connected and was is True:
         intrusion("tv_usb_power_lost","high","verde",
             "TV USB power LOST on verde (battery %s%%). TV standby may cut USB, cable/port fault, or unplugged. Verde stays locked on battery."%pct)
@@ -1038,7 +1033,7 @@ def partition_state():
       "quota_mb":PARTITION_QUOTA_MB,"used_mb":round(used/1048576,2),
       "quota_pct":round(100.0*used/max(1,PARTITION_QUOTA_MB*1048576),1),
       "log_max_bytes":PARTITION_LOG_MAX,
-      "ports":{"node":PORT,"verdecam":"127.0.0.1:8081 only","adb":5555},
+      "ports":{"node":PORT,"camera_source":"DVR","adb":5555},
       "credentials":creds,
       "standard_side":{"sync_off":bool(std.get("sync_off")),"dnd":bool(std.get("dnd")),
         "disabled_apps":list(std.get("disabled_apps") or [])[:40],
@@ -1066,11 +1061,7 @@ def _minimal_status():
                   "verde_adb_tcp":bool(sec_state.get("verde_adb")),"allowlist_name":None},
       "battery":{},"power":{},"lan":{},"partition":{},"guard":guard_public(),
       "compute":{k:v for k,v in compute_public().items() if k not in ("grid","timeline")},
-      "camera":{"source":"VerdeCam","online":cam_state["online"],"frame_age_s":cam_state["frame_age_s"],
-                "frame_age_ms":cam_state.get("frame_age_ms"),"mode":cam_state.get("mode"),
-                "fps":cam_state.get("fps"),"throttled":cam_state.get("throttled"),
-                "temp_c":cam_state.get("temp_c"),"restarts":cam_state["restarts"],
-                "snapshot_url":"/camera/snapshot","stream_url":"/camera/stream","mode_url":"/camera/mode"}}
+      "camera":{"source":"DVR","online":False,"removed":True,"note":"verde cam removed v4.0.20; DVR is camera source"}}
 def build_status():
     """Slow path (background thread ONLY): battery/TV/partition/compute refresh."""
     bat=battery(); tv=tv_state(); pw=power_state(bat,tv)
@@ -1097,11 +1088,7 @@ def build_status():
                   "allowlist_name":sec["allowlist"].get("name")},
       "battery":bat,"power":pw,"lan":lan,"partition":partition_state(),"guard":guard_public(),
       "compute":{k:v for k,v in compute_public().items() if k not in ("grid","timeline")},
-      "camera":{"source":"VerdeCam","online":cam_state["online"],"frame_age_s":cam_state["frame_age_s"],
-                "frame_age_ms":cam_state.get("frame_age_ms"),"mode":cam_state.get("mode"),
-                "fps":cam_state.get("fps"),"throttled":cam_state.get("throttled"),
-                "temp_c":cam_state.get("temp_c"),"restarts":cam_state["restarts"],
-                "snapshot_url":"/camera/snapshot","stream_url":"/camera/stream","mode_url":"/camera/mode"}})
+      "camera":{"source":"DVR","online":False,"removed":True,"note":"verde cam removed v4.0.20; DVR is camera source"}})
     return st
 
 conn_state={"lan_ip":None,"gateway_ok":None,"tailnet_ok":None,"down_since":0,"checked":0,"transitions":0}
@@ -1275,7 +1262,7 @@ def power_watchdog_loop():
             bat=battery(); pct=bat.get("percentage"); charging=bool(bat.get("charging"))
             cpu,load,temp=_cpu_load_temp()
             if temp is None: temp=bat.get("temperature")
-            cam_ok,_j=cam_health()
+            cam_ok=False  # verde cam removed v4.0.20
             profile,fps,scan,reason=power_profile(pct,charging,temp,load)
             now=int(time.time()); actions=[]
             with _power_lock:
@@ -1293,9 +1280,6 @@ def power_watchdog_loop():
                     POWER_STATE["last_action"]="profile %s (%s) fps<=%s scan=%ss"%(profile,reason,fps,scan)
                 log_event("power_profile","%s %s pct=%s charging=%s temp=%s load=%s trend=%s%%/hr"%(profile,reason,pct,charging,temp,load,trend))
                 last_profile=profile
-            # Self-heal: camera down -> cam_watchdog relaunches; count + log here.
-            if not cam_ok:
-                with _power_lock: POWER_STATE["heals"]+=1; POWER_STATE["last_action"]="camera offline - watchdog relaunch pending"
             # Discharge on TV USB (500mA cap): warn early, rate-limited.
             if charging and trend is not None and trend<-1 and now-last_alert>1800:
                 last_alert=now; alert("Verde discharging on TV USB","Battery %s%% trend %s%%/hr despite charging - TV USB 500mA cap, screen/load too high. Profile %s applied."%(pct,trend,profile))
@@ -1319,11 +1303,11 @@ h2{color:#3dffa8;margin:4px 0 12px}.grid{display:grid;grid-template-columns:repe
 button,a.btn{background:#12382a;color:#d8ffe9;border:1px solid #2a7a5c;border-radius:9px;padding:11px 14px;text-decoration:none;display:inline-block;margin:4px 2px}
 pre{white-space:pre-wrap;word-break:break-word;background:#07100c;border:1px solid #1d4d3a;border-radius:12px;padding:10px;max-height:240px;overflow:auto}
 .ok{color:#3dffa8}.bad{color:#ff6b6b}</style></head><body>
-<h2>VERDE NODE &middot; VPN + NETWORK + VERDECAM</h2>
+<h2>VERDE NODE &middot; VPN + NETWORK + SERVER</h2>
 <div class=grid>
 <div class=card><div class=k>VPN / Tailnet</div><div class=v id=vpn>checking</div><div>100.86.112.88</div></div>
-<div class=card><div class=k>Network / LAN</div><div class=v id=lan>checking</div><div>cam via Tailscale SSH tunnel (Samsung 127.0.0.1:18788)</div></div>
-<div class=card><div class=k>VerdeCam</div><div class=v id=cams>checking</div><div>MJPEG live · BOOST/BALANCED/QUALITY · self-healing</div></div>
+<div class=card><div class=k>Network / LAN</div><div class=v id=lan>checking</div><div>node via Tailscale SSH tunnel (Samsung 127.0.0.1:18788) · DVR is camera source</div></div>
+<div class=card><div class=k>Camera</div><div class=v>DVR</div><div>DVR is camera source · verde server only</div></div>
 <div class=card><div class=k>Battery</div><div class=v id=batt>-</div><div id=uptime></div></div>
 <div class=card><div class=k>Intrusion alerts</div><div class=v id=sec>-</div><div>Samsung only</div></div>
 <div class=card><div class=k>TV / Charging</div><div class=v id=tvp>-</div><div id=tvd>verde on TV USB</div></div>
@@ -1331,18 +1315,15 @@ pre{white-space:pre-wrap;word-break:break-word;background:#07100c;border:1px sol
 <div class=card><div class=k>Server partition</div><div class=v id=part>-</div><div id=partd>logical sandbox</div></div>
 <div class=card><div class=k>Wi-Fi signals</div><div class=v id=wific>-</div><div id=motion></div></div>
 </div>
-<p><button onclick=all()>Refresh all</button><button onclick=snap()>Snapshot</button>
-<button onclick=show('wifi')>Wi-Fi</button><button onclick=show('events')>Events</button>
-<span class=btn>GUI via Samsung cam tunnel 127.0.0.1:18788</span>
+<p><button onclick=all()>Refresh all</button><button onclick=show('wifi')>Wi-Fi</button><button onclick=show('events')>Events</button>
+<span class=btn>GUI via Samsung node tunnel 127.0.0.1:18788</span>
 <a class=btn href='/logout'>Logout</a></p>
-<img id=cam src='/camera/stream' alt='verde camera live stream'><pre id=out>loading...</pre>
+<pre id=out>loading...</pre>
 <script>
 const $=id=>document.getElementById(id);
-function snap(){if(!$('cam').src.includes('/camera/stream'))$('cam').src='/camera/stream';$('cam').onload=()=>{$('cams').textContent='LIVE';$('cams').className='v ok'};$('cam').onerror=()=>{$('cams').textContent='DOWN';$('cams').className='v bad'}}
 async function j(u){let r=await fetch(u);if(r.status==401){location='/login';throw 0}return r.json()}
 async function show(u){try{$('out').textContent=JSON.stringify(await j('/'+u),null,1)}catch(e){}}
-async function all(){ // VPN + network + camera simultaneously
- snap();
+async function all(){ // VPN + network simultaneously
  let [st,wf,ev,se]=await Promise.allSettled([j('/status'),j('/wifi'),j('/events'),j('/security/events')]);if(se.status=='fulfilled'){$('sec').textContent=se.value.unacked+' unacked';$('sec').className='v '+(se.value.unacked?'bad':'ok')}
  if(st.status=='fulfilled'){let d=st.value;$('lan').textContent='ONLINE';$('lan').className='v ok';
   $('vpn').textContent=location.hostname.startsWith('100.')?'CONNECTED':'via LAN';$('vpn').className='v ok';
@@ -1361,7 +1342,7 @@ LOGIN = """<!doctype html><html><head><meta charset=utf-8>
 form{background:#0b1512;border:1px solid #1d4d3a;border-radius:14px;padding:24px;width:min(88vw,340px)}
 input,button{width:100%;box-sizing:border-box;padding:13px;margin:8px 0;border-radius:9px;border:1px solid #2a7a5c;background:#07100c;color:#d8ffe9}
 button{background:#12382a;font-weight:700}.err{color:#ff6b6b}</style></head><body>
-<form method=POST action=/login><h2>VERDE NODE LOGIN</h2><p>VPN / network / VerdeCam control. Authorized owner only.</p>
+<form method=POST action=/login><h2>VERDE NODE LOGIN</h2><p>VPN / network / node control. Authorized owner only.</p>
 <p class=err>__ERR__</p><input type=password name=token placeholder='Node token / password' autocomplete=current-password autofocus>
 <button>Login</button></form></body></html>"""
 
@@ -1550,6 +1531,8 @@ class Handler(BaseHTTPRequestHandler):
         return False
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path.startswith("/camera") or u.path in ("/snapshot",) or u.path.startswith("/compute"):
+            return self.send_body(410,json.dumps({"ok":False,"error":"verde cam removed — DVR is camera source, verde server only","code":"camera_gone"}))
         if u.path.startswith("/update/"):
             ip=self.client_ip(); local=ip in ("127.0.0.1","::1")
             token_ok=bool(TOKEN and hmac.compare_digest(self.headers.get("X-Node-Token",""),TOKEN))
@@ -1898,6 +1881,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_body(401, LOGIN.replace("__ERR__", "Wrong token."), "text/html; charset=utf-8")
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query); path = u.path
+        if path.startswith("/camera") or path in ("/snapshot",) or path.startswith("/compute"):
+            return self.send_body(410,json.dumps({"ok":False,"error":"verde cam removed — DVR is camera source, verde server only","code":"camera_gone"}))
         if path.startswith("/update/"):
             ip=self.client_ip(); local=ip in ("127.0.0.1","::1")
             token_ok=bool(TOKEN and hmac.compare_digest(self.headers.get("X-Node-Token",""),TOKEN))
@@ -2115,9 +2100,9 @@ def main():
     threading.Thread(target=scan_loop, daemon=True).start()
     threading.Thread(target=security_loop, daemon=True).start()
     threading.Thread(target=pair_flag_loop, daemon=True).start()
-    threading.Thread(target=cam_watchdog_loop, daemon=True).start()
+    # v4.0.20: cam_watchdog_loop NOT started (verde cam removed)
     threading.Thread(target=power_loop, daemon=True).start()
-    threading.Thread(target=compute_loop, daemon=True).start()
+    # v4.0.20: compute_loop NOT started (verde frame analytics removed)
     threading.Thread(target=status_refresh_loop, daemon=True).start()
     threading.Thread(target=connection_loop, daemon=True).start()
     threading.Thread(target=power_watchdog_loop, daemon=True).start()

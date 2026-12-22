@@ -970,14 +970,14 @@ class Scanner(private val ctx: Context) {
             .any { it.isUp && (it.name.startsWith("tun") || it.name.startsWith("tailscale")) } }.getOrDefault(false)
         st += SourceStatus("Tailscale", if (vpn) "ok" else "unknown",
             if (vpn) "VPN interface up" else "no tun interface seen (app may still route)")
-        // Cam health ONLY via Samsung tunnel end (Tailscale SSH :8022).
-        if (httpOk(Ports.CAM_BASE + "/health"))
-            out += Signal("verde:cam-tunnel", Source.VERDE, "127.0.0.1:18788",
-                "verde cam via Tailscale SSH :8022 tunnel health OK", rssi = null, confidence = 95,
+        // Node health ONLY via Samsung tunnel end (Tailscale SSH :8022).
+        if (httpOk(Ports.NODE_BASE + "/health"))
+            out += Signal("verde:node-tunnel", Source.VERDE, "127.0.0.1:18788",
+                "verde node via Tailscale SSH :8022 tunnel health OK", rssi = null, confidence = 95,
                 fields = listOf("endpoint" to "127.0.0.1:18788",
-                    "route" to "Samsung -> Tailscale SSH :8022 -> verde localhost cam",
-                    "health" to "OK", "lan_cam_path" to "none (by design)"))
-        val verdePorts = listOf(8022, 18888, 18889, 5555)
+                    "route" to "Samsung -> Tailscale SSH :8022 -> verde localhost node",
+                    "health" to "OK", "lan_path" to "none (by design)"))
+        val verdePorts = listOf(8022, 5555)
             .filter { portOpen("100.86.112.88", it) }
         if (verdePorts.isNotEmpty())
             out += Signal("tailscale:100.86.112.88", Source.TAILSCALE, "100.86.112.88",

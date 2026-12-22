@@ -37,7 +37,7 @@ object ExecutiveLogic {
         Pipe("investigate", "Investigate", "HUB flagship investigation via Bridge"),
         Pipe("mesh-verify", "Mesh verify", "Verde node/ssh · TV ssh/agent · proxy · LAN ADB"),
         Pipe("server-push", "Server push", "Push node bundle to verde via Tailscale SSH"),
-        Pipe("stream", "Stream", "Connect verde camera stream"),
+        Pipe("stream", "Node", "Connect verde node (DVR is camera source)"),
         Pipe("report", "Executive report", "Generate posture + findings report"),
         Pipe("self-adb-proxy", "Fix proxy (self-ADB)", "Auto-connect paired Samsung, clear global proxy/PAC, verify"),
     )
@@ -80,7 +80,7 @@ object ExecutiveLogic {
         ConnNode("samsung", "Samsung", "admin/control", "this phone · inbound blocked except muse MCP:8795",
             if (bridgeOn) "BRIDGE ON" else "BRIDGE OFF",
             "receiver:8787 proxy:15557 bridge:47821 MCP:8795 · outbound verde/tv/muse"),
-        ConnNode("verde", "Verde", "peer server", verdeBase.ifBlank { Ports.CAM_BASE },
+        ConnNode("verde", "Verde", "peer server", verdeBase.ifBlank { Ports.NODE_BASE },
             verdePhase, "camera via Tailscale SSH :8022 tunnel 127.0.0.1:18788 · web:8080 · ADB " +
                 when (verdeAdbOpen) { true -> "OPEN!"; false -> "closed ✓"; null -> "?" }),
         ConnNode("tv", "TV BeyondTV5", "client (untrusted)", "100.80.21.46 / tv",

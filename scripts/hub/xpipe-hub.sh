@@ -7,7 +7,7 @@
 set -u
 VERSION=3.1.0
 # ---- config (override in ~/.hub.env, no secrets there) ----
-VERDE_LAN=192.168.4.26; VERDE_TS=100.86.112.88; NODE_HOST=127.0.0.1; NODE_PORT=18788 # cam tunnel end ONLY (Tailscale SSH :8022)
+VERDE_LAN=192.168.4.26; VERDE_TS=100.86.112.88; NODE_HOST=127.0.0.1; NODE_PORT=18788 # node tunnel end ONLY (verde cam removed, DVR is camera source) (Tailscale SSH :8022)
 TV=192.168.4.23; SAMSUNG_LAN=192.168.4.28; ROUTER=192.168.4.1
 BRIDGE_HOST=127.0.0.1; BRIDGE_PORT=47821; TV_RX_PORT=8787; SSH_PORT=8022
 DOWNLOADS=$HOME/downloads; LOG=$HOME/.hub.log; SEEN=$HOME/.hub-seen; APPROVED=$HOME/.hub-approved; SUBNET=${SUBNET:-192.168.4.0/22}
@@ -182,15 +182,15 @@ compact_guard(){ g=$1; say "     guard: locked=$(jfield "$g" locked) enabled=$(j
 compact_update(){ u=$1; say "     update: phase=$(jfield "$u" phase) bundle=$(jfield "$u" bundle_version) server_push=$(jfield "$u" server_push) adb_open=$(jfield "$u" adb_tcp_open)"; }
 compact_health(){ say "verde node $BASE v$(jfield "$HEALTH" version)"; }
 http_get(){ curl -s --connect-timeout 3 -m "${3:-6}" ${NODE_TOKEN:+-H "X-Node-Token: $NODE_TOKEN"} "http://$NODE_HOST:$NODE_PORT$2" 2>/dev/null; } # tunnel only, host arg ignored
-# Cam ONLY via Samsung tunnel end (Tailscale SSH :8022 to verde tailnet).
-# No LAN cam path. Sets BASE/HOST or fails loud.
+# Node ONLY via Samsung tunnel end (Tailscale SSH :8022 to verde tailnet).
+# No LAN path. Verde cam removed v4.0.20; DVR is camera source. Sets BASE/HOST or fails loud.
 detect_verde(){
   out=$(curl -s --connect-timeout 3 -m 6 "http://$NODE_HOST:$NODE_PORT/health" 2>/dev/null)
   case "$out" in *'"ok"'*) BASE="http://$NODE_HOST:$NODE_PORT"; HOST=$VERDE_TS; HEALTH=$out; return 0;; esac
   BASE=""; HOST=""; return 1
 }
 need_token(){ [ -n "${NODE_TOKEN:-}" ] || { fail "NODE_TOKEN missing" "it lives in ~/.oldphone-node.env (600). Re-pair via push-all-devices bootstrap; never paste it in chat"; return 1; }; }
-need_verde(){ detect_verde || { fail "cam tunnel 127.0.0.1:18788 down" "run: core cam restart (Tailscale SSH :8022 to verde), then hub status"; return 1; }; }
+need_verde(){ detect_verde || { fail "node tunnel 127.0.0.1:18788 down" "run: core repair (Tailscale SSH :8022 to verde), then hub status"; return 1; }; }
 # Wrong-device guard: refuse to act if target IP answers as something else.
 guard_target(){ # guard_target ip expected-substring label
   body=$(curl -s --connect-timeout 3 -m 5 "http://$NODE_HOST:$NODE_PORT/health" 2>/dev/null) # tunnel only
@@ -208,7 +208,7 @@ preflight(){
   if [ -f ~/.secmon_token ]; then p=$(stat -c %a ~/.secmon_token 2>/dev/null); [ "$p" = 600 ] && ok "bridge token file 600" || warn "bridge token file mode $p, want 600: chmod 600 ~/.secmon_token"
   else warn "no ~/.secmon_token - SecMon Bridge pairing needed"; fi
   step 3 4 "Preflight: network auto-detect"
-  if detect_verde; then ok "$(compact_health)"; else warn "cam tunnel down — core cam restart"; fi
+  if detect_verde; then ok "$(compact_health)"; else warn "node tunnel down — core repair"; fi
   port_open "$TV" 5555 && warn "TV ADB 5555 OPEN (exposure - turn USB debugging OFF when done)" || ok "TV ADB closed"
   step 4 4 "Preflight: downloads/repos"
   [ -d "$DOWNLOADS" ] && ok "$DOWNLOADS exists" || warn "$DOWNLOADS missing"
@@ -219,7 +219,7 @@ status(){
   if detect_verde; then ok "$(compact_health)"
     if [ -n "${NODE_TOKEN:-}" ]; then g=$(http_get "$HOST" /guard/status); [ -n "$g" ] && compact_guard "$g" || warn "guard status empty (token?)"; fi
     u=$(http_get "$HOST" /update/status); [ -n "$u" ] && compact_update "$u"
-  else fail "cam tunnel DOWN" "core cam restart (Tailscale SSH :8022)"; fi
+  else fail "node tunnel DOWN" "core repair (Tailscale SSH :8022)"; fi
   port_open "$VERDE_LAN" 5555 && warn "verde ADB 5555 OPEN - turn Wireless debugging OFF" || ok "verde ADB closed (steady state)"
   if ping -c1 -W2 "$TV" >/dev/null 2>&1; then ok "TV $TV ping"; else warn "TV $TV no ping (standby?)"; fi
   port_open "$TV" 5555 && warn "TV ADB 5555 OPEN" || ok "TV ADB closed"
@@ -252,10 +252,10 @@ server_push(){
 }
 scan(){
   command -v nmap >/dev/null || { fail "nmap missing" "pkg install nmap"; return 1; }
-  step 1 3 "Scan verde tailnet $VERDE_TS + cam tunnel"; nmap -Pn -p 5555,8022,8080 "$VERDE_TS" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'; port_open 127.0.0.1 18788 1 && say "cam-ssh tunnel 127.0.0.1:18788 UP" || say "cam-ssh tunnel DOWN — core cam restart"
+  step 1 3 "Scan verde tailnet $VERDE_TS + node tunnel"; nmap -Pn -p 5555,8022,8080 "$VERDE_TS" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'; port_open 127.0.0.1 18788 1 && say "node-ssh tunnel 127.0.0.1:18788 UP" || say "node-ssh tunnel DOWN — core cam restart"
   step 2 3 "Scan TV $TV"; nmap -Pn -p 5555,8008,8009,8443 "$TV" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'
   step 3 3 "Scan router $ROUTER"; nmap -Pn -p 53,80,443,1900,7547 "$ROUTER" 2>/dev/null | grep -E '^[0-9]+/tcp|Host is'
-  say "Want: verde ssh:8022 web:8080 cam-ssh:18788(tunnel) up, 5555 closed. TV 5555 closed."
+  say "Want: verde ssh:8022 web:8080 node-ssh:18788(tunnel) up, 5555 closed. TV 5555 closed."
 }
 shell_verde(){
   # SSH to verde Termux sshd (8022). One-time enable on verde: pkg install openssh; sshd
@@ -328,7 +328,7 @@ card(){ # ip mac name
   say "│  mac: ${2:-?}  name: ${3:-?}"
   extra=""
   case "$1" in "$VERDE_LAN"|"$VERDE_TS"|"$TV"|"$ROUTER")
-    [ "$1" = "$VERDE_TS" ] && port_open 127.0.0.1 18788 1 && extra="$extra cam-ssh:18788(tunnel)"; port_open "$1" 8080 1 && extra="$extra web:8080"
+    [ "$1" = "$VERDE_TS" ] && port_open 127.0.0.1 18788 1 && extra="$extra node-ssh:18788(tunnel)"; port_open "$1" 8080 1 && extra="$extra web:8080"
     port_open "$1" 5555 1 && extra="$extra ${RED}ADB:5555-OPEN${OFF}"
     port_open "$1" 8022 1 && extra="$extra ssh:8022"
     port_open "$1" 8008 1 && extra="$extra cast:8008";;
@@ -415,7 +415,7 @@ vendor_mac(){ case "$(printf '%s' "${1:-}" | tr 'A-F' 'a-f' | cut -c1-8)" in
   *) echo "vendor? (randomized/unknown OUI)";; esac; }
 # v1.6.0 auto identification: type + OS + confidence from label/ports/vendor/hostname
 device_type(){ # ip label ports_text hostname vendor
-  case "$1" in "$VERDE_LAN"|"$VERDE_TS") echo "server-node/camera"; return;; "$TV") echo "smart-TV"; return;;
+  case "$1" in "$VERDE_LAN"|"$VERDE_TS") echo "server-node"; return;; "$TV") echo "smart-TV"; return;;
     "$ROUTER") echo "router/gateway"; return;; "$SAMSUNG_LAN"|100.68.211.98) echo "phone"; return;; esac
   case "$3 $4 $5" in *Roku*|*roku*|*8008*|*Cast*|*cast*) echo "streaming/TV";;
     *554*|*RTSP*|*camera*|*Camera*) echo "camera";;
@@ -451,7 +451,7 @@ port_risk(){ case "$1" in
   3389) echo "RDP remote desktop -> disable/VPN-only, MFA";; 5555) echo "ADB shell CRITICAL -> debugging OFF";;
   8008|8009) echo "Cast -> trusted LAN only, guest isolation";; 8022|22) echo "SSH -> key auth, no password";;
   8443) echo "HTTPS alt admin -> strong pass, patch";; 8787) echo "TV receiver -> HMAC secret, LAN-only";;
-  18788) echo "cam tunnel localhost-only -> Tailscale SSH :8022, never LAN";;   9100) echo "printer raw -> LAN-only, patch";; 111) echo "RPC portmapper -> disable/LAN-only";;
+  18788) echo "node tunnel localhost-only -> Tailscale SSH :8022, never LAN";;   9100) echo "printer raw -> LAN-only, patch";; 111) echo "RPC portmapper -> disable/LAN-only";;
   135|139) echo "Windows RPC/NetBIOS -> patch, LAN-only, disable if unused";;
   631) echo "IPP printing -> LAN-only, patch";; 5000) echo "UPnP/app service -> identify, LAN-only";;
   5353) echo "mDNS -> LAN-only, identify service";; 5900) echo "VNC remote desktop -> disable/VPN-only, strong pass";;
@@ -821,14 +821,14 @@ print_intel_sorted(){ # ips... -> cards sorted risk desc, then ID-conf desc
 bar(){ n=$(printf '%s' "${1:-0}" | tr -cd '0-9'); n=${n:-0}; [ "$n" -gt 20 ] && n=20; printf '['; i=0; while [ $i -lt $n ]; do printf '█'; i=$((i+1)); done; printf '] %s\n' "$n"; }
 # v1.6.0 server/apps capabilities: Termux is limited, fuse verde/SecMon/Guard/TV
 source_capabilities(){ # [full] full also tries SecMon wifi/cell bridge commands
-  say "  sources: Termux(LAN/nmap) + verde(node/wifi/camera/compute) + SecMon(BLE/wifi/cell) + Guard(power/lock) + TV(vantage)"
+  say "  sources: Termux(LAN/nmap) + verde(node/wifi) + SecMon(BLE/wifi/cell) + Guard(power/lock) + TV(vantage)"
   if detect_verde >/dev/null 2>&1; then
     vs=""; [ -n "${NODE_TOKEN:-}" ] && vs=$(http_get "$HOST" /status 8)
     if [ -n "$vs" ]; then ok "verde node $BASE wifi_count=$(jfield "$vs" wifi_count) bssids=$(jfield "$vs" bssids_seen_total) battery=$(jfield "$vs" battery_pct)% motion=$(jfield "$vs" motion_events)"
-      say "     verde compute/camera: profile=$(jfield "$vs" profile) fps_cap=$(jfield "$vs" fps_cap) camera=$(jfield "$vs" camera_online) scene=$(jfield "$vs" scene) brightness=$(jfield "$vs" brightness)"
+      say "     verde node: profile=$(jfield "$vs" profile) camera_source=DVR (verde cam removed)"
     else warn "verde status needs token - node health only (fallback: LAN/nmap)"; fi
     if [ -n "${NODE_TOKEN:-}" ]; then pw=$(http_get "$HOST" /power/status 6); [ -n "$pw" ] && say "     Guard power: profile=$(jfield "$pw" profile) trend=$(jfield "$pw" trend_pct_hr)%/hr charging=$(jfield "$pw" charging) temp=$(jfield "$pw" temp_c)C"
-      cam=$(http_get "$HOST" /camera/health 6); [ -n "$cam" ] && say "     verde camera: $(printf '%s' "$cam" | cut -c1-140)"; fi
+    fi
   else warn "verde source DOWN - fallback Termux LAN + SecMon sensors + TV vantage"; fi
   if port_open "$BRIDGE_HOST" "$BRIDGE_PORT" 2; then ok "SecMon Bridge source up (BLE import; wifi/cell in SecMon OSINT/Network)"
     if [ "${1:-}" = full ] && [ -f ~/.secmon_token ]; then
@@ -1934,16 +1934,16 @@ dashboard(){ # v3: default ONE SCREEN (status+digest). hub dashboard full = old 
        if [ "$HUB_DASH_MENU" = 1 ]; then hub_digest; else hub_digest --no-menu; fi;;
   esac; }
 
-# ---- hub fix: cam via Tailscale SSH tunnel + TV, no Samsung ADB ----
+# ---- hub fix: node via Tailscale SSH tunnel + TV, no Samsung ADB ----
 # ADB connections stay LISTED (verde/TV 5555 shown in status/dashboard);
-# actions run over cam tunnel 127.0.0.1:18788, TV shell :5555, receiver :8787.
+# actions run over node tunnel 127.0.0.1:18788, TV shell :5555, receiver :8787.
 fix_all(){
   ensure_state; fixed=0; remain=0
-  step 1 5 "Verde cam via Tailscale SSH tunnel"
+  step 1 5 "Verde node via Tailscale SSH tunnel"
   if detect_verde; then ok "$(compact_health) route=$HOST"
     if [ -n "${NODE_TOKEN:-}" ]; then r=$(curl -s --connect-timeout 3 -m 10 -X POST "$BASE/guard/check" -H "X-Node-Token: $NODE_TOKEN" -H 'Content-Type: application/json' -d '{}' -w ' HTTP %{http_code}'); say "     CHECK: $r"; case "$r" in *"HTTP 200"*) fixed=$((fixed+1));; *) remain=$((remain+1)); warn "verde CHECK not 200 - hub check for detail";; esac
     else warn "NODE_TOKEN missing, CHECK skipped"; remain=$((remain+1)); fi
-  else fail "cam tunnel down" "core cam restart, rerun hub fix"; remain=$((remain+1)); fi
+  else fail "node tunnel down" "core repair, rerun hub fix"; remain=$((remain+1)); fi
   port_open "$VERDE_LAN" 5555 && warn "verde ADB 5555 listed OPEN (not used; Wireless debugging OFF when done)" || ok "verde ADB 5555 listed closed"
   step 2 5 "TV via 5555 shell (listed connection, confirm gate)"
   if port_open "$TV" 5555; then
@@ -2444,8 +2444,8 @@ def build():
         bool(nfc.get('present')),bool(nfc.get('on'))),3 if nfc.get('on') else 2,'on' if nfc.get('on') else 'off')] if nfc else []})
     vl=os.environ.get('VERDE_LAN','192.168.4.26'); vt=os.environ.get('VERDE_TS','100.86.112.88')
     P.append({'key':'verde','name':'Verde','glyph':'●','color':'green','hex':'#33ff77','orbit':6,'moons':[
-      moon('verde cam',vt,'cam via Tailscale SSH :8022 tunnel 127.0.0.1:18788; hub check',3,'cam-ssh'),
-      moon('VerdeCam','camera','camera/compute via node; Portal live view',2,'cam'),
+      moon('verde node',vt,'node via Tailscale SSH :8022 tunnel 127.0.0.1:18788; hub check',3,'node-ssh'),
+      moon('DVR','camera','DVR is camera source; verde server only',2,'dvr'),
       moon('Verde Guard','guard','Samsung-only lock/unlock; hub lock|unlock|check',2,'guard'),
       moon('power','power','TV-USB 500mA cap; optimizer profile in dashboard',1,'power')]})
     tv=os.environ.get('TV_IP','192.168.4.23')

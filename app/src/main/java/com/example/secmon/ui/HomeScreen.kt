@@ -88,9 +88,9 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         Spacer(Modifier.height(8.dp))
         BigButton("Push", { state.runPush() }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        BigButton("Cam " + when (state.meshCamTunnel) {
-            true -> "● LIVE cam-ssh:18788"; false -> "○ DOWN — tap fix"; null -> "cam-ssh:18788"
-        }, { state.runCam(); go("verde") },
+        BigButton("Node " + when (state.meshNodeTunnel) {
+            true -> "● LIVE node-ssh:18788"; false -> "○ DOWN — tap fix"; null -> "node-ssh:18788"
+        }, { state.runNode(); go("verde") },
             Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
         BigButton("STATUS FLOAT — connections over apps", {

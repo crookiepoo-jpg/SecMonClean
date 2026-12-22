@@ -75,7 +75,7 @@ class CoreLogicTest {
     }
     @Test fun navIsUnified() {
         assertEquals(listOf("home", "scan", "verde", "devices", "exec"), LayoutLogic.NAV_TABS)
-        assertEquals(listOf("scan","contain","connect","push","cam","issues"), LayoutLogic.HOME_TOOLS)
+        assertEquals(listOf("scan","contain","connect","push","node","issues"), LayoutLogic.HOME_TOOLS)
         assertFalse("console" in LayoutLogic.HOME_TOOLS)
     }
     @Test fun scopeGuardOwnLanOnly() {
@@ -96,7 +96,7 @@ class CoreLogicTest {
         assertTrue(good.reasons.none { it.contains("shielded") })
         assertTrue(bad.reasons.any { it.contains("flagged only, left running, never auto-disabled") })
         assertEquals(8, ExecutiveLogic.PIPELINES.size)
-        val nodes = ExecutiveLogic.nodes("LIVE", Ports.CAM_BASE,
+        val nodes = ExecutiveLogic.nodes("LIVE", Ports.NODE_BASE,
             false, false, true, "203.0.113.9")
         assertEquals(5, nodes.size)
         assertTrue(nodes[1].endpoint.contains("127.0.0.1:18788"))
@@ -547,7 +547,7 @@ class CoreLogicTest {
             "ADB", 5555, "bad", true, true)!!.sev)
         assertTrue(MeshGuardLogic.portFinding("ADB", 5555, "bad", false, false) == null)
         assertEquals("WARN", MeshGuardLogic.portFinding(
-            "cam-ssh tunnel", 18788, "svc", false, false)!!.sev)
+            "node-ssh tunnel", 18788, "svc", false, false)!!.sev)
         assertEquals(listOf("192.168.4.99"), MeshGuardLogic.unknownHosts(
             listOf("192.168.4.24", "192.168.4.99", "192.168.4.26")))
         val rows = listOf(
@@ -623,14 +623,14 @@ class CoreLogicTest {
     }
 
     @Test fun manualOnlyLoops394() {
-        assertFalse(ManualLoopsLogic.AUTO_CAM_REPAIR)
+        assertFalse(ManualLoopsLogic.AUTO_NODE_REPAIR)
         assertFalse(ManualLoopsLogic.AUTO_CONNECT)
         assertFalse(ManualLoopsLogic.AUTO_PREWARM)
         assertFalse(ManualLoopsLogic.LIVE_LOOP)
         assertFalse(ManualLoopsLogic.WATCHDOG_RESTART)
-        assertFalse(ManualLoopsLogic.autoAllowed("cam"))
+        assertFalse(ManualLoopsLogic.autoAllowed("node"))
         assertFalse(ManualLoopsLogic.autoAllowed("connect"))
-        assertTrue(ManualLoopsLogic.CAM_DOWN_HINT.contains("manual only"))
+        assertTrue(ManualLoopsLogic.NODE_DOWN_HINT.contains("manual only"))
         assertTrue(HelperLogic.toastLine("Cam repair (manual)", "STALE")
             .contains("manual: tap Connect"))
     }
@@ -695,7 +695,7 @@ class CoreLogicTest {
         assertFalse(HelperLogic.toastLine("Scan", "DONE").contains("copied"))
         assertFalse(HelperLogic.toastLine("Scan", "FAILED").contains("copied"))
         // manual-only cam/connect unchanged
-        assertFalse(ManualLoopsLogic.AUTO_CAM_REPAIR)
+        assertFalse(ManualLoopsLogic.AUTO_NODE_REPAIR)
         assertFalse(ManualLoopsLogic.AUTO_CONNECT)
     }
 
@@ -777,11 +777,11 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.LEGACY_TOOLS.all {
             ConsolidatedLogic.anyTool(it.id) != null })
         assertTrue(ConsolidatedLogic.describe().contains("scan|contain"))
-        // restart+verify: cam tunnel + TV sshd :8022, ADB left running
+        // restart+verify: node tunnel + TV sshd :8022, ADB left running
         val cmd = MeshGuardLogic.RESTART_CMD
         assertTrue(cmd.contains("core repair"))
         assertTrue(cmd.contains("\$HOME/bin:\$PATH"))  // shell vars literal, not Kotlin templates
-        assertFalse(cmd.contains("192.168.4.26"))  // no LAN cam path
+        assertFalse(cmd.contains("192.168.4.26"))  // no LAN path
         assertFalse(cmd.contains("am start"))  // TV video never interrupted
         assertTrue(MeshGuardLogic.restartPlan().any { it.contains("18788") })
         assertTrue(MeshGuardLogic.restartPlan().any { it.contains("8022") })
@@ -794,16 +794,16 @@ class CoreLogicTest {
     }
     @Test fun portsMapCamTunnelOnlyNoLanProbe() {
         assertEquals(8787, Ports.RECEIVER); assertEquals(15557, Ports.PROXY)
-        assertEquals(47821, Ports.BRIDGE); assertEquals(18788, Ports.CAM_TUNNEL)
+        assertEquals(47821, Ports.BRIDGE); assertEquals(18788, Ports.NODE_TUNNEL)
         assertEquals(8080, Ports.VERDE_WEB); assertEquals(8022, Ports.TV_SSH)
         assertEquals(2222, Ports.TV_SSHD)
-        assertEquals("http://127.0.0.1:18788", Ports.CAM_BASE)
+        assertEquals("http://127.0.0.1:18788", Ports.NODE_BASE)
         assertEquals(listOf("http://127.0.0.1:18788"), VerdeLogic.ENDPOINTS)
-        // cam-ssh probed at Samsung localhost ONLY, never verde LAN/tailnet
+        // node-ssh probed at Samsung localhost ONLY, never verde LAN/tailnet
         assertEquals(listOf("127.0.0.1"), Ports.probeHosts(
-            "verde", "cam-ssh", "192.168.4.26", "100.86.112.88"))
+            "verde", "node-ssh", "192.168.4.26", "100.86.112.88"))
         assertTrue(Ports.mapLine().contains("receiver:8787"))
-        assertTrue(Ports.mapLine().contains("cam-tunnel:18788"))
+        assertTrue(Ports.mapLine().contains("node-tunnel:18788"))
         // v3.9.7 tailnet-only probes: LAN never a control fallback
         assertEquals(8795, Ports.MCP)
         assertEquals(listOf("100.86.112.88"), Ports.probeHosts(
@@ -823,27 +823,11 @@ class CoreLogicTest {
         assertTrue(OverhaulLogic.MESH_TARGETS.none {
             it.first.startsWith("192.168.") })
         assertTrue(VerdeLiveLogic.DEVICES[1].ports.any {
-            it.first == "cam-ssh" && it.second == 18788 })
+            it.first == "node-ssh" && it.second == 18788 })
         assertTrue(OverhaulLogic.MESH_TARGETS.none { it.second == 8788 })
         assertTrue(OverhaulLogic.MESH_TARGETS.any {
             it.first == "127.0.0.1" && it.second == 18788 })
     }
-    @Test fun floatCamLogic() {
-        assertEquals(1000L, FloatCamLogic.pollMs("boost"))
-        assertEquals(2500L, FloatCamLogic.pollMs("balanced"))
-        assertEquals(4000L, FloatCamLogic.pollMs("quality"))
-        assertEquals("balanced", FloatCamLogic.nextMode("boost"))
-        assertEquals("boost", FloatCamLogic.nextMode("quality"))
-        assertTrue(FloatCamLogic.ACTIONS.containsAll(listOf(
-            "expand", "collapse", "close", "snapshot", "drag", "resize")))
-        assertEquals(260, FloatCamLogic.clampW(10, 1080))
-        assertTrue(FloatCamLogic.clampW(9999, 1080) <= 1080)
-        assertTrue(FloatCamLogic.clampH(9999, 2400) <= 2400)
-        assertEquals(0, FloatCamLogic.clampX(-50, 600, 1080))
-        assertTrue(FloatCamLogic.expandedW(1080) in 1000..1080)
-        assertTrue(FloatCamLogic.expandedH(2400) in 1600..1800)
-    }
-
     @Test fun hashcatLabLogic() {
         assertEquals(0, HashcatLogic.identify(HashcatLogic.SAFE_HASH).mode)
         assertEquals("core-lab", HashcatLogic.SAFE_WORD)
@@ -868,109 +852,6 @@ class CoreLogicTest {
         assertFalse(22000 in HashcatLogic.ALLOWED_MODES)
     }
 
-    @Test fun camShareLogic() {
-        assertTrue(CamShareLogic.phoneValid("+1 555 123 4567"))
-        assertFalse(CamShareLogic.phoneValid("555;rm -rf"))
-        assertFalse(CamShareLogic.phoneValid("123"))
-        assertEquals("+15551234567", CamShareLogic.phoneDigits("+1 (555) 123-4567"))
-        assertTrue(CamShareLogic.hoursValid(24))
-        assertFalse(CamShareLogic.hoursValid(999))
-        assertTrue(CamShareLogic.deviceValid("061773a05a70"))
-        assertFalse(CamShareLogic.deviceValid("xyz"))
-        assertTrue(CamShareLogic.command("dashboard").endsWith("cam-share-remote.sh dashboard"))
-        assertTrue(CamShareLogic.command("text", "+15551234567", 24)
-            .contains("cam-share-remote.sh text +15551234567 --hours 24"))
-        assertTrue(CamShareLogic.command("revoke-device", deviceId = "061773a05a70")
-            .endsWith("cam-share-remote.sh revoke-device 061773a05a70"))
-        assertTrue(CamShareLogic.command("auto").contains("scripts/cam-share/cam-share"))
-        val red = CamShareLogic.redact("link http://x/s/AbC123_-tokenXYZ done")
-        assertFalse(red.contains("AbC123"))
-        assertTrue(red.contains("/s/REDACTED"))
-        val devs = CamShareLogic.parseDevices(
-            "DEVICE id=061773a05a70 state=VIEWING consent=allow views=1 snapshots=2 last=0s-ago share=abc\n" +
-            "DEVICE id=53a72a23a3cb state=IDLE consent=cam-only views=1 snapshots=0 last=99s-ago share=abc")
-        assertEquals(2, devs.size)
-        assertEquals("VIEWING", devs[0].state)
-        assertEquals("cam-only", devs[1].consent)
-        assertTrue(CamShareLogic.consentLine().contains("EULA"))
-        assertTrue(CamShareLogic.consentLine().contains("no Approve"))
-        assertTrue(CamShareLogic.consentLine().contains("No covert"))
-        assertTrue(CamShareLogic.funnelLine().contains("PUBLIC-VERIFIED"))
-        assertTrue(CamShareLogic.funnelLine().contains("no LAN/tailnet"))
-        assertTrue(CamShareLogic.summary().contains("revoke"))
-        // v3.7.1 TEXT LINK fix: public gate + link extract + redaction
-        // v4.0.8: flag alone never unlocks; same RESULT + public link
-        assertFalse(CamShareLogic.publicVerified("public-verified=True"))
-        assertFalse(CamShareLogic.publicVerified("public-verified=False"))
-        assertTrue(CamShareLogic.publicVerified(
-            "CAM_SHARE_RESULT public-verified=True route=tunnel " +
-            "link=https://x.trycloudflare.com/s/AbC123_-tok"))
-        assertFalse(CamShareLogic.publicVerified(
-            "PUBLIC-VERIFIED True\nCAM_SHARE_RESULT public-verified=False " +
-            "route=none link=http://127.0.0.1:18888/s/AbC123_-tok"))
-        assertNull(CamShareLogic.extractLink(
-            "link http://127.0.0.1:18888/s/AbC123_-tok done"))
-        assertNull(CamShareLogic.extractLink(
-            "link https://192.168.4.26/s/AbC123_-tok done"))
-        assertFalse(CamShareLogic.isPublicHttpsLink(
-            "https://verde.taild5e596.ts.net/s/AbC123_-tok"))
-        assertTrue(CamShareLogic.isPublicHttpsLink(
-            "https://x.trycloudflare.com/s/AbC123_-tok"))
-        val att = CamShareLogic.parseAttempts(
-            "ATTEMPT ts=2026-12-20 06:36:00 stage=link-open reason=revoked share=abcd1234")
-        assertEquals(1, att.size); assertEquals("link-open", att[0].stage)
-        assertEquals("revoked", att[0].reason)
-        assertFalse(att[0].line.contains("/s/"))
-        assertEquals("https://h.example/s/AbC123_-x",
-            CamShareLogic.extractLink("old http://127.0.0.1:18888/s/oldtok123 new https://h.example/s/AbC123_-x"))
-        assertTrue(CamShareLogic.smsBody("https://h/s/t").contains("https://h/s/t"))
-        assertFalse(CamShareLogic.redact("cam-share text 5551234567 --hours 1")
-            .contains("5551234567"))
-        // v3.7.1 gf no-text root causes
-        assertTrue(CamShareLogic.phoneValid("(555) 123-4567"))
-        assertNull(CamShareLogic.extractLink(
-            "link https://h.example/s/REDACTED done"))
-        assertEquals("https://x.lhr.life/s/AbC123_-tok",
-            CamShareLogic.extractLink(
-                "human https://x.lhr.life/s/REDACTED\n" +
-                "CAM_SHARE_RESULT public-verified=True route=tunnel " +
-                "link=https://x.lhr.life/s/AbC123_-tok"))
-        assertEquals("tunnel", CamShareLogic.publicRoute(
-            "CAM_SHARE_RESULT public-verified=True route=tunnel link=https://x/s/t"))
-        assertFalse(CamShareLogic.publicVerified("public-verified=true"))
-        // v3.9.2 cam-share: cold tunnel budget, priority, queue stale 20s
-        assertEquals(20, HelperLogic.queueTimeoutFor("Cam-share text"))
-        assertEquals(45, HelperLogic.queueTimeoutFor("Cyberdeck status"))
-        assertTrue(HelperLogic.jobPriority("Cam-share text") <
-            HelperLogic.jobPriority("Cyberdeck status"))
-        assertTrue(HelperLogic.jobPriority("Cam-share prewarm") >
-            HelperLogic.jobPriority("Cyberdeck status"))
-        assertEquals("STALE", HelperLogic.phase("queued", 1000, 0,
-            1000 + 21_000, 200, HelperLogic.queueTimeoutFor("Cam-share text")))
-        // v3.7.2 cam-share hang: fast-fail cap + stage progress
-        assertEquals(200, HelperLogic.runTimeoutFor("Cam-share text"))
-        assertEquals(300, HelperLogic.runTimeoutFor("Cyberdeck status"))
-        assertEquals("FAILED", HelperLogic.phase("running", 0, 1000,
-            1000 + 201_000, HelperLogic.runTimeoutFor("Cam-share text")))
-        assertEquals("RUNNING", HelperLogic.phase("running", 0, 1000,
-            1000 + 113_000, HelperLogic.runTimeoutFor("Cyberdeck status")))
-        assertTrue(CamShareLogic.progressLine(9).contains("200s"))
-        // v3.9.7 cam website lane: allowlist site/public/status only
-        assertTrue(CamShareLogic.siteCommand("site")!!.contains("cam-site site"))
-        assertTrue(CamShareLogic.siteCommand("public")!!.contains("cam-site public"))
-        assertTrue(CamShareLogic.siteCommand("status")!!.contains("cam-site status"))
-        assertTrue(CamShareLogic.siteCommand("site")!!
-            .contains("cam-site-v1.2.2.zip"))
-        assertTrue(CamShareLogic.siteCommand("site")!!.contains("PENDING"))
-        assertNull(CamShareLogic.siteCommand("install"))
-        assertNull(CamShareLogic.siteCommand("site; rm -rf /"))
-        assertTrue(CamShareLogic.progressLine(30).contains("cloudflared ladder"))
-        assertTrue(CamShareLogic.progressLine(90).contains("pinggy"))
-        assertEquals(200, HelperLogic.runTimeoutFor("Cam website site"))
-        assertEquals("camshare", HelperLogic.feedbackRoute("Cam website site"))
-        assertTrue(HelperLogic.jobLine("Cam-share text", "x", "RUNNING",
-            null, "", 9, 200).contains("9s/200s"))
-    }
     @Test fun digestCompactOneScreen() {
         val r = DigestRow("BLE", "Platco PR1", "HID keyboard/mouse", -72,
             "CRITICAL", "reject pairing, locate", "SecMon BLE advertisement scan")
@@ -1088,17 +969,28 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.legacyTool("cyberdeck") != null)
     }
 
+    @Test fun verdeCamRemoved4020() {
+        // DVR is camera source; verde server/node only.
+        assertEquals(18788, Ports.NODE_TUNNEL)
+        assertTrue(Ports.NODE_ROUTE.contains("DVR is camera source"))
+        assertTrue(Ports.mapLine().contains("node-tunnel:18788"))
+        assertFalse(Ports.mapLine().contains("cam-tunnel"))
+        assertTrue(ConsolidatedLogic.legacyTool("dvr") != null)
+        assertTrue(ConsolidatedLogic.legacyTool("cam-share") == null)
+        assertEquals(45, HelperLogic.queueTimeoutFor("Node repair (manual)"))
+        assertEquals(300, HelperLogic.runTimeoutFor("Node repair (manual)"))
+    }
     @Test fun statusFloatLogic() {
         val all = VerdeLiveLogic.DEVICES.flatMap { d ->
             d.ports.map { d.id + ":" + it.second to true } }.toMap()
         assertEquals("● ALL CONNECTED", StatusLogic.overall(all))
-        assertTrue(StatusLogic.bridgeUp(all) && StatusLogic.camUp(all))
+        assertTrue(StatusLogic.bridgeUp(all) && StatusLogic.nodeUp(all))
         assertTrue(StatusLogic.lines(all).any { it.contains("Samsung A42") })
         assertTrue(StatusLogic.lines(all).any { it.contains("BeyondTV5 TV") })
-        assertTrue(StatusLogic.bridgeCamLine(all).contains("Bridge ● CONNECTED"))
+        assertTrue(StatusLogic.bridgeNodeLine(all).contains("Bridge ● CONNECTED"))
         val down = all.toMutableMap(); down["verde:18788"] = false
         assertEquals("● PARTIAL — tap REPAIR", StatusLogic.overall(down))
-        assertFalse(StatusLogic.camUp(down))
+        assertFalse(StatusLogic.nodeUp(down))
         assertTrue(StatusLogic.issues(down).all { it.contains("core repair") })
         assertEquals("○ NOT CHECKED YET", StatusLogic.overall(emptyMap()))
         assertTrue(StatusLogic.ACTIONS.containsAll(
@@ -1195,19 +1087,19 @@ class CoreLogicTest {
     }
     @Test fun buttonExecutionAudit() {
         // v3.7.1: routed feedback, toast verdicts, duplicate-tap guard
-        assertEquals("camshare", HelperLogic.feedbackRoute("Cam-share dashboard"))
+        assertEquals("helper", HelperLogic.feedbackRoute("Node repair (manual)"))
         assertEquals("hashcat", HelperLogic.feedbackRoute("Hashcat test"))
         assertEquals("deck", HelperLogic.feedbackRoute("Cyberdeck status"))
         assertEquals("guard", HelperLogic.feedbackRoute("Mesh contain"))
         assertEquals("general", HelperLogic.feedbackRoute("Push"))
-        assertTrue(HelperLogic.toastLine("Cam-share dashboard", "QUEUED")
+        assertTrue(HelperLogic.toastLine("Node repair (manual)", "QUEUED")
             .contains("running"))
-        assertTrue(HelperLogic.toastLine("Cam-share dashboard", "DONE")
+        assertTrue(HelperLogic.toastLine("Node repair (manual)", "DONE")
             .contains("done"))
-        assertTrue(HelperLogic.toastLine("Cam-share dashboard", "STALE")
+        assertTrue(HelperLogic.toastLine("Node repair (manual)", "STALE")
             .contains("manual: tap Connect"))
-        assertTrue(HelperLogic.alreadyRunning("Cam-share dashboard",
-            listOf("Cam-share dashboard", "Push")))
+        assertTrue(HelperLogic.alreadyRunning("Node repair (manual)",
+            listOf("Node repair (manual)", "Push")))
         assertFalse(HelperLogic.alreadyRunning("Cam-share status",
             listOf("Cam-share dashboard")))
     }

@@ -77,11 +77,9 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (intent?.data?.host == "float" || intent?.getBooleanExtra("float_cam", false) == true) {
-            val msg = com.example.secmon.core.FloatCam.start(this)
-            com.example.secmon.core.Notify.toast(this, msg)
-            return
-        }
+        // v4.0.20: core://float (verde cam) removed — deep link is a
+        // no-op; DVR is the camera source, verde is server only.
+        if (intent?.data?.host == "float") return
         val token = intent?.data?.getQueryParameter("token") ?: return
         if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
     }

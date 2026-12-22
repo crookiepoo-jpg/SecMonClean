@@ -147,7 +147,7 @@ import fcntl, os, signal, socket, subprocess, sys, threading, time
 # One persistent python process (no python spawn per poll, no 2s
 # sleep): server holds `shell pollwait` until a job is enqueued, so
 # dispatch is ~instant. 3 concurrent lanes, 3rd reserved for urgent
-# (cam-share) so a long scan/repair never blocks Text link. Output
+# so a long scan/repair never blocks urgent jobs. Output
 # streams back in chunks while the job runs (card shows live tail,
 # cancel via CANCELLED chunk reply). Legacy CORE (no HELLO 2) falls
 # back to fast 0.3s poll + cmd.txt/out.txt files. Metrics JSON at

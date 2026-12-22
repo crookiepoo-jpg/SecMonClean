@@ -104,7 +104,7 @@ object MeshGuardLogic {
     }
 
 
-    /** v3.7.1 Contain/Connect restart + verify. Cam lane is ONE owner
+    /** v3.7.1 Contain/Connect restart + verify. Node lane is ONE owner
      *  `core cam restart`: control/health/restart/watchdog ONLY over
      *  Tailscale SSH :8022 to verde tailnet 100.86.112.88 (MagicDNS
      *  verde), verified at Samsung tunnel end 127.0.0.1:18788. No LAN
@@ -116,7 +116,7 @@ object MeshGuardLogic {
         "core repair || ~/bin/core repair || " +
         "echo 'WARN core repair failed — install core-tools v1.1.7, check Tailscale'"
     fun restartPlan(): List<String> = listOf(
-        "core repair: cam tunnel 18788 auto-repair via Tailscale SSH :8022 (no LAN cam path)",
+        "core repair: node tunnel 18788 auto-repair via Tailscale SSH :8022 (no LAN path)",
         "TV sshd :8022 via SimpleSSHD :2222 background (no Activity, video untouched)",
         "Samsung receiver :8787 + proxy :15557 start/verify",
         "ADB flagged only, left running")

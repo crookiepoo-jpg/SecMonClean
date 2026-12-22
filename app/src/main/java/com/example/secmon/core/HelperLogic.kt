@@ -6,18 +6,19 @@ package com.example.secmon.core
  *  reaches a named end state, helper-not-polling becomes honest
  *  PENDING with the exact command, stale queued jobs are failed
  *  (never executed late by surprise), exit!=0 is FAILED not DONE. */
-/** v3.9.7 MANUAL ONLY: cam repair + connect never run on their
+/** v3.9.7 MANUAL ONLY: node repair + connect never run on their
  *  own. No auto-repair retry, no launch auto-connect, no prewarm,
- *  no live/refresh loops, no watchdog restart. Every cam/connect
- *  action is one explicit tap/command, single-shot. */
+ *  no live/refresh loops, no watchdog restart. Every node/connect
+ *  action is one explicit tap/command, single-shot.
+ *  v4.0.20: verde cam removed (DVR is camera source). */
 object ManualLoopsLogic {
-    const val AUTO_CAM_REPAIR = false
+    const val AUTO_NODE_REPAIR = false
     const val AUTO_CONNECT = false
     const val AUTO_PREWARM = false
     const val LIVE_LOOP = false
     const val WATCHDOG_RESTART = false
-    const val CAM_DOWN_HINT =
-        "Cam down — manual only: tap Cam, one repair pass, or run: core repair"
+    const val NODE_DOWN_HINT =
+        "Node down — manual only: tap Node, one repair pass, or run: core repair"
     const val HELPER_DOWN_HINT =
         "Helper not polling — manual only: tap Connect or run: core bridge repair"
     fun autoAllowed(kind: String): Boolean = false
@@ -27,28 +28,11 @@ object HelperLogic {
     val BRIDGE_VERSION: String = CoreVersion.VERSION
     const val QUEUE_TIMEOUT_SEC = 45    // queued, helper never polled
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
-    const val CAMSHARE_TIMEOUT_SEC = 200 // v3.9.2: cold public tunnel, warm = seconds
-    const val CAMSHARE_QUEUE_TIMEOUT_SEC = 20 // helper stale = verdict in 8s, auto-healed first
-    /** Per-label run cap: cam-share must verdict fast, never 113s/300s. */
-    fun runTimeoutFor(label: String): Int =
-        if (label.startsWith("Cam-share") ||
-            label.startsWith("Cam website")) CAMSHARE_TIMEOUT_SEC
-        else RUN_TIMEOUT_SEC
-    fun queueTimeoutFor(label: String): Int =
-        if (label.startsWith("Cam-share") ||
-            label.startsWith("Cam website")) CAMSHARE_QUEUE_TIMEOUT_SEC
-        else QUEUE_TIMEOUT_SEC
-    /** v3.9.2 priority: cam-share text jumps the queue; prewarm
-     *  yields to everything. Helper runs 3 lanes, 3rd reserved for
-     *  urgent (prio<=1), so priority is real concurrency, not just
-     *  queue order behind a long scan/repair. */
-    fun jobPriority(label: String): Int = when {
-        label == "Cam-share text" || label == "Cam-share create" -> 0
-        label == "Cam-share prewarm" -> 3
-        label.startsWith("Cam-share") ||
-            label.startsWith("Cam website") -> 1
-        else -> 2
-    }
+    fun runTimeoutFor(label: String): Int = RUN_TIMEOUT_SEC
+    fun queueTimeoutFor(label: String): Int = QUEUE_TIMEOUT_SEC
+    /** Helper runs 3 lanes; all jobs equal priority since the
+     *  cam-share priority lane was removed in v4.0.20. */
+    fun jobPriority(label: String): Int = 2
 
     // ---- Bridge pipeline v2 (v3.9.2 overhaul) ----
     const val PROTOCOL = 2
@@ -118,16 +102,14 @@ object HelperLogic {
 
     /** v3.7.1 button audit: feedback routes to the card that owns the
      *  button only. The old publish-to-every-field let any concurrent
-     *  job (auto-repair, mesh) overwrite cam-share/hashcat/deck results
+     *  job (auto-repair, mesh) overwrite hashcat/deck results
      *  every second, so taps looked save/queued-only with no outcome. */
     fun feedbackRoute(label: String): String = when {
-        label.startsWith("Cam-share") ||
-            label.startsWith("Cam website") -> "camshare"
         label.startsWith("Hashcat") -> "hashcat"
         label.startsWith("Cyberdeck") -> "deck"
         label.startsWith("Mesh contain") -> "guard"
         label.startsWith("Shell-listener") -> "shell"
-        label.startsWith("Connect") || label.startsWith("Cam ") ||
+        label.startsWith("Connect") || label.startsWith("Node ") ||
             label.startsWith("Helper") -> "helper"
         else -> "general"
     }
@@ -204,7 +186,7 @@ object HelperLogic {
                 if (samsungAlive) "" else
                     " fix: manual tap Connect, run helper: " + HELPER_CMD,
             "verde bridge " + st(verdeNode == true || verdeSsh == true) +
-                " (relay fallback, cam-ssh tunnel 127.0.0.1:18788 / ssh :8022 tailnet)" +
+                " (relay fallback, node-ssh tunnel 127.0.0.1:18788 / ssh :8022 tailnet)" +
                 if (verdeNode == true || verdeSsh == true) "" else
                     " fix: core repair",
             "BeyondTV5 TV bridge " + st(tvSsh == true || tvAgent == true) +
