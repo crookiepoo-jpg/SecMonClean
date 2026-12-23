@@ -104,12 +104,12 @@ object MeshGuardLogic {
     }
 
 
-    /** v3.7.1 Contain/Connect restart + verify. Node lane is ONE owner
-     *  `core cam restart`: control/health/restart/watchdog ONLY over
+    /** Contain/Connect restart + verify. Node lane is ONE owner
+     *  (`core repair`): node control/health/restart/watchdog over
      *  Tailscale SSH :8022 to verde tailnet 100.86.112.88 (MagicDNS
      *  verde), verified at Samsung tunnel end 127.0.0.1:18788. No LAN
-     *  cam path. TV sshd :8022 via SimpleSSHD :2222 tailnet/LAN.
-     *  ADB flagged only, left running: no adb-off, ever. */
+     *  path. TV sshd :8022 via SimpleSSHD :2222 tailnet/LAN.
+     *  Camera removed (DVR is the source). ADB flagged only. */
     val RESTART_CMD: String =
         "export PATH=\"\$HOME/bin:\$PATH\"; " +
         "echo 'ADB flagged only, left running'; " +

@@ -330,11 +330,14 @@ class AppState(ctxIn: Context) {
             if (r != null && r.code == 200) verdeRefresh()
         }
     }
-    /** v4.0.9 RESTART NODE: Bridge node restart over the Tailscale
-     *  SSH lane (legacy ops alias `core cam restart` kept until
-     *  core-tools renames it), manual one pass, no guard command. */
+    /** RESTART NODE: Bridge node restart over the Tailscale SSH lane,
+     *  manual one pass, no guard command. Prefers `core node restart`,
+     *  falls back to the legacy `core cam restart` alias if core-tools
+     *  on-device hasn't been renamed yet. */
     fun verdeRestartNode(): String {
-        val out = enqueueRemedy("core cam restart || ~/bin/core cam restart",
+        val out = enqueueRemedy(
+            "core node restart 2>/dev/null || core cam restart || " +
+            "~/bin/core node restart 2>/dev/null || ~/bin/core cam restart",
             "Restart node (manual)")
         verdeState = verdeState.copy(banner = "RESTART NODE queued · $out")
         return verdeState.banner
@@ -569,14 +572,14 @@ class AppState(ctxIn: Context) {
         val plan = MeshGuardLogic.containPlan(guardRows) +
             MeshGuardLogic.restartPlan()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
-        guardFeedback = "Contain queued (cam via Tailscale SSH :8022 tunnel + TV sshd " +
+        guardFeedback = "Contain queued (node via Tailscale SSH :8022 tunnel + TV sshd " +
             ":8022, verify after; ADB flagged only, left running): " +
             plan.joinToString("; ") + " · " + out
         return guardFeedback
     }
-    /** v3.3.0 Connect: Bridge auto-connect Samsung first, no typing,
-     *  plus cam restart+verify via Tailscale SSH :8022 tunnel only
-     *  and TV sshd :8022 via SimpleSSHD. ADB flagged only. */
+    /** Connect: Bridge auto-connect Samsung first, no typing, plus node
+     *  restart+verify via Tailscale SSH :8022 tunnel only and TV sshd
+     *  :8022 via SimpleSSHD. Camera removed (DVR source). ADB flagged. */
     fun runConnect(): String {
         // v3.9.7 MANUAL ONLY: explicit tap = ONE connect pass, no loop.
         val a = autoConnectBridge(); verdeConnect()
@@ -602,7 +605,8 @@ class AppState(ctxIn: Context) {
         // on the RUNNING node + a script in ~/downloads — both dead ends
         // in screenshots. Manual one pass, no loop.
         val out = enqueueRemedy(
-            "core node push && core cam restart || ~/bin/core node push && ~/bin/core cam restart",
+            "core node push && { core node restart 2>/dev/null || core cam restart; } || " +
+            "~/bin/core node push && { ~/bin/core node restart 2>/dev/null || ~/bin/core cam restart; }",
             "Push")
         execFeedback = "Push queued (verde-node v1.5.0 via Tailscale SSH, manual) · $out"
         return execFeedback
