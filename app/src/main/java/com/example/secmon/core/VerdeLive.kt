@@ -10,9 +10,9 @@ data class LiveDevice(val id: String, val name: String, val lan: String,
 object VerdeLiveLogic {
     val DEVICES = listOf(
         LiveDevice("samsung", "Samsung A42", "192.168.4.28", "100.68.211.98",
-            listOf("receiver" to Ports.RECEIVER, "proxy" to Ports.PROXY, "bridge" to Ports.BRIDGE)),
+            listOf("proxy" to Ports.PROXY, "bridge" to Ports.BRIDGE)),
         LiveDevice("verde", "verde", "192.168.4.26", "100.86.112.88",
-            listOf("ssh" to Ports.VERDE_SSH, "web" to Ports.VERDE_WEB, "node-ssh" to Ports.NODE_TUNNEL)),
+            listOf("ssh" to Ports.VERDE_SSH, "node-ssh" to Ports.NODE_TUNNEL)),
         LiveDevice("tv", "BeyondTV5 TV", "192.168.4.23", "100.80.21.46",
             listOf("ssh" to Ports.TV_SSH, "sshd" to Ports.TV_SSHD)),
     )
