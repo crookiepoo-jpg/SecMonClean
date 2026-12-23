@@ -112,12 +112,76 @@ fun VerdeScreen(state: AppState) {
             "node" -> {
                 SectionTitle("Node — check + restart + power")
                 Card(Modifier.fillMaxWidth()) {
+                    val s = vs.status
                     KV("phase", vs.phase)
                     KV("route", VerdeLogic.routeLabel(vs.base) + " " + vs.base)
-                    KV("version", vs.status?.optString("version", "?") ?: "?")
-                    KV("uptime", vs.status?.optLong("uptime_s", -1)?.let {
-                        if (it < 0) "?" else "${it / 3600}h ${(it % 3600) / 60}m" } ?: "?")
-                    KV("battery", vs.status?.optJSONObject("battery")?.toString()?.take(120) ?: "?")
+                    val ver = s?.optString("version", "?") ?: "?"
+                    val up = s?.optLong("uptime_s", -1) ?: -1
+                    KV("node", "v$ver · up " +
+                        (if (up < 0) "?" else "${up / 3600}h ${(up % 3600) / 60}m"))
+                    // data freshness — so you can tell live from a stale snapshot
+                    val ageMs = s?.optInt("status_age_ms", -1) ?: -1
+                    val stale = s?.optBoolean("status_stale", false) ?: false
+                    KV("data", when {
+                        s == null -> "— connect + refresh"
+                        stale -> "STALE" + (if (ageMs >= 0) " ${ageMs}ms" else "")
+                        else -> "live" + (if (ageMs >= 0) " ${ageMs}ms" else "")
+                    })
+                    // battery — parsed, not raw JSON
+                    val bat = s?.optJSONObject("battery")
+                    val pct = bat?.optInt("percentage", -1) ?: -1
+                    val bSt = bat?.optString("status", "") ?: ""
+                    val src = bat?.optString("power_source", "none") ?: "none"
+                    val chg = bat?.optBoolean("charging", false) ?: false
+                    val tC = bat?.optDouble("temperature", Double.NaN) ?: Double.NaN
+                    val bH = bat?.optString("health", "") ?: ""
+                    KV("battery", if (bat == null) "?" else buildString {
+                        append(if (pct in 0..100) "$pct%" else "n/a")
+                        append(" · ")
+                        append(if (chg) "charging" + (if (src != "none" && src.isNotBlank()) " ($src)" else "")
+                               else "on battery")
+                        if (bSt.isNotBlank() && bSt != "UNKNOWN") append(" · $bSt")
+                        if (!tC.isNaN()) append(" · ${"%.1f".format(tC)}°C")
+                        if (bH.isNotBlank() && bH != "UNKNOWN") append(" · $bH")
+                    })
+                    // power inference + low/critical
+                    val pw = s?.optJSONObject("power")
+                    val infer = pw?.optString("inference", "") ?: ""
+                    if (infer.isNotBlank()) KV("power", infer + when {
+                        pw?.optBoolean("critical", false) == true -> " · CRITICAL"
+                        pw?.optBoolean("low", false) == true -> " · LOW"
+                        else -> ""
+                    })
+                    // connection state (LAN gateway + tailnet route + flap count)
+                    val conn = s?.optJSONObject("conn")
+                    if (conn != null) KV("connection",
+                        "lan ${conn.optString("lan_ip", "?")} · gw " +
+                        (if (conn.optBoolean("gateway_ok", false)) "ok" else "down") +
+                        " · tailnet " + (if (conn.optBoolean("tailnet_ok", false)) "ok" else "down") +
+                        " · flaps ${conn.optInt("transitions", 0)}")
+                    // host stats (load / mem / disk / cpu temp) — node v2.2+
+                    val host = s?.optJSONObject("host")
+                    if (host != null) {
+                        val load = host.optJSONArray("load")
+                        val loadStr = if (load != null && load.length() >= 1)
+                            "%.2f".format(load.optDouble(0, 0.0)) else "?"
+                        val ct = host.optDouble("cpu_temp_c", Double.NaN)
+                        KV("host", "load $loadStr · mem ${host.optInt("mem_used_pct", -1)}% used " +
+                            "(${host.optInt("mem_avail_mb", -1)}MB free) · " +
+                            "disk ${host.optDouble("disk_free_gb", -1.0)}/${host.optDouble("disk_total_gb", -1.0)}GB free" +
+                            (if (!ct.isNaN()) " · cpu ${"%.1f".format(ct)}°C" else ""))
+                    }
+                    // security quick line
+                    val sec = s?.optJSONObject("security")
+                    if (sec != null) KV("security",
+                        "unacked ${sec.optInt("unacked", 0)} · lockdown " +
+                        (if (sec.optBoolean("lockdown", false)) "ON" else "off") +
+                        " · intrusion " + (if (sec.optBoolean("intrusion_enabled", true)) "on" else "OFF") +
+                        " · tv-adb " + (if (sec.optBoolean("tv_adb_open", false)) "OPEN" else "closed"))
+                    // network / activity
+                    val wc = s?.optInt("wifi_count", -1) ?: -1
+                    if (wc >= 0) KV("network",
+                        "wifi $wc · bssids ${s?.optInt("bssids_seen_total", 0)} · motion ${s?.optInt("motion_events", 0)}")
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
