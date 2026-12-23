@@ -93,6 +93,9 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         }, { state.runNode(); go("verde") },
             Modifier.fillMaxWidth(), color = Mx.Phosphor)
         Spacer(Modifier.height(8.dp))
+        BigButton("NFC Debug — reader + HCE", { go("nfc") },
+            Modifier.fillMaxWidth(), color = Mx.Cyan)
+        Spacer(Modifier.height(8.dp))
         BigButton("STATUS FLOAT — connections over apps", {
             com.example.secmon.core.Notify.toast(ctx,
                 com.example.secmon.core.StatusFloat.start(ctx))

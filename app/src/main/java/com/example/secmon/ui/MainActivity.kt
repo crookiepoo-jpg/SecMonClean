@@ -189,7 +189,8 @@ fun SecMonApp(state: AppState) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("home") }
     val labels = mapOf("home" to "Home", "scan" to "Scan", "verde" to "Verde",
         "devices" to "Devices", "exec" to "Exec",
-        "network" to "Network", "map" to "OSINT", "timeline" to "Timeline")
+        "network" to "Network", "map" to "OSINT", "timeline" to "Timeline",
+        "nfc" to "NFC")
     val haptic = LocalHapticFeedback.current
     // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
@@ -203,6 +204,7 @@ fun SecMonApp(state: AppState) {
                     "scan", "network", "map" -> key(tab) {
                         ScanScreen(state, tab.substringAfter(":", "digest")) }
                     "verde" -> VerdeScreen(state)
+                    "nfc" -> NfcScreen(state)
                     "devices", "timeline" -> key(tab) {
                         DevicesScreen(state, tab.substringAfter(":", "devices")) }
                     "exec" -> ExecutiveScreen(state) { tab = it }

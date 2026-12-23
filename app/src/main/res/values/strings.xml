@@ -5,4 +5,5 @@
     <string name="shortcut_status_float">Status float</string>
     <string name="shortcut_status_float_long">Floating CORE connections status</string>
     <string name="companion_a11y_desc">CORE companion: TV mouse tap/swipe/scroll + Back/Home for no-ADB tv-display. Gestures only, user-started.</string>
+    <string name="nfc_hce_desc">CORE NFC debug (logs APDUs sent to its test AID)</string>
 </resources>
