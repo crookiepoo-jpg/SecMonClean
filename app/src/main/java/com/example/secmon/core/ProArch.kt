@@ -18,11 +18,9 @@ object ProArchLogic {
 
     val DESIRED = listOf(
         Desired("samsung-bridge", "127.0.0.1", 47821, true, "localhost"),
-        Desired("samsung-receiver", "127.0.0.1", 8787, true, "localhost+LAN-TV"),
         Desired("samsung-proxy", "127.0.0.1", 15557, true, "localhost/tailnet"),
         Desired("node-tunnel", "127.0.0.1", 18788, true, "ssh-tunnel->verde-node-local"),
         Desired("verde-ssh", "100.86.112.88", 8022, true, "tailscale-ssh"),
-        Desired("verde-web", "100.86.112.88", 8080, true, "tailnet"),
         Desired("verde-homedroid", "100.86.112.88", 8800, false, "tailnet-optional"),
         Desired("tv-ssh", "100.80.21.46", 8022, true, "tailscale-ssh"),
         Desired("tv-simplesshd", "100.80.21.46", 2222, true, "tailnet-fallback"),

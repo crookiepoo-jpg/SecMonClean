@@ -1113,8 +1113,8 @@ class CoreLogicTest {
 
     @Test fun proArchitectureLogic() {
         // v3.9.7 Tailscale-max: saved host-grant ACL, no tags/reverse
-        assertEquals(10, ProArchLogic.DESIRED.size)
-        assertEquals(8, ProArchLogic.DESIRED.count { it.required })
+        assertEquals(8, ProArchLogic.DESIRED.size)
+        assertEquals(6, ProArchLogic.DESIRED.count { it.required })
         assertTrue(ProArchLogic.DESIRED.any {
             it.name == "samsung-mcp" && it.port == 8795 && !it.required })
         assertTrue(ProArchLogic.aclPolicy().contains("\"muse\": \"100.80.90.121\""))
