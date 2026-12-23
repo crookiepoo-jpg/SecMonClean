@@ -752,8 +752,8 @@ class CoreLogicTest {
     }
 
     @Test fun verdeLiveDigestAndTools() {
-        val open = mapOf("verde:8022" to true, "verde:8080" to true,
-            "verde:18788" to true, "samsung:8787" to true)
+        val open = mapOf("verde:8022" to true, "verde:18788" to true,
+            "samsung:15557" to true)
         val lines = VerdeLiveLogic.digest(open, -60, "fix ±20m")
         assertTrue(lines[1].startsWith("OK verde"))
         assertTrue(lines[0].startsWith("WARN Samsung"))
