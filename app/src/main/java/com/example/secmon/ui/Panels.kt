@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.example.secmon.core.Apk
 import com.example.secmon.core.Geo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Bottom-sheet style panels: Vault, Network Core, APK Analyzer, Safe Mode. One file, four small composables. */
@@ -133,17 +134,22 @@ private fun ApkPanel(state: AppState) {
     var query by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<com.example.secmon.core.ApkInfo>>(emptyList()) }
     var msg by remember { mutableStateOf("loading…") }
+    var selected by remember { mutableStateOf<com.example.secmon.core.ApkInfo?>(null) }
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { Apk.installed(ctx) }
         msg = "${apps.size} user apps"
     }
-    Text("Quick-look on device; real jadx decompilation runs in Termux through the Bridge.", color = Mx.Dim, fontSize = 12.sp)
+    val sel = selected
+    if (sel != null) { DeepAnalyze(ctx, sel) { selected = null }; return }
+    Text("Full on-device analysis — signing, source, perms, exports, cleartext, integrity hash — all at once with a live walkthrough. Deep decompile still runs jadx in Termux via the Bridge.", color = Mx.Dim, fontSize = 12.sp)
+    Spacer(Modifier.height(8.dp))
+    Chip("⚡ Analyze CORE (this app)", false) { selected = apps.find { it.pkg == ctx.packageName } }
     Spacer(Modifier.height(8.dp))
     ActionField("Search apps", query, { query = it }, "Search", { msg = "${apps.count { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }} matching apps" }, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
     Text(msg, color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
-    val shown = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
+    val list = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
     LazyColumn(Modifier.height(520.dp)) {
-        items(shown, key = { it.pkg }) { app ->
+        items(list, key = { it.pkg }) { app ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 SelectableText(app.label, Mx.Text, 15.sp)
                 SelectableText(app.pkg, Mx.Dim, 11.sp)
@@ -153,6 +159,8 @@ private fun ApkPanel(state: AppState) {
                     CopyChip("Copy details", "${app.label}\n${app.pkg}\n${app.detail}")
                 }
                 Spacer(Modifier.height(6.dp))
+                Chip("⚡ Deep analyze", false) { selected = app }
+                Spacer(Modifier.height(4.dp))
                 Chip("Run jadx via Bridge", false) {
                     msg = state.enqueueRemedy(
                         "mkdir -p ~/jadx-out && jadx -d ~/jadx-out/${app.pkg} '${app.apkPath}' 2>&1 | tail -20",
@@ -163,6 +171,81 @@ private fun ApkPanel(state: AppState) {
             }
         }
     }
+}
+
+/** Live walkthrough: streams each check in (scanning -> result), then a verdict. */
+@Composable
+private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.core.ApkInfo, onBack: () -> Unit) {
+    var report by remember(app.pkg) { mutableStateOf<com.example.secmon.core.AppReport?>(null) }
+    var shown by remember(app.pkg) { mutableStateOf(0) }
+    LaunchedEffect(app.pkg) {
+        report = withContext(Dispatchers.IO) {
+            com.example.secmon.core.AppAnalyzer.analyze(ctx, app.pkg, app.apkPath)
+        }
+        val n = report?.checks?.size ?: 0
+        shown = 0
+        for (i in 1..n) { delay(320); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText(app.label, Mx.Text, 16.sp) }
+        Chip("Back", false) { onBack() }
+    }
+    SelectableText(app.pkg, Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("reading package…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = rep.checks.size
+    if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    rep.checks.take(shown).forEach { CheckRow(it) }
+    if (shown < n) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(Mx.Cyan)
+            Spacer(Modifier.width(10.dp))
+            Text("⟳ " + rep.checks[shown].name + " …", color = Mx.Cyan, fontSize = 13.sp)
+        }
+    }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        val ok = rep.checks.count { it.status == com.example.secmon.core.CheckStatus.OK }
+        val warn = rep.checks.count { it.status == com.example.secmon.core.CheckStatus.WARN }
+        val bad = rep.checks.count { it.status == com.example.secmon.core.CheckStatus.BAD }
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c)
+                Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("$ok clear · $warn to review · $bad critical", color = Mx.Dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy report", rep.label + "\n" + rep.pkg + "\nVERDICT " + rep.verdict + "\n" +
+            rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
+@Composable
+private fun CheckRow(c: com.example.secmon.core.AppCheck) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        StatusDot(statusColor(c.status))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.name, color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            SelectableText(c.detail, Mx.Dim, 11.sp)
+        }
+    }
+}
+
+private fun statusColor(s: com.example.secmon.core.CheckStatus): androidx.compose.ui.graphics.Color = when (s) {
+    com.example.secmon.core.CheckStatus.OK -> Mx.Phosphor
+    com.example.secmon.core.CheckStatus.INFO -> Mx.Cyan
+    com.example.secmon.core.CheckStatus.WARN -> Mx.Amber
+    com.example.secmon.core.CheckStatus.BAD -> Mx.Bad
 }
 
 @Composable

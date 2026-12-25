@@ -1,0 +1,165 @@
+package com.example.secmon.core
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+enum class CheckStatus { OK, INFO, WARN, BAD }
+data class AppCheck(val name: String, val status: CheckStatus, val detail: String)
+data class AppReport(
+    val pkg: String, val label: String,
+    val checks: List<AppCheck>, val verdict: String, val verdictStatus: CheckStatus
+)
+
+/** Full on-device app analyzer — every tamper/attack-surface check at once,
+ *  all from PackageManager + the public APK file (no root, no third-party calls).
+ *  Covers: signing cert, install source, debuggable, cleartext, dangerous perms,
+ *  high-risk capabilities (overlay/accessibility/installer/admin), exported
+ *  surface, target SDK, shared UID, code surface, and the APK integrity hash. */
+object AppAnalyzer {
+
+    private val DANGEROUS = setOf(
+        "android.permission.CAMERA", "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS",
+        "android.permission.READ_SMS", "android.permission.RECEIVE_SMS", "android.permission.SEND_SMS",
+        "android.permission.CALL_PHONE", "android.permission.READ_CALL_LOG",
+        "android.permission.READ_EXTERNAL_STORAGE", "android.permission.BODY_SENSORS",
+        "android.permission.READ_PHONE_STATE")
+
+    private val HIGH_RISK = mapOf(
+        "android.permission.SYSTEM_ALERT_WINDOW" to "draw-over-apps (overlay/tapjacking)",
+        "android.permission.REQUEST_INSTALL_PACKAGES" to "can install other APKs",
+        "android.permission.BIND_DEVICE_ADMIN" to "device admin",
+        "android.permission.QUERY_ALL_PACKAGES" to "enumerates all installed apps",
+        "android.permission.READ_SMS" to "reads SMS (2FA risk)",
+        "android.permission.RECEIVE_SMS" to "intercepts SMS (2FA risk)")
+
+    fun analyze(ctx: Context, pkg: String, apkPath: String): AppReport {
+        val pm = ctx.packageManager
+        val checks = mutableListOf<AppCheck>()
+        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
+            PackageManager.GET_PROVIDERS or PackageManager.GET_SIGNING_CERTIFICATES
+        val pi = runCatching { pm.getPackageInfo(pkg, flags) }.getOrNull()
+        val app = pi?.applicationInfo
+        if (pi == null || app == null)
+            return AppReport(pkg, pkg, listOf(AppCheck("Readable", CheckStatus.BAD, "package not readable")),
+                "SUSPECT", CheckStatus.BAD)
+        val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault(pkg)
+
+        // 1. Signing certificate
+        val signers = runCatching { pi.signingInfo?.apkContentsSigners }.getOrNull() ?: emptyArray()
+        if (signers.isEmpty())
+            checks += AppCheck("Signing certificate", CheckStatus.WARN, "no signer info available")
+        else {
+            val sha = sha256(signers[0].toByteArray())
+            checks += if (signers.size > 1)
+                AppCheck("Signing certificate", CheckStatus.WARN,
+                    "${signers.size} signers · sha256 ${sha.take(16)}…")
+            else AppCheck("Signing certificate", CheckStatus.OK, "1 signer · sha256 ${sha.take(16)}…")
+        }
+
+        // 2. Install source
+        val installer = runCatching {
+            if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(pkg).installingPackageName
+            else @Suppress("DEPRECATION") pm.getInstallerPackageName(pkg)
+        }.getOrNull()
+        checks += when (installer) {
+            "com.android.vending" -> AppCheck("Install source", CheckStatus.OK, "Play Store")
+            null -> AppCheck("Install source", CheckStatus.WARN, "sideloaded / unknown origin")
+            else -> AppCheck("Install source", CheckStatus.INFO, installer)
+        }
+
+        // 3. Debuggable
+        val dbg = app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        checks += AppCheck("Debuggable flag", if (dbg) CheckStatus.BAD else CheckStatus.OK,
+            if (dbg) "FLAG_DEBUGGABLE set — dev build, inspectable" else "release build")
+
+        // 4. Cleartext traffic
+        val clear = app.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC != 0
+        checks += AppCheck("Cleartext traffic", if (clear) CheckStatus.WARN else CheckStatus.OK,
+            if (clear) "allows plain HTTP (MITM risk)" else "HTTPS-only / network-security-config")
+
+        // 5. Dangerous permissions
+        val perms = pi.requestedPermissions?.toList() ?: emptyList()
+        val dangerous = perms.filter { it in DANGEROUS }
+        checks += AppCheck("Dangerous permissions",
+            if (dangerous.size >= 4) CheckStatus.WARN else if (dangerous.isEmpty()) CheckStatus.OK else CheckStatus.INFO,
+            if (dangerous.isEmpty()) "none" else "${dangerous.size}: " +
+                dangerous.joinToString { it.substringAfterLast('.') })
+
+        // 6. High-risk capabilities
+        val hr = perms.mapNotNull { HIGH_RISK[it] }.toMutableList()
+        val accSvc = pi.services?.any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" } ?: false
+        if (accSvc) hr += "accessibility service (can read/act on screen)"
+        checks += AppCheck("High-risk capabilities",
+            if (hr.isEmpty()) CheckStatus.OK else CheckStatus.WARN,
+            if (hr.isEmpty()) "none" else hr.joinToString(" · "))
+
+        // 7. Backup
+        val backup = app.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
+        checks += AppCheck("Backup policy",
+            if (backup && dangerous.isNotEmpty()) CheckStatus.WARN else CheckStatus.INFO,
+            if (backup) "allowBackup on" else "backup disabled")
+
+        // 8. Exported components
+        val exported = listOf(pi.activities, pi.services, pi.receivers, pi.providers)
+            .sumOf { arr -> arr?.count { it.exported } ?: 0 }
+        checks += AppCheck("Exported components",
+            if (exported >= 8) CheckStatus.WARN else if (exported == 0) CheckStatus.OK else CheckStatus.INFO,
+            "$exported exported (attack surface)")
+
+        // 9. Target SDK
+        val tsdk = app.targetSdkVersion
+        checks += AppCheck("Target SDK",
+            if (tsdk < 30) CheckStatus.WARN else CheckStatus.OK,
+            "targetSdk $tsdk" + if (tsdk < 30) " — old, weaker platform protections" else "")
+
+        // 10. Shared user ID
+        @Suppress("DEPRECATION") val suid = pi.sharedUserId
+        if (suid != null)
+            checks += AppCheck("Shared user ID", CheckStatus.WARN, "$suid (shares sandbox with other apps)")
+
+        // 11. Code surface (zip inventory)
+        runCatching {
+            ZipFile(File(apkPath)).use { z ->
+                val names = z.entries().toList().map { it.name }
+                checks += AppCheck("Code surface", CheckStatus.INFO,
+                    "dex ${names.count { it.endsWith(".dex") }} · native libs ${names.count { it.endsWith(".so") }} · ${names.size} entries")
+            }
+        }.onFailure { checks += AppCheck("Code surface", CheckStatus.INFO, "APK zip unreadable") }
+
+        // 12. APK integrity hash (compare across devices / over time to detect tampering)
+        runCatching {
+            checks += AppCheck("APK integrity hash", CheckStatus.INFO,
+                "sha256 ${sha256File(apkPath).take(24)}… (compare to a known-good copy)")
+        }.onFailure { checks += AppCheck("APK integrity hash", CheckStatus.INFO, "APK file unreadable") }
+
+        val vs = when {
+            checks.any { it.status == CheckStatus.BAD } -> CheckStatus.BAD
+            checks.any { it.status == CheckStatus.WARN } -> CheckStatus.WARN
+            else -> CheckStatus.OK
+        }
+        val verdict = when (vs) {
+            CheckStatus.BAD -> "SUSPECT"; CheckStatus.WARN -> "REVIEW"; else -> "CLEAN"
+        }
+        return AppReport(pkg, label, checks, verdict, vs)
+    }
+
+    private fun sha256(b: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+
+    private fun sha256File(path: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        File(path).inputStream().use { s ->
+            val buf = ByteArray(1 shl 20)
+            while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}
