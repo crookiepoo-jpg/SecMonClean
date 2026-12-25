@@ -54,7 +54,7 @@ fun NetworkScreen(state: AppState) {
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Rescan", { state.refresh() }, Modifier.weight(1f))
+            BigButton("Rescan", { state.refreshNow() }, Modifier.weight(1f))
             BigButton("Approve all shown", { state.approveAllShown(shown) }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))

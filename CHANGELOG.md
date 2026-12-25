@@ -1,3 +1,7 @@
+## v4.1.1 — buttons answer
+- Every button shows a press, and its result appears in the banner even when its card is off screen.
+- Health: Open Exec opens Exec, Refresh reports what it found, Test checks the helper, Review opens CORE's Android permissions.
+
 ## v4.1.0 — noir redesign + core operations overhaul
 - Look: near-black surfaces, silver type, crimson as the only accent. Status colours mean status only. No carbon texture, stripes or neon outlines.
 - Home is an Overview: one status answer, four recap cards, your devices, then every tool in an icon grid. Icon tab bar.
