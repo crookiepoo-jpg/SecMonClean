@@ -1,6 +1,8 @@
 ## v4.1.0 — noir redesign + core operations overhaul
 - Look: near-black surfaces, silver type, crimson as the only accent. Status colours mean status only. No carbon texture, stripes or neon outlines.
 - Home is an Overview: one status answer, four recap cards, your devices, then every tool in an icon grid. Icon tab bar.
+- Status: Home, Scan, the overlay and the widget share one health rule and one probe. Optional services no longer count as faults, and the bridge counts as up only when a helper is connected.
+- Helper: CORE asks for the "Run commands in Termux" permission. It never did, so Android silently blocked every helper start.
 - Repair: Contain, Node and the status widget share one check-first command; no path runs a failed repair or push twice.
 - Status widget REPAIR works again: core:// links were read as capture files. Links from other apps or web pages now ask before a repair or a Verde token change. Rotation no longer re-runs a link.
 - Bridge: the reserved third lane is usable by short repair jobs, no missed wakeups, job state changes are locked, and a dropped hello is retried instead of sticking in legacy mode.

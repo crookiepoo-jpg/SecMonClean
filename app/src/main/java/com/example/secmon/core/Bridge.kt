@@ -27,6 +27,12 @@ import java.util.concurrent.atomic.AtomicLong
  * with storage access could swap the command or forge the output.
  */
 class Bridge(private val store: Store, private val sharedDir: File, private val scanner: Scanner? = null) {
+    companion object {
+        @Volatile private var current: Bridge? = null
+        /** Is a Termux helper really talking to the running bridge? */
+        fun helperUp(): Boolean = current?.isHelperAlive() == true
+    }
+    init { current = this }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var server: ServerSocket? = null
     val jobs = ConcurrentLinkedQueue<ShellJob>()

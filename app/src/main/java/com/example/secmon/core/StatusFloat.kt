@@ -31,6 +31,7 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import com.example.secmon.R
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -75,12 +76,8 @@ object StatusLogic {
 
     fun rows(open: Map<String, Boolean>): List<Row> =
         VerdeLiveLogic.DEVICES.map { d ->
-            val states = d.ports.map { (label, port) ->
-                label + ":" + port + if (open[d.id + ":" + port] == true) "✓" else "✗" }
-            val up = d.ports.count { open[d.id + ":" + it.second] == true }
-            val verdict = when {
-                up == d.ports.size -> "OK"; up > 0 -> "WARN"; else -> "DOWN" }
-            Row(d.name, verdict, states.joinToString("  "))
+            Row(d.name, VerdeLiveLogic.verdict(d, open),
+                VerdeLiveLogic.states(d, open).joinToString("  "))
         }
 
     fun bridgeUp(open: Map<String, Boolean>): Boolean =
@@ -118,12 +115,16 @@ object StatusLogic {
         fun probe(host: String, port: Int): Boolean = runCatching {
             Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs); true }
         }.getOrDefault(false)
-        val m = mutableMapOf<String, Boolean>()
-        VerdeLiveLogic.DEVICES.forEach { d ->
-            d.ports.forEach { (label, port) ->
-                m[d.id + ":" + port] = Ports.probeHosts(d.id, label, d.lan, d.tail)
-                    .any { probe(it, port) } } }
-        return m
+        val targets = VerdeLiveLogic.DEVICES.flatMap { d ->
+            d.ports.map { (label, port) -> Triple(d.id + ":" + port, port,
+                Ports.probeHosts(d.id, label, d.lan, d.tail)) } }
+        // All ports at once: worst case is one timeout, not the sum.
+        val m = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+            targets.map { (k, port, hosts) -> async { k to hosts.any { probe(it, port) } } }
+                .map { it.await() }.toMap() }
+        // CORE's own socket always answers: "bridge up" needs a live helper.
+        val b = "samsung:" + Ports.BRIDGE
+        return m + (b to (m[b] == true && Bridge.helperUp()))
     }
     fun clampW(w: Int, screenW: Int): Int =
         w.coerceIn(560, maxOf(560, (screenW * 0.98).toInt()))

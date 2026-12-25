@@ -38,25 +38,25 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     }
 
     val capture = state.captureHoldsVpn() || state.captureMode
-    val scanned = state.guardRows.isNotEmpty()
-    val rows = if (scanned) state.guardRows else MeshGuardLogic.DEVICES
+    val checked = state.deviceRows()
+    val scanned = checked.isNotEmpty()
+    val rows = if (scanned) checked else MeshGuardLogic.DEVICES
+    val live = state.liveOpen
 
     // --- security signals ---
-    val genuineExposed = state.guardRows.sumOf { r ->
+    val genuineExposed = checked.sumOf { r ->
         r.findings.count { it.sev == "EXPOSED" && "ADB" !in it.text } }
-    val adbExposed = state.guardRows.sumOf { r ->
+    val adbExposed = checked.sumOf { r ->
         r.findings.count { it.sev == "EXPOSED" && "ADB" in it.text } }
-    val warnCount = state.guardRows.count { it.verdict == "WARN" }
+    val warnCount = checked.count { it.verdict == "WARN" }
     val shellListener = state.shellFlags.count { it.sev == "SHELL-LISTENER" }
     val shellOther = state.shellFlags.size - shellListener
 
     // --- mesh signals ---
-    val meshUp = (if (state.bridge.running) 1 else 0) +
-        (if (state.meshVerdeSsh == true) 1 else 0) +
-        (if (state.meshTvSsh == true) 1 else 0)
-    val nodeDown = state.meshNodeTunnel == false
-    val bridgeDown = !state.bridge.running
-    val nodeTxt = when (state.meshNodeTunnel) { true -> "up"; false -> "down"; null -> "?" }
+    val meshUp = com.example.secmon.core.VerdeLiveLogic.okCount(live)
+    val nodeDown = live.isNotEmpty() && !com.example.secmon.core.StatusLogic.nodeUp(live)
+    val bridgeDown = live.isNotEmpty() && !com.example.secmon.core.StatusLogic.bridgeUp(live)
+    val nodeTxt = if (live.isEmpty()) "?" else if (nodeDown) "down" else "up"
 
     // --- overall verdict (security + mesh + threat + capture) ---
     val (verdict, vColor) = when {
@@ -76,8 +76,8 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         genuineExposed > 0 -> "$genuineExposed exposed service" +
             (if (genuineExposed == 1) "" else "s") + " found. Open Security to see which."
         shellListener > 0 -> "$shellListener app or server opened a shell listener."
+        bridgeDown -> "The Termux helper isn't connected, so repairs can't run. Tap Connect."
         nodeDown -> "The verde node is down. Contain checks it and repairs it."
-        bridgeDown -> "The Termux bridge is off. Tap Connect."
         adbExposed > 0 -> "ADB is open on $adbExposed device" +
             (if (adbExposed == 1) "" else "s") + ". Flagged only, left running."
         warnCount > 0 || shellOther > 0 -> "Some checks gave a warning."
@@ -118,6 +118,8 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             Spacer(Modifier.height(14.dp))
             if (capture) BigButton("Exit capture and restore mesh",
                 { state.exitCaptureMode() }, Modifier.fillMaxWidth(), filled = true)
+            else if (bridgeDown) BigButton("Connect",
+                { state.runConnect() }, Modifier.fillMaxWidth(), filled = true)
             else BigButton(if (state.guardRunning) "Scanning…" else "Scan now",
                 scan, Modifier.fillMaxWidth(), filled = true)
         }
@@ -132,8 +134,8 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Recap("Connections", "$meshUp/3", "node $nodeTxt · bridge " +
-                (if (state.bridge.running) "on" else "off"), meshColor,
+            Recap("Connections", "$meshUp/3", "node $nodeTxt · helper " +
+                (if (live.isEmpty()) "?" else if (bridgeDown) "off" else "on"), meshColor,
                 Modifier.weight(1f)) { go("devices") }
             Recap("Nearby", "${ble + wifi}", "$ble Bluetooth · $wifi Wi-Fi", Mx.Text,
                 Modifier.weight(1f)) { go("scan") }
@@ -142,7 +144,9 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         SectionTitle("Your devices")
         Card(Modifier.fillMaxWidth()) {
             rows.forEachIndexed { i, r ->
-                DeviceRow(r, scanned) { state.runGuardContain(); go("scan:contain") }
+                DeviceRow(r, scanned) {
+                    if (bridgeDown) state.runConnect()
+                    else { state.runGuardContain(); go("scan:contain") } }
                 if (i < rows.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Mx.Surface2))
             }
             Text("ADB verde " + adbFlag(state.meshVerdeAdb) + " · TV " + adbFlag(state.meshTvAdb) +
@@ -244,14 +248,18 @@ private fun DeviceRow(row: GuardRow, scanned: Boolean, onRepair: () -> Unit) {
             Text(line, color = if (scanned && row.verdict != "OK") color else Mx.Dim, fontSize = 13.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (scanned && row.verdict != "OK") {
+        // Offer Repair only for what Repair can fix; open ADB is flagged only.
+        val fixable = row.findings.any { "unreachable" in it.text ||
+            it.text == com.example.secmon.core.VerdeLiveLogic.HELPER_DOWN }
+        if (scanned && fixable) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Mx.Surface2)
                 .clickable(role = Role.Button) { onRepair() }
                 .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Text("Repair", color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-        } else if (scanned) Pill("OK", Mx.Phosphor)
+        } else if (scanned) Pill(when (row.verdict) {
+            "OK" -> "OK"; "WARN" -> "Check"; else -> "Exposed" }, color)
     }
 }
 

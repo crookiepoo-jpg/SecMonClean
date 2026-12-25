@@ -68,6 +68,17 @@ object MeshGuardLogic {
         else -> null
     }
 
+    private val RANK = listOf("EXPOSED", "WARN")
+    /** Scan findings plus the latest live service state, worst first, so
+     *  every screen shows the same devices with the same verdict. */
+    fun unify(rows: List<GuardRow>, open: Map<String, Boolean>): List<GuardRow> {
+        val live = if (open.isEmpty()) rows else rows.map { r ->
+            r.copy(findings = r.findings.filterNot { "unreachable" in it.text } +
+                VerdeLiveLogic.findings(r.id, open)) }
+        return live.map { r -> r.copy(findings = r.findings.sortedBy {
+            RANK.indexOf(it.sev).let { i -> if (i < 0) RANK.size else i } }) }
+    }
+
     fun unknownHosts(observed: List<String>): List<String> =
         observed.filter { it !in APPROVED_LAN }.distinct().sorted()
 

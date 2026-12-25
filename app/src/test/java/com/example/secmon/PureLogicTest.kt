@@ -7,6 +7,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PureLogicTest {
+    @Test fun everyScreenAgreesOnDeviceHealth() {
+        // The 2026-12-25 screenshots: Scan said "all 3 answering", Home said repair.
+        val open = mapOf("samsung:47821" to true, "samsung:15557" to false,
+            "verde:8022" to true, "verde:18788" to false,
+            "tv:8022" to false, "tv:2222" to true)
+        val rows = MeshGuardLogic.unify(MeshGuardLogic.DEVICES, open)
+        assertEquals(listOf("OK", "WARN", "OK"), rows.map { it.verdict })
+        assertEquals(listOf("OK", "WARN", "OK"), StatusLogic.rows(open).map { it.verdict })
+        assertTrue(VerdeLiveLogic.summary(open).contains("2/3 OK · verde needs repair"))
+        assertEquals(2, VerdeLiveLogic.okCount(open))
+        val up = open + ("verde:18788" to true)
+        assertTrue(VerdeLiveLogic.summary(up).contains("all 3 devices OK"))
+        assertTrue(MeshGuardLogic.unify(rows, up).all { it.verdict == "OK" })
+        // Worst first, and a down helper is a fault.
+        val adb = listOf(GuardRow("samsung", "s", "", "", listOf(
+            GuardFinding("WARN", "w"), GuardFinding("EXPOSED", "ADB open"))))
+        val r = MeshGuardLogic.unify(adb, up + ("samsung:47821" to false))[0]
+        assertEquals("EXPOSED", r.findings[0].sev)
+        assertTrue(r.findings.any { it.text == VerdeLiveLogic.HELPER_DOWN })
+    }
     @Test fun bleWaitEndsWhenAdvertsFlow() {
         val t0 = 1_000_000L
         assertFalse(BleFixLogic.scanReady(t0, 0L, t0 + 5_000))            // nothing yet

@@ -41,7 +41,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (::state.isInitialized) com.example.secmon.core.CrashGuard.guard(
-                this, "perms", Unit) { state.scanner.startBle(); state.refresh() }
+                this, "perms", Unit) { 
+                if (it[state.termuxPerm] == true) state.startTermuxHelper()
+                else if (it.keys.any { p -> p != state.termuxPerm }) {
+                    state.scanner.startBle(); state.refresh() } }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); setIntent(intent)

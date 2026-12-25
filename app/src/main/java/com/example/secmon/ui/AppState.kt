@@ -504,6 +504,10 @@ class AppState(ctxIn: Context) {
         com.example.secmon.core.CrashGuard.handler(ctx, "pentest"))
     // v2.14 Mesh Security: detection + containment, one owner (mesh-guard)
     var guardRows by mutableStateOf<List<GuardRow>>(emptyList())
+    /** Scan + live state merged: what every screen shows. Empty = not checked. */
+    fun deviceRows(): List<GuardRow> =
+        if (guardRows.isEmpty() && liveOpen.isEmpty()) emptyList()
+        else MeshGuardLogic.unify(guardRows.ifEmpty { MeshGuardLogic.DEVICES }, liveOpen)
     var guardRunning by mutableStateOf(false)
     var guardFeedback by mutableStateOf("Mesh Security not scanned yet — tap SCAN")
     var guardDetail by mutableStateOf<String?>(null)
@@ -517,29 +521,21 @@ class AppState(ctxIn: Context) {
                     java.net.Socket().use {
                         it.connect(java.net.InetSocketAddress(host, port), 900); true }
                 }.getOrDefault(false)
-                // id, label, port, kind, lan, tail
+                // Services come from the shared live probe; here only what
+                // must NOT be reachable, plus verde SSH that is LAN-only.
                 val probes = listOf(
-                    listOf("samsung", "TV receiver", "8787", "svc", "192.168.4.28", "100.68.211.98"),
                     listOf("samsung", "ADB", "5555", "bad", "192.168.4.28", "100.68.211.98"),
-                    listOf("verde", "node-ssh tunnel", "18788", "node", "127.0.0.1", "127.0.0.1"),
-                    listOf("verde", "web", "8080", "tail", "192.168.4.26", "100.86.112.88"),
-                    listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "ADB", "5555", "bad", "192.168.4.26", "100.86.112.88"),
-                    listOf("tv", "SimpleSSHD", "2222", "svc", "192.168.4.23", "100.80.21.46"),
-                    listOf("tv", "TV Termux sshd", "8022", "svc", "192.168.4.23", "100.80.21.46"),
+                    listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("tv", "ADB", "5555", "bad", "192.168.4.23", "100.80.21.46"),
                 )
                 val found = mutableMapOf<String, MutableList<GuardFinding>>()
-                probes.forEach { pr ->
+                probes.map { pr -> async {
                     val port = pr[2].toInt()
-                    // node: Samsung tunnel end ONLY, never verde LAN/tailnet
-                    val f = if (pr[3] == "node")
-                        MeshGuardLogic.portFinding(pr[1], port, "svc",
-                            open("127.0.0.1", port), false)
-                    else MeshGuardLogic.portFinding(pr[1], port, pr[3],
+                    pr[0] to MeshGuardLogic.portFinding(pr[1], port, pr[3],
                         open(pr[4], port), open(pr[5], port))
-                    if (f != null) found.getOrPut(pr[0]) { mutableListOf() } += f
-                }
+                } }.awaitAll().forEach { (id, f) ->
+                    if (f != null) found.getOrPut(id) { mutableListOf() } += f }
                 if (proxyVerdict == SelfAdbLogic.ProxyVerdict.UNKNOWN) {
                     found.getOrPut("samsung") { mutableListOf() } += GuardFinding(
                         "EXPOSED", "global proxy/PAC EXPOSED (external, MITM surface)",
@@ -563,6 +559,7 @@ class AppState(ctxIn: Context) {
                     d.copy(findings = found[d.id] ?: emptyList()) }
             }
             guardRows = rows; guardRunning = false
+            if (liveOpen.isEmpty()) runLive()
             shellFlags = probedShell; shellScanned = true
             shellFeedback = ShellWatchLogic.summary(probedShell, true) +
                 " · verdict " + ShellWatchLogic.verdictOf(probedShell)
@@ -586,7 +583,7 @@ class AppState(ctxIn: Context) {
     /** One Contain: mesh-guard Termux engine does reversible actions +
      *  verify-after + snapshots; CORE queues it via Bridge, watched. */
     fun runGuardContain(): String {
-        val plan = MeshGuardLogic.containPlan(guardRows) +
+        val plan = MeshGuardLogic.containPlan(deviceRows()) +
             MeshGuardLogic.restartPlan()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
         // External proxy/PAC: clear only when the scan flagged one.
@@ -641,18 +638,7 @@ class AppState(ctxIn: Context) {
         liveRunning = true; liveFeedback = "Live probing 3 devices…"
         coreScope.launch {
             val open = withContext(Dispatchers.IO) {
-                fun probe(host: String, port: Int) = runCatching {
-                    java.net.Socket().use {
-                        it.connect(java.net.InetSocketAddress(host, port), 700); true }
-                }.getOrDefault(false)
-                // All ports at once: worst case is one timeout, not the sum.
-                VerdeLiveLogic.DEVICES.flatMap { d ->
-                    d.ports.map { (label, port) -> async {
-                        (d.id + ":" + port) to
-                            com.example.secmon.core.Ports.probeHosts(
-                                d.id, label, d.lan, d.tail)
-                                .any { probe(it, port) } } }
-                }.awaitAll().toMap()
+                StatusLogic.probeAll()
             }
             liveOpen = open; liveRunning = false
             com.example.secmon.core.StatusFloat.saveSnapshot(appCtx, open)
@@ -1137,7 +1123,8 @@ class AppState(ctxIn: Context) {
                 if (HelperLogic.isTerminal(phase)) {
                     store.log("remedy", IssuesLogic.redact(m))
                     remedyWatchers.remove(job.id)
-                    if (phase == "DONE") meshCheck(force = true)
+                    // Success or not, show what is true now.
+                    meshCheck(force = true); runLive()
                     // v3.9.2 node auto-repair NEVER copies/toasts ISSUES:
                     // evidence v3.7.4 auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
@@ -1166,7 +1153,14 @@ class AppState(ctxIn: Context) {
      *  service — no typing, no foreground steal. One owner (flock in
      *  helper). False = permission/allow-external-apps not granted yet;
      *  tools install sets allow-external-apps, Android grant is once. */
-    fun startTermuxHelper(): Boolean = runCatching {
+    val termuxPerm = "com.termux.permission.RUN_COMMAND"
+    fun termuxAllowed(): Boolean = appCtx.checkSelfPermission(termuxPerm) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun startTermuxHelper(): Boolean = if (!termuxAllowed()) {
+        // Android blocks the start without this grant: ask, then MainActivity
+        // starts the helper as soon as it is allowed.
+        requestPerms(listOf(termuxPerm)); false
+    } else runCatching {
         val i = Intent("com.termux.RUN_COMMAND").apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH",
@@ -1273,7 +1267,10 @@ class AppState(ctxIn: Context) {
         val startSeen = bridge.helperLastSeen
         val m = if (wrote) "Auto-connect: pairing written + helper " +
             (if (started) "start sent to Termux (background, no typing) — "
-             else "start PENDING (grant Termux RUN_COMMAND / allow-external-apps) — ") +
+             else "NOT started: " + if (termuxAllowed())
+                 "Termux refused. Open Termux once and run: core bridge install — "
+                 else "allow CORE to run commands in Termux (Settings > Apps > CORE > " +
+                     "Permissions > Additional permissions) — ") +
             "waiting heartbeat 47821…"
             else "PENDING Auto-connect: cannot write pairing file — " +
             "grant storage, or run: " + HelperLogic.INSTALL_CMD
@@ -1286,7 +1283,7 @@ class AppState(ctxIn: Context) {
                         waited >= 2) && bridge.isHelperAlive()) {
                     publishJob("CONNECTED CORE<->Termux helper · " +
                         bridge.status(), "Helper auto-connect")
-                    store.log("helper", "CONNECTED heartbeat ${waited}s")
+                    store.log("helper", "CONNECTED heartbeat ${waited}s"); runLive()
                     return@launch
                 }
             }
