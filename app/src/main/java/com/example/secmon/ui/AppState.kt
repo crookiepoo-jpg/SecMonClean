@@ -55,14 +55,17 @@ class AppState(ctxIn: Context) {
         else "Issues ready — tap Copy issues"
         return issuesFeedback
     }
-    fun copyLastIssues(): String =
-        if (lastIssues.isBlank())
+    fun copyLastIssues(): String {
+        val out = if (lastIssues.isBlank())
             copyIssues("core", "issues",
                 listOf(guardFeedback, shellFeedback, ftpFeedback,
                     packetFeedback, execFeedback), force = true)
         else copyIssues("core", "issues",
             lastIssues.lines().filter { it.startsWith("- ") }
                 .map { it.removePrefix("- ") }, force = true)
+        actionFeedback = out
+        return out
+    }
     fun autoCopyIssues(tool: String, cmd: String, lines: List<String>) {
         // v3.9.2 name kept for callers; stores only, NEVER copies.
         copyIssues(tool, cmd, lines)
@@ -138,6 +141,8 @@ class AppState(ctxIn: Context) {
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
+    /** Set by any screen to switch tabs, e.g. "exec" or "scan:contain". */
+    var goTab by mutableStateOf<String?>(null)
     /** Link from another app or web page, waiting for a tap to confirm. */
     var pendingLink by mutableStateOf<Pair<String, () -> Unit>?>(null)
     fun toast(msg: String) =
@@ -312,7 +317,9 @@ class AppState(ctxIn: Context) {
     }
     fun verdeRefresh() { if (verdeBusy) { toast("Verde busy — refresh after verdict"); return }
         coreScope.launch {
-        verdeState = runCatching { verde.refresh(verdeState) }.getOrDefault(verdeState) } }
+        verdeState = runCatching { verde.refresh(verdeState) }.getOrDefault(verdeState)
+        actionFeedback = "Verde " + verdeState.phase.lowercase() +
+            if (verdeState.banner.isBlank()) "" else ": " + verdeState.banner } }
     fun verdeCommand(label: String, path: String, json: String? = null, tokenHeader: Boolean = false) {
         if (verdeBusy) { verdeState = verdeState.copy(banner =
             "$label not sent — Verde busy, wait for verdict then tap again")
@@ -391,6 +398,10 @@ class AppState(ctxIn: Context) {
             meshTvSsh = probes[4]; meshTvAgent = probes[5]; meshProxy = probes[6]
             if (wan.isNotBlank()) wanIp = wan
             meshCheckedAt = System.currentTimeMillis(); meshBusy = false
+            if (force && meshFeedback.startsWith("Verifying")) meshFeedback =
+                "Checked: node " + (if (meshNodeTunnel == true) "up" else "down") +
+                " · verde ssh " + (if (meshVerdeSsh == true) "up" else "down") +
+                " · TV ssh " + (if (meshTvSsh == true) "up" else "down")
             store.log("mesh", "nodeTunnel=$meshNodeTunnel verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
                 "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
                 "wan=${wan.ifBlank { "?" }} shield=removed")
@@ -512,7 +523,8 @@ class AppState(ctxIn: Context) {
     var guardFeedback by mutableStateOf("Mesh Security not scanned yet — tap SCAN")
     var guardDetail by mutableStateOf<String?>(null)
     fun runGuardScan(): String {
-        if (guardRunning) return "Mesh Security already scanning"
+        if (guardRunning) { actionFeedback = "Already scanning. Results in a few seconds."
+            return "Mesh Security already scanning" }
         guardRunning = true; guardFeedback = "Mesh Security scanning 3 devices…"
         coreScope.launch {
             var probedShell: List<ShellFlag> = emptyList()
@@ -865,8 +877,14 @@ class AppState(ctxIn: Context) {
         coreScope.cancel(); pentestScope.cancel()
     }
 
-    fun refresh() {
-        scanner.scanOnce {
+    private var announceScan = false
+    /** Refresh from a tap: says it started, then says what it found. */
+    fun refreshNow() {
+        announceScan = true
+        actionFeedback = if (refresh()) "Scanning Wi-Fi, Bluetooth and LAN…"
+            else "A scan is already running. Results in a few seconds."
+    }
+    fun refresh(): Boolean = scanner.scanOnce {
             approved = store.approved
             val next = OverhaulLogic.dedupe(scanner.signals.map {
                 it.copy(approved = ApprovedLogic.isApproved(it, approved)) })
@@ -878,8 +896,10 @@ class AppState(ctxIn: Context) {
             if (merged != identities) { identities = merged; store.saveIdentities(merged) }
             if (scanner.statuses != statuses) statuses = scanner.statuses
             syncClassic()
+            if (announceScan) { announceScan = false
+                actionFeedback = "Scan finished: ${signals.size} signals, " +
+                    "${signals.count { it.source == Source.LAN }} on your LAN." }
         }
-    }
     /** Live BLE meter tick (v2.5.2): swap in fresh advert RSSIs without a
      *  full rescan/restart, so every BLE meter moves in near-real time. */
     fun liveBleTick() {

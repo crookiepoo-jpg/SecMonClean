@@ -92,8 +92,9 @@ class Scanner(private val ctx: Context) {
 
     /** One scan at a time (overlapping refreshes caused recompose storms);
      *  Wi-Fi/cell in parallel with the LAN sweep instead of serially. */
-    fun scanOnce(onDone: () -> Unit = {}) {
-        if (!inFlight.compareAndSet(false, true)) return
+    /** False = a scan is already running; its own onDone still fires. */
+    fun scanOnce(onDone: () -> Unit = {}): Boolean {
+        if (!inFlight.compareAndSet(false, true)) return false
         scope.launch {
             try {
                 val st = java.util.Collections.synchronizedList(mutableListOf<SourceStatus>())
@@ -124,6 +125,7 @@ class Scanner(private val ctx: Context) {
                 withContext(Dispatchers.Main) { onDone() }
             } finally { inFlight.set(false) }
         }
+        return true
     }
 
     @SuppressLint("MissingPermission")

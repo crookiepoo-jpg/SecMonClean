@@ -187,10 +187,13 @@ fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = bac
 @Composable fun ActionField(label: String, value: String, onChange: (String) -> Unit,
                           actionLabel: String, onAction: () -> Unit,
                           modifier: Modifier = Modifier, imeAction: ImeAction = ImeAction.Send) {
+    // Submitting closes the keyboard, so the result is not hidden behind it.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val submit = { focus.clearFocus(); onAction() }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom) {
-        Field(label, value, onChange, Modifier.weight(1f), onSubmit = onAction, imeAction = imeAction)
-        BigButton(actionLabel, onAction, Modifier.width(104.dp).height(56.dp), filled = true)
+        Field(label, value, onChange, Modifier.weight(1f), onSubmit = submit, imeAction = imeAction)
+        BigButton(actionLabel, submit, Modifier.width(104.dp).height(56.dp), filled = true)
     }
 }
 

@@ -54,8 +54,14 @@ object Apk {
             }.getOrNull() ?: continue
             val label = pm.getApplicationLabel(app).toString()
             val dangerous = (pi.requestedPermissions?.toList() ?: emptyList()).filter { it in DANGEROUS }
-            val exported = listOf(pi.activities, pi.services, pi.receivers, pi.providers)
-                .sumOf { arr -> arr?.count { it.exported } ?: 0 }
+            // One explicit element type: the inferred mix of array types compiled
+            // to code Android refuses to load (VerifyError on the whole class).
+            val parts: List<android.content.pm.ComponentInfo> =
+                pi.activities.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                pi.services.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                pi.receivers.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                pi.providers.orEmpty().toList<android.content.pm.ComponentInfo>()
+            val exported = parts.count { it.exported }
             if (app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
                 out += Finding(Severity.HIGH, "Debuggable app installed", label,
                     "${app.packageName} FLAG_DEBUGGABLE", "Remove dev build or install release build.", "backup-debuggable")

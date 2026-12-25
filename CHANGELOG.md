@@ -1,3 +1,10 @@
+## v4.1.1 — buttons answer
+- Every button shows a press, and its result appears in the banner even when its card is off screen.
+- APK Analyzer no longer crashes CORE, and the Pentest APK checks run again. The same fault made every report say "APK checks: 0 findings".
+- Pentest: tapping a finding shows its how-to in place, Search says how many match, and Close only shows where it closes something. Verde Refresh reports its result. Submitting a field closes the keyboard.
+- Pentest: an iPhone or iPad (port 62078) is named as one, and its port 49152 is no longer reported as exposed UPnP.
+- Health: Open Exec opens Exec, Refresh reports what it found, Test checks the helper, Review opens CORE's Android permissions.
+
 ## v4.1.0 — noir redesign + core operations overhaul
 - Look: near-black surfaces, silver type, crimson as the only accent. Status colours mean status only. No carbon texture, stripes or neon outlines.
 - Home is an Overview: one status answer, four recap cards, your devices, then every tool in an icon grid. Icon tab bar.

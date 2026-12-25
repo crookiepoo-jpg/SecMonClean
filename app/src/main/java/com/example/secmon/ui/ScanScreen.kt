@@ -155,7 +155,7 @@ fun DigestView(state: AppState) {
             BigButton(if (state.scanning) "Stop scan" else "Start scan",
                 { state.updateScanning(!state.scanning) }, Modifier.weight(1f),
                 color = if (state.scanning) Mx.Amber else Mx.Phosphor, filled = !state.scanning)
-            BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
+            BigButton("Refresh", { state.refreshNow(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
         // v3.7.1 BLE + NFC diagnostics — always visible, remedy buttons
         // (was buried in collapsed detail; weak/0 read as broken).
@@ -576,7 +576,8 @@ fun ContainView(state: AppState) {
             }
             Spacer(Modifier.height(8.dp))
             BigButton("Router checklist",
-                { state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
+                { state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST
+                    state.actionFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
                 Modifier.fillMaxWidth())
             if (state.guardFeedback.isNotBlank())
                 Text(state.guardFeedback, color = Mx.Dim, fontSize = 11.sp,
@@ -659,14 +660,20 @@ fun ContainView(state: AppState) {
                         Text(h.label, color = Mx.Text, fontSize = 14.sp)
                         Text(h.detail, color = Mx.Dim, fontSize = 11.sp)
                     }
-                    Chip(h.fixLabel, h.ok) {
+                    Chip(h.fixLabel, false) {
                         when (h.id) {
-                            "scan" -> if (state.scanning) state.refresh()
+                            "scan" -> if (state.scanning) state.refreshNow()
                                 else state.updateScanning(true)
                             "bridge" -> if (!state.bridge.running) {
-                                state.bridge.start(); state.store.bridgeOn = true }
-                            "helper" -> state.showSetup = true
-                            "perms" -> state.requestPerms(buildList {
+                                state.bridge.start(); state.store.bridgeOn = true
+                                state.actionFeedback = "Bridge turned on." }
+                                else state.goTab = "exec"
+                            "helper" -> if (h.ok) state.helperDoctor() else state.runConnect()
+                            "perms" -> if (h.ok) runCatching {
+                                ctx.startActivity(android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:" + ctx.packageName)))
+                            } else state.requestPerms(buildList {
                                 add(android.Manifest.permission.ACCESS_FINE_LOCATION)
                                 add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
                                 add(android.Manifest.permission.READ_PHONE_STATE)

@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** v4.0.2 audit: AppState held in a ViewModel - survives rotation /
  *  dark-mode / font-scale recreation; onCleared cancels its scopes. */
@@ -197,7 +199,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null)
             com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
                 handleDeepLink(intent) }
-        setContent { CrashBoundary(state) }
+        setContent {
+            // Visible press on every button: no theme meant no ripple.
+            CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides
+                androidx.compose.material3.ripple(color = androidx.compose.ui.graphics.Color.White)) {
+                CrashBoundary(state)
+            }
+        }
     }
 }
 
@@ -210,6 +218,22 @@ fun SecMonApp(state: AppState) {
         "network" to "Network", "map" to "OSINT", "timeline" to "Timeline",
         "nfc" to "NFC")
     val haptic = LocalHapticFeedback.current
+    LaunchedEffect(state.goTab) {
+        state.goTab?.let { tab = it; state.panel = null; state.showSetup = false; state.goTab = null }
+    }
+    // A button's result can sit in a card that is off screen: show it in the
+    // banner too. Live/radio/issue lines refresh on their own, so not those.
+    LaunchedEffect(state) {
+        listOf({ state.guardFeedback }, { state.shellFeedback }, { state.ftpFeedback },
+            { state.packetFeedback }, { state.deckFeedback }, { state.hashcatFeedback },
+            { state.helperFeedback }, { state.meshFeedback }, { state.execFeedback },
+            { state.bleFeedback }, { state.btDevFeedback }, { state.tagFeedback },
+            { state.approveFeedback }, { state.selfFixFeedback }).forEach { read ->
+            launch {
+                snapshotFlow(read).drop(1).collect { if (it.isNotBlank()) state.actionFeedback = it }
+            }
+        }
+    }
     state.pendingLink?.let { (text, run) ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { state.pendingLink = null },

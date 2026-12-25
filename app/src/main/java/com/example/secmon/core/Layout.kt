@@ -49,7 +49,7 @@ object LayoutLogic {
                 helperSeenAgoSec == null -> "never seen — run helper in Termux"
                 helperSeenAgoSec < 120 -> "alive ${helperSeenAgoSec}s ago"
                 else -> "last seen ${helperSeenAgoSec}s ago — restart helper"
-            }, "Setup help"),
+            }, if (helperSeenAgoSec != null && helperSeenAgoSec < 120) "Test" else "Connect"),
         HealthItem("perms", "Permissions", permsOk,
             if (permsOk) "location/BLE/phone granted" else "some missing — scan will be partial",
             if (permsOk) "Review" else "Grant"),

@@ -163,7 +163,8 @@ fun CyberdeckView(state: AppState) {
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Import bridge nmap",
-                    { state.deckFeedback = state.importBridgeNmap() },
+                    { state.deckFeedback = state.importBridgeNmap()
+                        state.actionFeedback = state.deckFeedback },
                     Modifier.weight(1f))
                 BigButton("Pentest detail",
                     { state.panel = "pentest" }, Modifier.weight(1f))
