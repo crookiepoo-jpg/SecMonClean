@@ -398,6 +398,10 @@ class AppState(ctxIn: Context) {
             meshTvSsh = probes[4]; meshTvAgent = probes[5]; meshProxy = probes[6]
             if (wan.isNotBlank()) wanIp = wan
             meshCheckedAt = System.currentTimeMillis(); meshBusy = false
+            if (force && meshFeedback.startsWith("Verifying")) meshFeedback =
+                "Checked: node " + (if (meshNodeTunnel == true) "up" else "down") +
+                " · verde ssh " + (if (meshVerdeSsh == true) "up" else "down") +
+                " · TV ssh " + (if (meshTvSsh == true) "up" else "down")
             store.log("mesh", "nodeTunnel=$meshNodeTunnel verdeSsh=$meshVerdeSsh tvSsh=$meshTvSsh " +
                 "tvAgent=$meshTvAgent proxy=$meshProxy verdeAdb=$meshVerdeAdb tvAdb=$meshTvAdb " +
                 "wan=${wan.ifBlank { "?" }} shield=removed")
@@ -519,7 +523,8 @@ class AppState(ctxIn: Context) {
     var guardFeedback by mutableStateOf("Mesh Security not scanned yet — tap SCAN")
     var guardDetail by mutableStateOf<String?>(null)
     fun runGuardScan(): String {
-        if (guardRunning) return "Mesh Security already scanning"
+        if (guardRunning) { actionFeedback = "Already scanning. Results in a few seconds."
+            return "Mesh Security already scanning" }
         guardRunning = true; guardFeedback = "Mesh Security scanning 3 devices…"
         coreScope.launch {
             var probedShell: List<ShellFlag> = emptyList()

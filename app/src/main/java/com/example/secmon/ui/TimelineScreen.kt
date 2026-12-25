@@ -22,7 +22,8 @@ fun TimelineScreen(state: AppState) {
         Text("case log · scans, shell, safe mode, console", color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Refresh", { tick++ }, Modifier.weight(1f))
+            BigButton("Refresh", { tick++
+                state.actionFeedback = "Timeline updated: ${state.store.timeline().size} events." }, Modifier.weight(1f))
             CopyChip("Copy all", events.joinToString("\n") { "${fmt.format(Date(it.ts))} [${it.kind}] ${it.text}" })
         }
         Spacer(Modifier.height(8.dp))

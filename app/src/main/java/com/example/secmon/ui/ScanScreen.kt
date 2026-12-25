@@ -576,7 +576,8 @@ fun ContainView(state: AppState) {
             }
             Spacer(Modifier.height(8.dp))
             BigButton("Router checklist",
-                { state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
+                { state.guardFeedback = MeshGuardLogic.ROUTER_CHECKLIST
+                    state.actionFeedback = MeshGuardLogic.ROUTER_CHECKLIST },
                 Modifier.fillMaxWidth())
             if (state.guardFeedback.isNotBlank())
                 Text(state.guardFeedback, color = Mx.Dim, fontSize = 11.sp,
