@@ -594,17 +594,37 @@ class AppState(ctxIn: Context) {
     }
     /** One Contain: mesh-guard Termux engine does reversible actions +
      *  verify-after + snapshots; CORE queues it via Bridge, watched. */
+    /** Contain = LOCK-DOWN ONLY (manual — you tap it). Isolates/flags:
+     *  clears a flagged external proxy/PAC, flags open ADB (left running,
+     *  never auto-disabled), quarantine-labels + alerts unknown LAN hosts.
+     *  NO service restart — that is Repair's job. Reversible. */
     fun runGuardContain(): String {
-        val plan = MeshGuardLogic.containPlan(deviceRows()) +
-            MeshGuardLogic.restartPlan()
-        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
-        // External proxy/PAC: clear only when the scan flagged one.
+        val plan = MeshGuardLogic.containPlan(deviceRows())
+        // Clear a hijacked external proxy/PAC only when the scan flagged one.
         val proxy = if (plan.any { "clear-external-proxy" in it })
             " · " + selfAdbProxyFix() else ""
-        guardFeedback = "Contain queued (checks first, repairs the node only if down; " +
-            "ADB flagged only, left running): " +
-            plan.joinToString("; ") + " · " + out + proxy
+        guardFeedback = "Lock-down applied (no restart; ADB flagged only, left running): " +
+            (if (plan.isEmpty()) "nothing to contain — mesh clean"
+             else plan.joinToString("; ")) + proxy +
+            " · tap Repair to restart anything that is down"
         return guardFeedback
+    }
+    /** Repair = the single fix: restarts whatever mesh service is DOWN via
+     *  Tailscale SSH :8022 (`core contain`, else full `core repair`), then
+     *  verifies. Checks first, one pass, real exit code. Absorbs old Node. */
+    fun runRepair(): String {
+        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Repair")
+        helperFeedback = "Repair queued (checks first, restarts only what is down; " +
+            MeshGuardLogic.restartPlan().joinToString("; ") + ") · " + out
+        return helperFeedback
+    }
+    /** Diagnose = one sweep: bridge + helper + capabilities (doze/appops).
+     *  Absorbs Caps doctor + Bridge doctor + Doctor into one button. */
+    fun runDiagnose(): String {
+        val b = bridgeDoctor()
+        queueTool("caps"); helperDoctor()
+        helperFeedback = b + "\n· caps + helper doctor queued"
+        return helperFeedback
     }
     /** Connect: Bridge auto-connect Samsung first, no typing, plus node
      *  restart+verify via Tailscale SSH :8022 tunnel only and TV sshd
@@ -619,12 +639,7 @@ class AppState(ctxIn: Context) {
      *  node control/health/restart/watchdog ONLY over Tailscale SSH
      *  :8022 to verde tailnet, node via 127.0.0.1:18788 tunnel.
      *  Verde cam removed; DVR is the camera source. */
-    fun runNode(): String {
-        // v3.9.7 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
-        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Node repair (manual)")
-        helperFeedback = "Node repair (manual, one pass): $out"
-        return helperFeedback
-    }
+    fun runNode(): String = runRepair()  // merged: Node == Repair (one job)
     /** v3.3.0 Push: server-push via node tunnel 127.0.0.1:18788
      *  (SHA verified by old push script); PENDING if script missing. */
     fun runPush(): String {

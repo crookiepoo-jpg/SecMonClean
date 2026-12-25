@@ -158,7 +158,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         ToolGrid(listOf(
             Tool("link", "Connect") { state.runConnect() },
             Tool("shield", "Contain") { state.runGuardContain(); go("scan:contain") },
-            Tool("wrench", "Fix node") { state.runNode(); go("verde") },
+            Tool("wrench", "Repair") { state.runRepair(); go("scan:contain") },
             Tool("exec", "Shell scan") { state.runShellScan() },
             Tool("target", "Pentest") { state.panel = "pentest" },
             Tool("capture", "Capture") {

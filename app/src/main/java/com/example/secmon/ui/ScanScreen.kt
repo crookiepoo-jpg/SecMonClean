@@ -521,9 +521,9 @@ fun ContainView(state: AppState) {
     var layoutMsg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         ScreenHeader("CONTAIN")
-        Text("Mesh + shell-listener + remedy + toolchain, one detail. " +
-            "Contain clears a flagged external proxy/PAC and repairs the node via Tailscale SSH " +
-            ":8022 only if it is down, then verifies. ADB flagged only, left running.",
+        Text("Contain = LOCK-DOWN ONLY (you tap it): clears a flagged external " +
+            "proxy/PAC, flags open ADB (left running), quarantine-labels unknown hosts. " +
+            "It does NOT restart anything. To fix what is down, use the REPAIR area below.",
             color = Mx.Dim, fontSize = 12.sp)
         SectionTitle("Mesh Security — 3 devices")
         Card(Modifier.fillMaxWidth()) {
@@ -571,7 +571,7 @@ fun ContainView(state: AppState) {
                 BigButton(if (state.guardRunning) "Scanning…" else "Scan",
                     { state.runGuardScan(); state.runLive() }, Modifier.weight(1f),
                     filled = true)
-                BigButton("Contain", { state.runGuardContain() },
+                BigButton("Contain (lock-down)", { state.runGuardContain() },
                     Modifier.weight(1f), color = Mx.Bad, filled = true)
             }
             Spacer(Modifier.height(8.dp))
@@ -583,7 +583,7 @@ fun ContainView(state: AppState) {
                 Text(state.guardFeedback, color = Mx.Dim, fontSize = 11.sp,
                     modifier = Modifier.padding(top = 6.dp))
         }
-        SectionTitle("Live + remedy + toolchain")
+        SectionTitle("REPAIR — one area · each button, one job")
         Card(Modifier.fillMaxWidth()) {
             Text(VerdeLiveLogic.summary(state.liveOpen), color = Mx.Text,
                 fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -601,26 +601,27 @@ fun ContainView(state: AppState) {
                 color = if (state.proxyDirty == true) Mx.Amber else Mx.Text,
                 fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(8.dp))
+            // Repair = restart what is down · Connect = bring bridge/tunnel up
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Repair", { state.runRepair() },
+                    Modifier.weight(1f), color = Mx.Phosphor, filled = true)
+                BigButton("Connect", { state.runConnect() },
+                    Modifier.weight(1f), filled = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            // Fix proxy = clear hijacked proxy · Diagnose = bridge+helper+caps sweep
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Fix proxy", { state.selfAdbProxyFix() },
+                    Modifier.weight(1f))
+                BigButton("Diagnose", { state.runDiagnose() },
+                    Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Optimize verde", { state.runVerdeOptimize() },
                     Modifier.weight(1f))
-                BigButton("Fix proxy (self-ADB)", { state.selfAdbProxyFix() },
-                    Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Caps doctor", { state.queueTool("caps") },
-                    Modifier.weight(1f))
-                BigButton("Bridge doctor", { state.bridgeDoctor() },
-                    Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Auto-connect", { state.autoConnectBridge() },
-                    Modifier.weight(1f), filled = true)
                 BigButton("Copy helper cmd", { state.copyHelperCommand() },
                     Modifier.weight(1f))
-                BigButton("Doctor", { state.helperDoctor() }, Modifier.weight(1f))
             }
             Text(HelperLogic.helperLine(state.bridge.running,
                     state.bridge.helperLastSeen, System.currentTimeMillis(),
