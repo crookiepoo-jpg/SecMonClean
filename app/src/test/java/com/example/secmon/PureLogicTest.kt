@@ -7,6 +7,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PureLogicTest {
+    @Test fun bleWaitEndsWhenAdvertsFlow() {
+        val t0 = 1_000_000L
+        assertFalse(BleFixLogic.scanReady(t0, 0L, t0 + 5_000))            // nothing yet
+        assertTrue(BleFixLogic.scanReady(t0, 0L, t0 + 6_000))             // gave up
+        assertTrue(BleFixLogic.scanReady(t0, t0 - 2_000, t0))             // already flowing
+        assertFalse(BleFixLogic.scanReady(t0, t0 - 60_000, t0 + 1_000))   // stale
+        assertFalse(BleFixLogic.scanReady(t0, t0 + 100, t0 + 500))        // settling
+        assertTrue(BleFixLogic.scanReady(t0, t0 + 100, t0 + 1_000))
+    }
+    @Test fun captureReadIsCapped() {
+        assertArrayEquals(ByteArray(100_000) { 7 }, PacketLabLogic.readCapped(
+            ByteArray(100_000) { 7 }.inputStream(), 100_000))
+        assertNull(PacketLabLogic.readCapped(ByteArray(100_001).inputStream(), 100_000))
+        assertNull(PacketLabLogic.readCapped(ByteArray(0).inputStream()))
+    }
+    @Test fun repairJobsUseReservedLaneOnce() {
+        listOf("Mesh contain", "Node repair (manual)", "Status widget repair")
+            .forEach { assertTrue(it, HelperLogic.isUrgent(it)) }
+        assertFalse(HelperLogic.isUrgent("Cyberdeck capture"))
+        assertFalse(StatusLogic.REPAIR_CMD.contains("||"))
+    }
     @Test fun imeiLuhn() {
         assertTrue(Geo.imeiLuhnValid("490154203237617"))
         assertFalse(Geo.imeiLuhnValid("490154203237618"))

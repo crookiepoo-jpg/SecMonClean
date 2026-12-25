@@ -57,7 +57,9 @@ class MainActivity : ComponentActivity() {
             android.content.Intent.ACTION_SEND ->
                 @Suppress("DEPRECATION") intent.getParcelableExtra<android.net.Uri>(
                     android.content.Intent.EXTRA_STREAM)
-            android.content.Intent.ACTION_VIEW -> intent.data
+            // core:// links are VIEW too: only real files are captures.
+            android.content.Intent.ACTION_VIEW ->
+                intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
             else -> null
         }
         if (stream != null && ::state.isInitialized) {
@@ -70,10 +72,16 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.data?.host == "repair" || intent?.getBooleanExtra("core_repair", false) == true) {
             if (::state.isInitialized) {
-                val out = state.enqueueRemedy(
-                    com.example.secmon.core.StatusLogic.REPAIR_CMD, "Status widget repair")
-                com.example.secmon.core.Notify.toast(this,
-                    "REPAIR queued · $out")
+                val s = state
+                val run = {
+                    val out = s.enqueueRemedy(
+                        com.example.secmon.core.StatusLogic.REPAIR_CMD, "Status widget repair")
+                    s.toast("REPAIR queued · $out")
+                }
+                // Our own widget runs at once; any other app or page must ask.
+                if (intent?.getStringExtra("core_nonce") ==
+                    com.example.secmon.core.StatusFloat.nonce(this)) run()
+                else s.pendingLink = "A link wants CORE to repair the verde node." to run
             }
             return
         }
@@ -81,7 +89,12 @@ class MainActivity : ComponentActivity() {
         // no-op; DVR is the camera source, verde is server only.
         if (intent?.data?.host == "float") return
         val token = intent?.data?.getQueryParameter("token") ?: return
-        if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
+        if (::state.isInitialized && token.length >= 16) {
+            val s = state
+            s.pendingLink = ("A link wants to replace your Verde token. " +
+                "Allow only if you just opened a pairing link yourself.") to
+                { s.verdeConnect(token) }
+        }
     }
     override fun onResume() {
         super.onResume()
@@ -177,8 +190,10 @@ class MainActivity : ComponentActivity() {
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
         // v3.9.7 MANUAL ONLY: no launch auto-connect; tap Connect.
         if (state.scanning) state.updateScanning(true)
-        com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
-            handleDeepLink(intent) }
+        // Recreated by rotation = same intent again: never run it twice.
+        if (savedInstanceState == null)
+            com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
+                handleDeepLink(intent) }
         setContent { CrashBoundary(state) }
     }
 }
@@ -192,6 +207,15 @@ fun SecMonApp(state: AppState) {
         "network" to "Network", "map" to "OSINT", "timeline" to "Timeline",
         "nfc" to "NFC")
     val haptic = LocalHapticFeedback.current
+    state.pendingLink?.let { (text, run) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { state.pendingLink = null },
+            containerColor = Mx.Surface2, textContentColor = Mx.Text,
+            text = { Text(text, fontSize = 16.sp) },
+            confirmButton = { BigButton("Allow", {
+                state.pendingLink = null; run() }, filled = true) },
+            dismissButton = { BigButton("Cancel", { state.pendingLink = null }) })
+    }
     // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
     Column(Modifier.fillMaxSize().carbonWeave(Mx.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {

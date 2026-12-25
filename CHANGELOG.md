@@ -1,3 +1,13 @@
+## v4.0.33 — core operations overhaul
+- Repair: Contain, Node and the status widget share one check-first command; no path runs a failed repair or push twice.
+- Status widget REPAIR works again: core:// links were read as capture files. Links from other apps or web pages now ask before a repair or a Verde token change. Rotation no longer re-runs a link.
+- Bridge: the reserved third lane is usable by short repair jobs, no missed wakeups, job state changes are locked, and a dropped hello is retried instead of sticking in legacy mode.
+- Security: commands and output no longer pass through cmd.txt/out.txt in public Downloads.
+- Scan: LAN ports are probed in parallel, the BLE wait ends once adverts flow, no blocked IO threads. Live probes run together.
+- Storage: files are written on one background thread and swapped in whole; the timeline is trimmed at 2 MB.
+- Captures are read and parsed off the main thread, with a 64 MB limit.
+- Drawing: one shared carbon tile instead of a bitmap per card.
+
 ## v4.0.20 — verde cam REMOVED, DVR is camera source
 - Verde is server/node only. Removed: Verde tab camera segment (default segment is now Node; segments Node/Intrusion only), floating verde cam overlay + home widget, CamShare/cam-share SMS link + dashboard, cam-site card, `scripts/cam-share/`, FloatCamService/VerdeCamWidgetProvider manifest entries, `core://float` deep link (no-op), Ports cam-tunnel (renamed node-tunnel 127.0.0.1:18788 — same Tailscale SSH :8022 lane, now node/health/intrusion only), Exec `cam`/`cam-share`/`cam-site`/`float` commands (use `verde node` / `node repair`).
 - Preserved: mesh/server/node/intrusion, TV display companion, DVR references (DVR analog cameras are the camera source; verde pulls RTSP, DVR stays isolated off main LAN/internet).

@@ -55,7 +55,8 @@ import java.util.Locale
  *  Guard lanes deferred. */
 object StatusLogic {
     val VERSION: String = CoreVersion.VERSION
-    const val REPAIR_CMD = "core repair || ~/bin/core repair"
+    /** Same quick check-then-repair as Contain; full pass: core repair. */
+    val REPAIR_CMD: String = MeshGuardLogic.RESTART_CMD
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
     const val MATTE = 0xF20A0A0C.toInt()
@@ -182,11 +183,19 @@ object StatusFloat {
             for (id in ids) StatusWidgetProvider.update(ctx, mgr, id)
         }
     }
+    /** Per-install secret: proves a repair link came from CORE's own widget. */
+    @Synchronized
+    fun nonce(ctx: Context): String {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getString("nonce", null) ?: java.util.UUID.randomUUID().toString()
+            .also { p.edit().putString("nonce", it).apply() }
+    }
     /** Tap repair: CORE foreground queues core repair via Bridge. */
     fun repairIntent(ctx: Context): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse("core://repair"))
             .setClassName(ctx.packageName, "com.example.secmon.ui.MainActivity")
             .putExtra("core_repair", true)
+            .putExtra("core_nonce", nonce(ctx))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     fun openIntent(ctx: Context): Intent =
         Intent(ctx, Class.forName("com.example.secmon.ui.MainActivity"))

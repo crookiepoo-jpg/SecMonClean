@@ -18,6 +18,17 @@ object BleFixLogic {
     const val STALE_MS = 45_000L
     const val CLASSIC_MIN_GAP_MS = 25_000L
     const val SCAN_WAIT_MS = 6_000L
+    const val FRESH_MS = 10_000L
+    const val SETTLE_MS = 1_000L
+
+    /** Refresh can finish: adverts already flowing, or the first one had
+     *  SETTLE_MS for others to follow, or SCAN_WAIT_MS ran out. */
+    fun scanReady(startedAt: Long, lastResultAt: Long, now: Long): Boolean = when {
+        now - startedAt >= SCAN_WAIT_MS -> true
+        lastResultAt == 0L -> false
+        lastResultAt <= startedAt -> startedAt - lastResultAt < FRESH_MS
+        else -> now - startedAt >= SETTLE_MS
+    }
 
     /** Decide whether a BLE (re)start is safe/useful right now. */
     fun restartDecision(running: Boolean, failed: Boolean, lastStartAt: Long,

@@ -110,9 +110,19 @@ object CoreStyle {
 /** Procedural 2x2 twill carbon-fibre weave (no bitmap, crisp at 1080 HD).
  *  Subtle tonal cells + diagonal sheen; text stays pure white on top. */
 fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = drawWithCache {
-    // v4.0.2 audit: weave+honeycomb drawn ONCE into a tile bitmap,
-    // repeated via ImageShader - not thousands of primitives per frame.
-    val tilePx = 208
+    val brush = carbonTile(cell)
+    val glow = Brush.radialGradient(
+        listOf(Mx.Honey.copy(alpha = 0.16f), Color.Transparent),
+        center = Offset(size.width / 2f, size.height / 2f),
+        radius = maxOf(size.width, size.height) * 0.62f)
+    onDrawBehind { drawRect(base); drawRect(brush); drawRect(glow) }
+}
+
+private val carbonTiles = java.util.concurrent.ConcurrentHashMap<Float, ShaderBrush>()
+/** Weave tile, drawn once per cell size and shared by every card. */
+private fun carbonTile(cell: Float): ShaderBrush = carbonTiles.getOrPut(cell) {
+    // 240 is a whole number of weave periods for 20px and 24px cells: no seams.
+    val tilePx = 240
     val bmp = android.graphics.Bitmap.createBitmap(tilePx, tilePx,
         android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
@@ -145,16 +155,8 @@ fun Modifier.carbonWeave(base: Color = Mx.Bg, cell: Float = 24f): Modifier = dra
         }
         hy += hr * 1.55f; hrow++
     }
-    val brush = ShaderBrush(ImageShader(bmp.asImageBitmap(),
+    ShaderBrush(ImageShader(bmp.asImageBitmap(),
         TileMode.Repeated, TileMode.Repeated))
-    onDrawBehind {
-        drawRect(base)
-        drawRect(brush)
-        drawRect(Brush.radialGradient(
-            listOf(Mx.Honey.copy(alpha = 0.16f), Color.Transparent),
-            center = Offset(size.width / 2f, size.height / 2f),
-            radius = maxOf(size.width, size.height) * 0.62f))
-    }
 }
 
 /** Glossy red diagonal stripe: deep-red band + bright gloss line + dark edge,

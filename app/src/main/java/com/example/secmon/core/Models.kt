@@ -18,10 +18,10 @@ data class Signal(
 }
 data class SourceStatus(val name: String, val state: String, val detail: String)
 data class TimelineEvent(val ts: Long, val kind: String, val text: String)
-data class ShellJob(val id: String, val cmd: String, var state: String = "queued",
-    var output: String = "", var exit: Int? = null, val label: String = "",
+data class ShellJob(val id: String, val cmd: String, @Volatile var state: String = "queued",
+    @Volatile var output: String = "", @Volatile var exit: Int? = null, val label: String = "",
     val queuedAt: Long = System.currentTimeMillis(),
-    var startedAt: Long = 0, var finishedAt: Long = 0,
+    @Volatile var startedAt: Long = 0, @Volatile var finishedAt: Long = 0,
     var seq: Long = 0)
 
 /** One Bluetooth device from SecMon scan: BLE advertising + classic/bonded. */

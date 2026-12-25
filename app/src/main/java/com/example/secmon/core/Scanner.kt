@@ -100,7 +100,12 @@ class Scanner(private val ctx: Context) {
                 startMdns()
                 startBle() // v3.7.1: never force-restart per Refresh (Android scan throttle = 0 results)
                 startClassicDiscovery()
-                val bleWait = async { delay(BleFixLogic.SCAN_WAIT_MS) }
+                // Wait for adverts only while there are none: up to SCAN_WAIT_MS.
+                val bleWait = async {
+                    val t0 = System.currentTimeMillis()
+                    while (!BleFixLogic.scanReady(t0, bleLastResultAt,
+                            System.currentTimeMillis())) delay(200)
+                }
                 val wifiD = async { wifi(st) }
                 val cellD = async { cell(st) }
                 val lanD = async { lan(st) }
@@ -249,7 +254,7 @@ class Scanner(private val ctx: Context) {
         }.getOrElse { st += SourceStatus("Cell", "error", it.message ?: "no cell info"); emptyList() }
     }
 
-    private fun lan(st: MutableList<SourceStatus>): List<Signal> {
+    private suspend fun lan(st: MutableList<SourceStatus>): List<Signal> {
         val found = mutableListOf<Signal>()
         runCatching {
             val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
@@ -270,7 +275,7 @@ class Scanner(private val ctx: Context) {
                     }
                 }
             }
-            runBlocking { jobs.awaitAll().filterNotNull().also { found += it } }
+            found += jobs.awaitAll().filterNotNull()
             // ARP table adds MACs (fusion key) for hosts that answered.
             val arp = runCatching { File("/proc/net/arp").readLines().drop(1)
                 .mapNotNull { val f = it.split(Regex("\\s+")); if (f.size > 3 && f[3] != "00:00:00:00:00:00") f[0] to f[3] else null }.toMap() }
@@ -278,7 +283,10 @@ class Scanner(private val ctx: Context) {
             // v4.0.13 full enumeration: MAC/vendor + common-port probe
             // per found host (own LAN only, connect-only, no payload).
             val portJobs = found.map { s -> scope.async {
-                val open = EnumLogic.LAN_PORTS.filter { portOpen(s.label, it, 280) }
+                // Ports in parallel (bounded): serial probes cost ~10s per quiet host.
+                val open = EnumLogic.LAN_PORTS.map { port -> scope.async {
+                    sem.withPermit { if (portOpen(s.label, port, 280)) port else null }
+                } }.awaitAll().filterNotNull()
                 val mac = arp[s.label] ?: ""
                 val f = mutableListOf<Pair<String, String>>()
                 f += "ip" to s.label
@@ -293,7 +301,7 @@ class Scanner(private val ctx: Context) {
                     " · ports " + EnumLogic.portsText(open),
                     confidence = if (mac.isNotBlank()) 90 else 75, fields = f)
             } }
-            val merged = runBlocking { portJobs.awaitAll() }
+            val merged = portJobs.awaitAll()
             found.clear(); found += merged
             st += SourceStatus("LAN", "ok", "${found.size} hosts on ${base}0/24 · ARP MACs ${arp.size}")
         }.onFailure { st += SourceStatus("LAN", "error", it.message ?: "sweep failed") }

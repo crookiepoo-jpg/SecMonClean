@@ -138,6 +138,8 @@ class AppState(ctxIn: Context) {
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
+    /** Link from another app or web page, waiting for a tap to confirm. */
+    var pendingLink by mutableStateOf<Pair<String, () -> Unit>?>(null)
     fun toast(msg: String) =
         com.example.secmon.core.Notify.toast(appCtx, msg)
     var deckFeedback by mutableStateOf("")
@@ -150,44 +152,52 @@ class AppState(ctxIn: Context) {
                     c.classLabel + if (c.bonded) " bonded" else " discovered", c.rssi) }
         packetEvents = PacketLabLogic.mergeLoop(packetEvents, live, packetPaused)
     }
-    fun importPacketLab(bytes: ByteArray, name: String): String {
+    /** Read a shared capture off the main thread, refusing oversized files. */
+    private suspend fun readCapture(uri: android.net.Uri): Pair<ByteArray?, String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                appCtx.contentResolver.openInputStream(uri)?.use {
+                    PacketLabLogic.readCapped(it) }
+            }.fold(
+                { it to "Import FAILED: file is empty, unreadable or over " +
+                    "${PacketLabLogic.MAX_IMPORT_BYTES / 1_048_576} MB" },
+                { null to "Import FAILED: could not read shared file" })
+        }
+    fun importPacketLab(bytes: ByteArray, name: String, parsed: List<PacketEvent>): String {
         if (!PacketLabLogic.isBtsnoop(bytes)) {
             packetFeedback = "Import FAILED: $name is not btsnoop_hci.log " +
                 "(missing btsnoop header). Enable HCI snoop, toggle Bluetooth, pair, re-export."
             autoCopyIssues("packetlab", "import", listOf(packetFeedback))
             return packetFeedback
         }
-        val parsed = PacketLabLogic.parseBtsnoop(bytes)
         packetEvents = (parsed + packetEvents.filter { it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
         packetFeedback = "Imported $name: ${parsed.size} packets · " +
             PacketLabLogic.summary(parsed) + " · filter btsmp for pairing"
         store.log("packetlab", packetFeedback)
-        packetExport()
+        packetExport(packetFeedback + " · ")
         return packetFeedback
     }
     fun importPacketLabUri(uri: android.net.Uri) {
         coreScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { appCtx.contentResolver.openInputStream(uri)
-                    ?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null) packetFeedback = "Import FAILED: could not read shared file"
-            else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
+            packetFeedback = "Importing…"
+            val (bytes, err) = readCapture(uri)
+            if (bytes == null) packetFeedback = err
+            else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log",
+                withContext(Dispatchers.Default) { PacketLabLogic.parseBtsnoop(bytes) })
         }
     }
     /** v3.7.1 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
-    fun importCapture(bytes: ByteArray, name: String): String {
+    fun importCapture(bytes: ByteArray, name: String, parsed: List<PacketEvent>): String {
         deckFeedback = when {
             com.example.secmon.core.CyberdeckLogic.isPcap(bytes) -> {
-                val parsed = com.example.secmon.core.CyberdeckLogic
-                    .parsePcap(bytes)
                 packetEvents = (parsed + packetEvents.filter {
                     it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
                 "Imported $name: ${parsed.size} packets · " +
                     com.example.secmon.core.CyberdeckLogic.summary(parsed) +
                     " · headers/metadata only, payload not decoded"
             }
-            PacketLabLogic.isBtsnoop(bytes) -> importPacketLab(bytes, name)
+            PacketLabLogic.isBtsnoop(bytes) -> importPacketLab(bytes, name, parsed)
             else -> "Import FAILED: $name is neither .pcap nor " +
                 "btsnoop_hci.log — capture own LAN (deck capture) or " +
                 "enable HCI snoop, then retry"
@@ -199,12 +209,14 @@ class AppState(ctxIn: Context) {
     }
     fun importCaptureUri(uri: android.net.Uri) {
         coreScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { appCtx.contentResolver.openInputStream(uri)
-                    ?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null)
-                deckFeedback = "Import FAILED: could not read shared file"
-            else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
+            deckFeedback = "Importing…"
+            val (bytes, err) = readCapture(uri)
+            if (bytes == null) deckFeedback = err
+            else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap",
+                withContext(Dispatchers.Default) {
+                    if (com.example.secmon.core.CyberdeckLogic.isPcap(bytes))
+                        com.example.secmon.core.CyberdeckLogic.parsePcap(bytes)
+                    else PacketLabLogic.parseBtsnoop(bytes) })
         }
     }
     /** v3.7.1 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
@@ -256,17 +268,22 @@ class AppState(ctxIn: Context) {
         store.log("cyberdeck", "nmap $profile $scope queued")
         return deckFeedback
     }
-    fun packetExport(): String {
-        val dir = File(Environment.getExternalStoragePublicDirectory(
-            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
-        val ok = runCatching {
-            dir.mkdirs()
-            File(dir, "packetlab.json").writeText(PacketLabLogic.exportJson(packetEvents))
-            File(dir, "packetlab.csv").writeText(PacketLabLogic.exportCsv(packetEvents))
-            true }.getOrDefault(false)
-        packetFeedback = if (ok) "Exported packetlab.json/csv to Downloads/secmon-bridge " +
-            "(HUB: btcap analyze / hub packetlab) · " + PacketLabLogic.summary(packetEvents)
-            else "Export FAILED: Downloads not writable"
+    fun packetExport(prefix: String = ""): String {
+        val events = packetEvents
+        packetFeedback = prefix + "exporting…"
+        coreScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching {
+                val dir = File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+                dir.mkdirs()
+                File(dir, "packetlab.json").writeText(PacketLabLogic.exportJson(events))
+                File(dir, "packetlab.csv").writeText(PacketLabLogic.exportCsv(events))
+                true }.getOrDefault(false) }
+            packetFeedback = prefix + if (ok)
+                "Exported packetlab.json/csv to Downloads/secmon-bridge " +
+                "(HUB: btcap analyze / hub packetlab) · " + PacketLabLogic.summary(events)
+                else "Export FAILED: Downloads not writable"
+        }
         return packetFeedback
     }
     fun packetClear() { packetEvents = emptyList(); packetFeedback = "Packet Lab cleared" }
@@ -595,7 +612,7 @@ class AppState(ctxIn: Context) {
      *  Verde cam removed; DVR is the camera source. */
     fun runNode(): String {
         // v3.9.7 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
-        val out = enqueueRemedy("core repair || ~/bin/core repair", "Node repair (manual)")
+        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Node repair (manual)")
         helperFeedback = "Node repair (manual, one pass): $out"
         return helperFeedback
     }
@@ -608,8 +625,8 @@ class AppState(ctxIn: Context) {
         // on the RUNNING node + a script in ~/downloads — both dead ends
         // in screenshots. Manual one pass, no loop.
         val out = enqueueRemedy(
-            "core node push && { core node restart 2>/dev/null || core cam restart; } || " +
-            "~/bin/core node push && { ~/bin/core node restart 2>/dev/null || ~/bin/core cam restart; }",
+            "export PATH=\"\$HOME/bin:\$PATH\"; " +
+            "core node push && { core node restart 2>/dev/null || core cam restart; }",
             "Push")
         execFeedback = "Push queued (verde-node v1.5.0 via Tailscale SSH, manual) · $out"
         return execFeedback
@@ -628,14 +645,14 @@ class AppState(ctxIn: Context) {
                     java.net.Socket().use {
                         it.connect(java.net.InetSocketAddress(host, port), 700); true }
                 }.getOrDefault(false)
-                val m = mutableMapOf<String, Boolean>()
-                VerdeLiveLogic.DEVICES.forEach { d ->
-                    d.ports.forEach { (label, port) ->
-                        m[d.id + ":" + port] =
+                // All ports at once: worst case is one timeout, not the sum.
+                VerdeLiveLogic.DEVICES.flatMap { d ->
+                    d.ports.map { (label, port) -> async {
+                        (d.id + ":" + port) to
                             com.example.secmon.core.Ports.probeHosts(
                                 d.id, label, d.lan, d.tail)
                                 .any { probe(it, port) } } }
-                m
+                }.awaitAll().toMap()
             }
             liveOpen = open; liveRunning = false
             com.example.secmon.core.StatusFloat.saveSnapshot(appCtx, open)

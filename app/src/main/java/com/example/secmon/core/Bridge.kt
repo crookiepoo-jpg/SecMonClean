@@ -23,9 +23,8 @@ import java.util.concurrent.atomic.AtomicLong
  * prio/timeout/label/cmd inline base64 (no shared-file race).
  * `shell chunk <id> <b64>` streams output live (CANCELLED reply =
  * kill), `shell done2` finishes without file read, `shell metrics`
- * reports counters/averages. Legacy `shell poll`/`shell done`
- * (cmd.txt/out.txt) kept: old helpers keep working, new helper
- * falls back fast-poll against old CORE.
+ * reports counters/averages. Legacy file dispatch is gone: any app
+ * with storage access could swap the command or forge the output.
  */
 class Bridge(private val store: Store, private val sharedDir: File, private val scanner: Scanner? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -47,6 +46,8 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     @Volatile private var wantRunning = false
     @Volatile private var helperWaiters = 0
     private val wakeLock = Object()
+    private var wakeGen = 0L  // guarded by wakeLock: no missed wakeups
+    private fun wakeAll() = synchronized(wakeLock) { wakeGen++; wakeLock.notifyAll() }
 
     /** Helper present = longpoll held open OR seen in last 15s. */
     fun isHelperAlive(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -72,6 +73,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         }
     }
 
+    @Synchronized
     fun enqueue(cmd: String, label: String = ""): ShellJob {
         sweepStale()
         // no pileup: a fresh urgent tap supersedes queued
@@ -97,11 +99,12 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         }
         jobs += job; mEnqueued.incrementAndGet(); prune(System.currentTimeMillis())
         store.log("shell", "queued ${job.id}: $cmd")
-        synchronized(wakeLock) { wakeLock.notifyAll() }  // wake longpoll now
+        wakeAll()  // wake longpoll now
         return job
     }
     /** Stale recovery: queued past timeout = failed safe, never run late;
      *  running past timeout = failed, output tail kept for the card. */
+    @Synchronized
     fun sweepStale(nowMs: Long = System.currentTimeMillis()): Int {
         var swept = 0
         jobs.forEach { j ->
@@ -125,6 +128,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         }
         return swept
     }
+    @Synchronized
     fun cancel(id: String?): String {
         val job = jobs.firstOrNull { it.id == id } ?: jobs.firstOrNull { it.state == "running" || it.state == "queued" }
             ?: return "no cancellable job"
@@ -160,14 +164,12 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
         return job
     }
 
-    private fun finish(job: ShellJob, exit: Int?, streamed: Boolean) {
+    @Synchronized
+    private fun finish(job: ShellJob, exit: Int?) {
         // v4.0.7 duplicate done/done2 after terminal = ignored, no
         // double counters, no resurrecting a cancelled job
         if (HelperLogic.isTerminalState(job.state)) return
         job.exit = exit
-        if (!streamed) job.output = runCatching {
-            File(sharedDir, "out.txt").readText().take(HelperLogic.STREAM_CAP)
-        }.getOrDefault(job.output)
         job.finishedAt = System.currentTimeMillis()
         if (job.startedAt > 0) mRunMs.addAndGet(job.finishedAt - job.startedAt)
         // exit!=0 or PENDING echo = FAILED, never fake DONE
@@ -221,7 +223,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
     fun stop() {
         wantRunning = false
         runCatching { server?.close() }; server = null
-        synchronized(wakeLock) { wakeLock.notifyAll() }
+        wakeAll()
     }
     /** v4.0.7 proof job: server nonce echoed by a real helper job. */
     fun enqueueProof(): Pair<ShellJob, String> {
@@ -317,13 +319,16 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                     val urgentOnly = p.getOrNull(3) == "urgent"
                     mLongpolls.incrementAndGet()
                     val deadline = System.currentTimeMillis() + waitMs
+                    var gen = synchronized(wakeLock) { helperWaiters++; wakeGen }
                     var job = claimNext(urgentOnly)
-                    synchronized(wakeLock) { helperWaiters++ }
                     try {
                         while (job == null && server != null) {
                             val left = deadline - System.currentTimeMillis()
                             if (left <= 0) break
-                            synchronized(wakeLock) { wakeLock.wait(minOf(left, 1000L)) }
+                            synchronized(wakeLock) {
+                                if (wakeGen == gen) wakeLock.wait(minOf(left, 1000L))
+                                gen = wakeGen
+                            }
                             helperLastSeen = System.currentTimeMillis()
                             job = claimNext(urgentOnly)
                         }
@@ -337,13 +342,10 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                         "${b64(job.label.ifBlank { "job" })} ${b64(job.cmd)}\n")
                 }
                 cmd == "shell poll" -> {
-                    val job = claimNext(false)
-                    if (job == null) out.write("NONE\n") else {
-                        sharedDir.mkdirs()
-                        val tmp = File(sharedDir, "cmd.tmp"); val dst = File(sharedDir, "cmd.txt")
-                        tmp.writeText(job.cmd); tmp.renameTo(dst)
-                        out.write("JOB ${job.id}\n")
-                    }
+                    // Legacy dispatch removed. A reset (not an empty reply)
+                    // makes a helper stuck in protocol 1 renegotiate v2.
+                    s.setSoLinger(true, 0)
+                    return
                 }
                 cmd.startsWith("shell chunk") -> {
                     val p = cmd.split(" ", limit = 4)
@@ -372,13 +374,13 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
                 cmd.startsWith("shell done2") -> {
                     val p = cmd.split(" ")
                     jobs.firstOrNull { it.id == p.getOrNull(2) }
-                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull(), streamed = true) }
+                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull()) }
                     out.write("OK\n")
                 }
                 cmd.startsWith("shell done") -> {
                     val p = cmd.split(" ")
                     jobs.firstOrNull { it.id == p.getOrNull(2) }
-                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull(), streamed = false) }
+                        ?.let { finish(it, p.getOrNull(3)?.toIntOrNull()) }
                     out.write("OK\n")
                 }
                 else -> out.write("UNKNOWN\n")
