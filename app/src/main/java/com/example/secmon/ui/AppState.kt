@@ -385,8 +385,8 @@ class AppState(ctxIn: Context) {
     fun selfAdbProxyFix(): String {
         val resolver = appCtx.contentResolver
         fun tailscaleActive(): Boolean {
-            val alwaysOn = android.provider.Settings.Secure.getString(
-                resolver, "always_on_vpn_app")
+            val alwaysOn = runCatching { android.provider.Settings.Secure.getString(
+                resolver, "always_on_vpn_app") }.getOrNull()
             if (alwaysOn == "com.tailscale.ipn") return true
             // VPN transport up + tailnet address present = Tailscale active.
             val cm = appCtx.getSystemService(android.net.ConnectivityManager::class.java)
@@ -1208,21 +1208,25 @@ class AppState(ctxIn: Context) {
      *  SSH) — the "server pipeline off" symptom. True = a VPN is up but it
      *  is NOT Tailscale (capture owns the slot), so a bridge repair cannot
      *  succeed until capture stops. Mesh self-heals once the slot is freed. */
-    fun captureHoldsVpn(): Boolean {
+    fun captureHoldsVpn(): Boolean = runCatching {
         val cm = appCtx.getSystemService(android.net.ConnectivityManager::class.java)
         val vpnUp = cm?.allNetworks?.any { n ->
             cm.getNetworkCapabilities(n)?.hasTransport(
                 android.net.NetworkCapabilities.TRANSPORT_VPN) == true } == true
-        if (!vpnUp) return false
-        val alwaysOnTs = android.provider.Settings.Secure.getString(
-            appCtx.contentResolver, "always_on_vpn_app") == "com.tailscale.ipn"
+        if (!vpnUp) return@runCatching false
+        // always_on_vpn_app is @hide on Android 12+ (throws SecurityException
+        // when read by a normal app) — must be guarded or it crashes.
+        val alwaysOnTs = runCatching {
+            android.provider.Settings.Secure.getString(
+                appCtx.contentResolver, "always_on_vpn_app") == "com.tailscale.ipn"
+        }.getOrDefault(false)
         val tailnetAddr = runCatching {
             java.net.NetworkInterface.getNetworkInterfaces().toList()
                 .flatMap { it.inetAddresses.toList() }
                 .any { it.hostAddress?.startsWith("100.") == true }
         }.getOrDefault(false)
-        return !(alwaysOnTs || tailnetAddr)
-    }
+        !(alwaysOnTs || tailnetAddr)
+    }.getOrDefault(false)
 
     private var autoConnectAt = 0L
     fun autoConnectBridge(rotate: Boolean = false): String {
