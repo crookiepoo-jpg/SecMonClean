@@ -159,7 +159,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             Tool("link", "Connect") { state.runConnect() },
             Tool("shield", "Contain") { state.runGuardContain(); go("scan:contain") },
             Tool("wrench", "Repair") { state.runRepair(); go("scan:contain") },
-            Tool("exec", "Shell scan") { state.runShellScan() },
+            Tool("exec", "Shell scan") { state.panel = "shell" },
             Tool("target", "Pentest") { state.panel = "pentest" },
             Tool("capture", "Capture") {
                 state.enterCaptureMode()

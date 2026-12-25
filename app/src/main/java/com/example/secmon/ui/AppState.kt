@@ -718,6 +718,35 @@ class AppState(ctxIn: Context) {
         }
         return (out + fused).distinctBy { it.sev + it.device + it.text }
     }
+    /** Fast parallel shell-listener probe for the dedicated Shell Analyzer.
+     *  All 7 ports x 3 devices x (LAN+tailnet) run concurrently (~1s total vs
+     *  ~30s sequential), then fuses Termux shellwatch.json evidence. */
+    suspend fun probeShellParallel(): List<ShellFlag> = coroutineScope {
+        fun open(host: String, port: Int) = runCatching {
+            java.net.Socket().use {
+                it.connect(java.net.InetSocketAddress(host, port), 700); true }
+        }.getOrDefault(false)
+        val jobs = MeshGuardLogic.DEVICES.flatMap { d ->
+            ShellWatchLogic.PROBE_PORTS.map { port ->
+                async(Dispatchers.IO) {
+                    ShellWatchLogic.portFlag(d.id, d.name, port,
+                        open(d.lan, port), open(d.tail, port))
+                }
+            }
+        }
+        val flags = jobs.awaitAll().filterNotNull().toMutableList()
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val fused = runCatching {
+            ShellWatchLogic.parseExport(File(dir, "shellwatch.json").readText())
+        }.getOrDefault(emptyList())
+        if (fused.isEmpty()) flags += ShellFlag("UNKNOWN", "samsung",
+            "shellwatch.json not fused yet (process/log/keys evidence)",
+            "run shellwatch scan in Termux; CORE port probe only",
+            "Install shellwatch companion, run shellwatch scan")
+        (flags + fused).distinctBy { it.sev + it.device + it.text }
+    }
+
     fun runShellScan(): String {
         if (shellRunning) return "Shell-listener scan already running"
         shellRunning = true; shellFeedback = "SHELL-LISTENER scanning 3 devices…"

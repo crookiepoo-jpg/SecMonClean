@@ -1,6 +1,7 @@
 package com.example.secmon.ui
 
 import android.telephony.SubscriptionManager
+import com.example.secmon.core.CheckStatus
 import android.telephony.TelephonyManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,7 @@ fun PanelHost(state: AppState) {
             "vault" -> VaultPanel(state)
             "netcore" -> NetCorePanel(state)
             "apk" -> ApkPanel(state)
+            "shell" -> ShellAnalyze(state)
             "safe" -> SafePanel(state)
         }
     }
@@ -226,6 +228,104 @@ private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.co
         Spacer(Modifier.height(8.dp))
         CopyChip("Copy report", rep.label + "\n" + rep.pkg + "\nVERDICT " + rep.verdict + "\n" +
             rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
+/** Dedicated Shell-listener analysis — live walkthrough across all 3 devices,
+ *  fuses Termux shellwatch evidence, one verdict. Defensive only: never kills. */
+@Composable
+private fun ShellAnalyze(state: AppState) {
+    data class SRow(val name: String, val status: com.example.secmon.core.CheckStatus, val detail: String)
+    var rows by remember { mutableStateOf<List<SRow>?>(null) }
+    var verdict by remember { mutableStateOf("") }
+    var vstatus by remember { mutableStateOf(CheckStatus.OK) }
+    var shown by remember { mutableStateOf(0) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        rows = null; shown = 0
+        val f = runCatching { state.probeShellParallel() }.getOrDefault(emptyList())
+        val built = mutableListOf<SRow>()
+        com.example.secmon.core.MeshGuardLogic.DEVICES.forEach { d ->
+            val df = f.filter { it.device == d.id && it.sev != "UNKNOWN" }
+            val st = when {
+                df.any { it.sev == "SHELL-LISTENER" } -> CheckStatus.BAD
+                df.any { it.sev == "LISTENER" || it.sev == "WEB-SHELL" } -> CheckStatus.WARN
+                else -> CheckStatus.OK
+            }
+            built += SRow("${d.name} — shell ports", st,
+                if (df.isEmpty()) "no reverse-shell / listener ports open (LAN + tailnet)"
+                else df.joinToString("\n") { it.digest() })
+        }
+        val unknown = f.any { it.sev == "UNKNOWN" }
+        val fusedFindings = f.filter { it.sev != "UNKNOWN" && it.fix.contains("shellwatch", true) }
+        built += when {
+            unknown -> SRow("Process / log / key evidence", CheckStatus.INFO,
+                "shellwatch companion not installed — CORE port-probe only. Install it to fuse process, log and authorized_keys evidence CORE can't see unrooted.")
+            fusedFindings.isEmpty() -> SRow("Process / log / key evidence", CheckStatus.OK,
+                "no process/log/key anomalies in fused evidence")
+            else -> SRow("Process / log / key evidence", CheckStatus.WARN,
+                fusedFindings.joinToString("\n") { it.digest() })
+        }
+        rows = built
+        verdict = com.example.secmon.core.ShellWatchLogic.verdictOf(f)
+        vstatus = when {
+            f.any { it.sev == "SHELL-LISTENER" } -> CheckStatus.BAD
+            f.any { it.sev == "WEB-SHELL" || it.sev == "LISTENER" } -> CheckStatus.WARN
+            built.all { it.status == CheckStatus.OK } -> CheckStatus.OK
+            else -> CheckStatus.INFO
+        }
+        shown = 0
+        for (i in 1..built.size) { delay(300); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Shell-listener analysis", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Reverse-shell / listener sweep across Samsung · verde · TV, plus fused evidence. Defensive — flags and quarantines, never kills.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val r = rows
+    if (r == null) { Text("probing 3 devices…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = r.size
+    if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    r.take(shown).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            StatusDot(statusColor(row.status))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.name, color = Mx.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                SelectableText(row.detail, Mx.Dim, 11.sp)
+            }
+        }
+    }
+    if (shown < n) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(Mx.Cyan); Spacer(Modifier.width(10.dp))
+            Text("⟳ " + r[shown].name + " …", color = Mx.Cyan, fontSize = 13.sp)
+        }
+    }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(vstatus)
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(verdict, color = c, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Contain (snapshot+quarantine)", false) { state.runShellContain() }
+            Chip("Re-scan", false) { scanNo++ }
+        }
+        if (state.shellFeedback.isNotBlank())
+            Text(state.shellFeedback, color = Mx.Dim, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy report", "SHELL-LISTENER VERDICT " + verdict + "\n" +
+            r.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
     }
 }
 
