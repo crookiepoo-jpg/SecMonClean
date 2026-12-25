@@ -136,8 +136,9 @@ private fun ApkPanel(state: AppState) {
     var msg by remember { mutableStateOf("loading…") }
     var selected by remember { mutableStateOf<com.example.secmon.core.ApkInfo?>(null) }
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) { Apk.installed(ctx) }
-        msg = "${apps.size} user apps"
+        val loaded = withContext(Dispatchers.IO) { runCatching { Apk.installed(ctx) }.getOrNull() }
+        apps = loaded ?: emptyList()
+        msg = if (loaded == null) "could not read app list" else "${apps.size} user apps"
     }
     val sel = selected
     if (sel != null) { DeepAnalyze(ctx, sel) { selected = null }; return }

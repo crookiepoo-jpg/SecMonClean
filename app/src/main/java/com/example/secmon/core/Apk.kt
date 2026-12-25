@@ -10,15 +10,29 @@ import java.util.zip.ZipFile
 data class ApkInfo(val pkg: String, val label: String, val version: String, val detail: String, val apkPath: String)
 
 object Apk {
+    /** List load is LIGHT + crash-proof: no per-app zip/cert work here (that
+     *  caused ANR→crash on phones with many apps), and every platform call is
+     *  guarded so one bad package can't take down the panel. Full analysis is
+     *  done on demand in Deep analyze (AppAnalyzer.analyze). */
     fun installed(ctx: Context): List<ApkInfo> {
         val pm = ctx.packageManager
-        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        val apps = runCatching { pm.getInstalledApplications(PackageManager.GET_META_DATA) }
+            .getOrDefault(emptyList())
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
-            .map { app ->
-                val pi = runCatching { pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS) }.getOrNull()
-                ApkInfo(app.packageName, pm.getApplicationLabel(app).toString(),
-                    pi?.versionName ?: "?", summary(ctx, app.packageName), app.sourceDir)
-            }.sortedBy { it.label.lowercase() }
+        return apps.mapNotNull { app ->
+            runCatching {
+                val pi = runCatching {
+                    pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+                }.getOrNull()
+                val label = runCatching { pm.getApplicationLabel(app).toString() }
+                    .getOrDefault(app.packageName)
+                val perms = pi?.requestedPermissions?.size ?: 0
+                ApkInfo(app.packageName, label, pi?.versionName ?: "?",
+                    "v${pi?.versionName ?: "?"} · targetSdk ${app.targetSdkVersion} · " +
+                        "perms $perms · tap Deep analyze for full report",
+                    app.sourceDir ?: "")
+            }.getOrNull()
+        }.sortedBy { it.label.lowercase() }
     }
     fun summary(ctx: Context, pkg: String): String {
         val pm = ctx.packageManager
