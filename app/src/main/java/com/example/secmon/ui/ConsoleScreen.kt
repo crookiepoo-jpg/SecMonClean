@@ -71,8 +71,9 @@ fun ConsoleScreen(state: AppState) {
     LaunchedEffect(state.consoleOut) { outScroll.animateScrollTo(outScroll.maxValue) }
 
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp)) {
-        Text("Console", color = Mx.Phosphor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(bridgeLine, color = Mx.Dim, fontSize = 11.sp)
+        ScreenHeader("Console", bridgeLine,
+            pillText = if (state.bridge.running) "BRIDGE ON" else "BRIDGE OFF",
+            pillColor = if (state.bridge.running) Mx.Phosphor else Mx.Dim)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BigButton("Copy token", {

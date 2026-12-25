@@ -153,7 +153,8 @@ fun DigestView(state: AppState) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(if (state.scanning) "Stop scan" else "Start scan",
-                { state.updateScanning(!state.scanning) }, Modifier.weight(1f))
+                { state.updateScanning(!state.scanning) }, Modifier.weight(1f),
+                color = if (state.scanning) Mx.Amber else Mx.Phosphor, filled = !state.scanning)
             BigButton("Refresh", { state.refresh(); state.meshCheck(force = true) }, Modifier.weight(1f))
         }
         // v3.7.1 BLE + NFC diagnostics — always visible, remedy buttons

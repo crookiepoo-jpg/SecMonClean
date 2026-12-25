@@ -25,7 +25,7 @@ import com.example.secmon.core.MeshGuardLogic
 import com.example.secmon.core.ShellWatchLogic
 import com.example.secmon.core.VerdeLiveLogic
 
-/** CORE v4.0.27 Home — redesigned for one-glance triage:
+/** CORE v4.0.28 Home — redesigned for one-glance triage:
  *  (1) system VERDICT pill + banner answers "am I OK?" first,
  *  (2) SECURITY card elevated to the top (CORE's whole job) with an
  *      Investigate action, dedup'd (was printed twice),
@@ -39,8 +39,13 @@ import com.example.secmon.core.VerdeLiveLogic
 fun HomeScreen(state: AppState, go: (String) -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
-        // MANUAL ONLY: one check on open, no live loop.
+        // One check on open, no live loop.
         state.meshCheck(); state.runLive()
+        // v4.0.28: bridge-helper self-heals on open (owner request — this
+        // was a manual Connect tap every single time). autoConnectBridge()
+        // early-returns when the helper heartbeat is alive, so running it
+        // here is idempotent and never loops; it only acts when down.
+        if (!state.bridge.isHelperAlive()) state.autoConnectBridge()
     }
 
     val scanned = state.guardRows.isNotEmpty()

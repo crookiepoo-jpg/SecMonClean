@@ -77,7 +77,7 @@ fun NfcScreen(state: AppState) {
         }
         if (NfcHceLog.lines.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            BigButton("Clear HCE log", { NfcHceLog.clear(); tick++ }, Modifier.fillMaxWidth())
+            BigButton("Clear HCE log", { NfcHceLog.clear(); tick++ }, Modifier.fillMaxWidth(), color = Mx.Amber)
         }
         Spacer(Modifier.height(16.dp))
     }

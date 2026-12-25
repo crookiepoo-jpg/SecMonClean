@@ -20,8 +20,11 @@ import com.example.secmon.core.Source
 fun DevicesScreen(state: AppState, initialSeg: String = "devices") {
     var seg by remember(initialSeg) { mutableStateOf(initialSeg) }
     LaunchedEffect(Unit) { state.meshCheck() }
+    val meshOk = state.meshNodeTunnel == true && state.bridge.running
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        ScreenHeader("DEVICES")
+        ScreenHeader("DEVICES",
+            pillText = if (meshOk) "OK" else "CHECK",
+            pillColor = if (meshOk) Mx.Phosphor else Mx.Amber)
         Text("Samsung parent · verde + TV equal peers · tailnet mesh, no shield/gate",
             color = Mx.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
