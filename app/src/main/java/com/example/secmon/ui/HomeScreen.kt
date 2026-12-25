@@ -45,9 +45,14 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         // was a manual Connect tap every single time). autoConnectBridge()
         // early-returns when the helper heartbeat is alive, so running it
         // here is idempotent and never loops; it only acts when down.
-        if (!state.bridge.isHelperAlive()) state.autoConnectBridge()
+        // v4.0.29: skip while packet capture owns the VPN slot — repair
+        // can't succeed until Tailscale reclaims it (one VPN on unrooted
+        // Android). Self-heals automatically once capture stops.
+        if (!state.captureHoldsVpn() && !state.bridge.isHelperAlive())
+            state.autoConnectBridge()
     }
 
+    val capture = state.captureHoldsVpn()
     val scanned = state.guardRows.isNotEmpty()
     val rows = if (scanned) state.guardRows else MeshGuardLogic.DEVICES
     // ADB-left-running EXPOSED is the accepted posture (flagged, not an
@@ -62,13 +67,16 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
     val bridgeDown = !state.bridge.running
 
     val (verdict, vColor) = when {
+        capture -> "CAPTURE" to Mx.Cyan
         !scanned -> "CHECK" to Mx.Amber
         genuineExposed > 0 || shellListener > 0 -> "ALERT" to Mx.Bad
         warnCount > 0 || adbExposed > 0 || nodeDown || bridgeDown -> "DEGRADED" to Mx.Amber
         else -> "HEALTHY" to Mx.Phosphor
     }
     val nodeTxt = when (state.meshNodeTunnel) { true -> "up"; false -> "down"; null -> "?" }
-    val banner = (if (scanned) "${rows.size} devices" else "tap Scan to probe") +
+    val banner = if (capture)
+        "PCAP capture holds the VPN slot — Tailscale + mesh paused · stop capture to restore"
+    else (if (scanned) "${rows.size} devices" else "tap Scan to probe") +
         " · node $nodeTxt · bridge ${if (state.bridge.running) "on" else "off"}" +
         " · ${state.signals.size} signals"
 
@@ -187,7 +195,7 @@ private fun VerdictBanner(verdict: String, detail: String, color: Color) {
             Text(verdict, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(4.dp))
-        Text(detail, color = Mx.Dim, fontSize = 12.sp, maxLines = 1,
+        Text(detail, color = Mx.Dim, fontSize = 12.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
     }
 }

@@ -1180,6 +1180,28 @@ class AppState(ctxIn: Context) {
         startTermuxHelper()
         store.log("helper", "ensure-on-tap start sent (was not polling)")
     }
+    /** v4.0.29: unrooted Android has ONE VPN slot. PCAPdroid captures via
+     *  its own VPNService, which evicts Tailscale and takes the whole mesh
+     *  pipeline down with it (node tunnel 18788, bridge helper, verde/TV
+     *  SSH) — the "server pipeline off" symptom. True = a VPN is up but it
+     *  is NOT Tailscale (capture owns the slot), so a bridge repair cannot
+     *  succeed until capture stops. Mesh self-heals once the slot is freed. */
+    fun captureHoldsVpn(): Boolean {
+        val cm = appCtx.getSystemService(android.net.ConnectivityManager::class.java)
+        val vpnUp = cm?.allNetworks?.any { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(
+                android.net.NetworkCapabilities.TRANSPORT_VPN) == true } == true
+        if (!vpnUp) return false
+        val alwaysOnTs = android.provider.Settings.Secure.getString(
+            appCtx.contentResolver, "always_on_vpn_app") == "com.tailscale.ipn"
+        val tailnetAddr = runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .any { it.hostAddress?.startsWith("100.") == true }
+        }.getOrDefault(false)
+        return !(alwaysOnTs || tailnetAddr)
+    }
+
     private var autoConnectAt = 0L
     fun autoConnectBridge(rotate: Boolean = false): String {
         val nowMs = System.currentTimeMillis()
