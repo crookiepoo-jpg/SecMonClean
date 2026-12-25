@@ -7,7 +7,7 @@ def check(name, cond):
     print(("PASS " if cond else "FAIL ") + name)
     if not cond: fails.append(name)
 
-check("gui ops button", "GUI OPS CENTER" in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
+check("gui ops button removed (core-gui retired)", "gui web 8790" not in (ROOT/"app/src/main/java/com/example/secmon/ui/HomeScreen.kt").read_text())
 check("version 4.0.20", (ROOT/"version.txt").read_text().strip() == "4.0.20")
 check("byte fixture 0xFF.toByte", "0xFF.toByte()" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())
 check("no .gitignore", not (ROOT/".gitignore").exists())
@@ -678,7 +678,7 @@ check("buttons terminal issues not queued copy", "node auto-repair NEVER copies/
 check("verde feedback banner present", "vs.banner" in _vs9 and "Working…" in _vs9)
 check("buttons watched no direct enqueue", _app9.count("bridge.enqueue(") == 1 and "bridge.enqueue" not in (ROOT/"app/src/main/java/com/example/secmon/ui/Panels.kt").read_text())
 check("buttons busy not silent", all(x in _app9 for x in ["Verde busy — wait for verdict","not sent — Verde busy","Pentest already running"]))
-check("home contain+gui real execution", "state.runGuardContain(); go" in _home9 and "gui web 8790" in _home9)
+check("home contain real execution", "state.runGuardContain(); go" in _home9)
 check("autoconnect no clipboard clobber", "NEVER" in _app9 and "writes the clipboard" in _app9 and "autoConnectAt" in _app9)
 check("button audit doc", (ROOT/"BUTTON_AUDIT.md").exists())
 check("buttons unit test", "buttonExecutionAudit" in (ROOT/"app/src/test/java/com/example/secmon/CoreLogicTest.kt").read_text())

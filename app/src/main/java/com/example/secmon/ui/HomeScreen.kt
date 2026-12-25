@@ -171,16 +171,6 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
                         "PCAPdroid not found — install it, then start capture")
                 }
             },
-            Tool("grid", "Ops Center") {
-                state.enqueueRemedy(
-                    "command -v gui >/dev/null && (gui web 8790 >/dev/null 2>&1 & echo gui-web-starting) || echo 'PENDING core-gui not installed — unzip core-gui zip, run install, retry'",
-                    "GUI ops center")
-                android.os.Handler(android.os.Looper.getMainLooper())
-                    .postDelayed({ runCatching {
-                        ctx.startActivity(android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("http://127.0.0.1:8790/"))) } }, 2500)
-            },
             Tool("radio", "Fix BLE") { state.fixBle() },
             Tool("bolt", "Boost BLE") { state.boostBle() },
             Tool("nfc", "NFC") { go("nfc") },
