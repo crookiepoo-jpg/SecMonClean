@@ -45,14 +45,14 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         // was a manual Connect tap every single time). autoConnectBridge()
         // early-returns when the helper heartbeat is alive, so running it
         // here is idempotent and never loops; it only acts when down.
-        // v4.0.29: skip while packet capture owns the VPN slot — repair
-        // can't succeed until Tailscale reclaims it (one VPN on unrooted
+        // v4.0.29/30: skip while packet capture owns the VPN slot or capture
+        // mode is armed — repair can't win the slot (one VPN on unrooted
         // Android). Self-heals automatically once capture stops.
-        if (!state.captureHoldsVpn() && !state.bridge.isHelperAlive())
+        if (!state.captureMode && !state.captureHoldsVpn() && !state.bridge.isHelperAlive())
             state.autoConnectBridge()
     }
 
-    val capture = state.captureHoldsVpn()
+    val capture = state.captureHoldsVpn() || state.captureMode
     val scanned = state.guardRows.isNotEmpty()
     val rows = if (scanned) state.guardRows else MeshGuardLogic.DEVICES
     // ADB-left-running EXPOSED is the accepted posture (flagged, not an
@@ -74,11 +74,15 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
         else -> "HEALTHY" to Mx.Phosphor
     }
     val nodeTxt = when (state.meshNodeTunnel) { true -> "up"; false -> "down"; null -> "?" }
-    val banner = if (capture)
-        "PCAP capture holds the VPN slot — Tailscale + mesh paused · stop capture to restore"
-    else (if (scanned) "${rows.size} devices" else "tap Scan to probe") +
-        " · node $nodeTxt · bridge ${if (state.bridge.running) "on" else "off"}" +
-        " · ${state.signals.size} signals"
+    val banner = when {
+        state.captureHoldsVpn() ->
+            "PCAP holds the VPN slot — Tailscale + mesh paused · tap Exit capture to restore"
+        state.captureMode ->
+            "Capture mode armed — auto-repair held · start PCAPdroid, then Exit to restore mesh"
+        else -> (if (scanned) "${rows.size} devices" else "tap Scan to probe") +
+            " · node $nodeTxt · bridge ${if (state.bridge.running) "on" else "off"}" +
+            " · ${state.signals.size} signals"
+    }
 
     // Security card colour + short pill
     val secColor = when {
@@ -104,6 +108,25 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
 
         // (1) System verdict banner — the one-glance answer.
         VerdictBanner(verdict, banner, vColor)
+        Spacer(Modifier.height(8.dp))
+
+        // One-tap capture mode: arm → hold auto-repair + open PCAPdroid;
+        // exit → restore the mesh. Resolves the one-VPN-slot conflict.
+        if (state.captureMode || state.captureHoldsVpn()) {
+            BigButton("■ Exit capture → restore mesh", { state.exitCaptureMode() },
+                Modifier.fillMaxWidth(), color = Mx.Phosphor)
+        } else {
+            BigButton("◉ Capture mode (pauses mesh)", {
+                state.enterCaptureMode()
+                runCatching {
+                    val i = ctx.packageManager.getLaunchIntentForPackage(
+                        "com.emanuelef.remote_capture")
+                    if (i != null) ctx.startActivity(i)
+                    else com.example.secmon.core.Notify.toast(ctx,
+                        "PCAPdroid not found — install it, then start capture")
+                }
+            }, Modifier.fillMaxWidth(), color = Mx.Cyan)
+        }
         Spacer(Modifier.height(10.dp))
 
         // (2) Security — elevated to the top, shown once.

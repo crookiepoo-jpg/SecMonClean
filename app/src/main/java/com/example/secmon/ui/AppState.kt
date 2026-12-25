@@ -1180,6 +1180,28 @@ class AppState(ctxIn: Context) {
         startTermuxHelper()
         store.log("helper", "ensure-on-tap start sent (was not polling)")
     }
+    /** v4.0.30: one-tap capture mode. ON = user intends to run PCAPdroid, so
+     *  CORE holds the auto bridge-repair (it can't win the VPN slot) and marks
+     *  the mesh intentionally paused; OFF = restore the mesh. Detection
+     *  (captureHoldsVpn) is the backstop if the process is killed mid-capture. */
+    var captureMode by mutableStateOf(false)
+    /** Arm capture: hold auto-repair; PCAPdroid is launched from the UI. */
+    fun enterCaptureMode(): String {
+        captureMode = true
+        store.log("capture", "capture mode ON — mesh auto-repair held")
+        helperFeedback = "Capture mode ON — start PCAPdroid; Tailscale/mesh pauses while it captures."
+        return helperFeedback
+    }
+    /** Disarm capture + restore mesh once the VPN slot is free. */
+    fun exitCaptureMode(): String {
+        captureMode = false
+        store.log("capture", "capture mode OFF — restoring mesh")
+        helperFeedback = if (captureHoldsVpn())
+            "Capture mode OFF — stop capture in PCAPdroid first; mesh self-heals when the VPN slot frees."
+        else { val a = autoConnectBridge(); verdeConnect()
+            "Capture mode OFF — restoring mesh: $a" }
+        return helperFeedback
+    }
     /** v4.0.29: unrooted Android has ONE VPN slot. PCAPdroid captures via
      *  its own VPNService, which evicts Tailscale and takes the whole mesh
      *  pipeline down with it (node tunnel 18788, bridge helper, verde/TV
