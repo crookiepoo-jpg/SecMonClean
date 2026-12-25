@@ -12,13 +12,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
@@ -251,7 +251,7 @@ fun SecMonApp(state: AppState) {
                         androidx.compose.ui.semantics.LiveRegionMode.Polite }
                     .padding(horizontal = 14.dp, vertical = 8.dp))
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
-        Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().background(Mx.Panel).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->
                 val label = labels[id] ?: id
                 val sel = tab.substringBefore(":") == id && state.panel == null && !state.showSetup
@@ -287,7 +287,12 @@ fun SecMonApp(state: AppState) {
                     .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Tab; selected = sel },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    Text(if (sel) "●" else "○", color = if (sel) Mx.StripeHi else Mx.Dim, fontSize = 12.sp, modifier = Modifier.clearAndSetSemantics { })
+                    Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(if (sel) Mx.Stripe else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 18.dp, vertical = 4.dp)) {
+                        CoreIcon(id, if (sel) Mx.Text else Mx.Dim, 22.dp)
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Text(label, color = if (sel) Mx.Text else Mx.Dim, fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }

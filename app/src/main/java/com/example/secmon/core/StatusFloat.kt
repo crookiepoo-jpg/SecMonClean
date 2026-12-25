@@ -59,9 +59,9 @@ object StatusLogic {
     val REPAIR_CMD: String = MeshGuardLogic.RESTART_CMD
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
-    const val MATTE = 0xF20A0A0C.toInt()
-    const val STRIPE = 0xFFE0112B.toInt()
-    const val STRIPE_LO = 0xFF7A0014.toInt()
+    const val MATTE = 0xF218181B.toInt()
+    const val STRIPE = 0xFFC8102E.toInt()
+    const val STRIPE_LO = 0xFF7A0A1C.toInt()
     const val PHOSPHOR = 0xFF3DFFA8.toInt()
     const val AMBER = 0xFFFFC400.toInt()
     const val BAD = 0xFFFF5566.toInt()
