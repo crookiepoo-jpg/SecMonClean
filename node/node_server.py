@@ -1316,7 +1316,6 @@ pre{white-space:pre-wrap;word-break:break-word;background:#07100c;border:1px sol
 <div class=card><div class=k>Wi-Fi signals</div><div class=v id=wific>-</div><div id=motion></div></div>
 </div>
 <p><button onclick=all()>Refresh all</button><button onclick=show('wifi')>Wi-Fi</button><button onclick=show('events')>Events</button>
-<span class=btn>GUI via Samsung node tunnel 127.0.0.1:18788</span>
 <a class=btn href='/logout'>Logout</a></p>
 <pre id=out>loading...</pre>
 <script>

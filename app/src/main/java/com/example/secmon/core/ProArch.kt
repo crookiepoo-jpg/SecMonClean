@@ -89,8 +89,10 @@ object ProArchLogic {
     /** Sensitive-port bind verdict. ADB 5555 flagged only, left
      *  running per Cody; receiver 8787 LAN is TV-intended (WARN). */
     fun bindVerdict(port: Int, bindClass: String): String = when (port) {
-        47821, 18788, 18788 - 10000, 18888, 8790, 8792, 8793 ->
+        47821, 18788, 18788 - 10000, 18888 ->
             if (bindClass == "loopback") "OK" else "EXPOSED"
+        // core-gui (8790/8792/8793) retired — no longer whitelisted; a bind
+        // there now falls through to the generic verdict and is flagged.
         8795 -> // MCP: loopback+tailnet only, muse-only by ACL
             if (bindClass == "loopback" || bindClass == "tailnet") "OK" else "EXPOSED"
         15557 -> if (bindClass == "lan" || bindClass == "all") "EXPOSED" else "OK"
