@@ -1,5 +1,6 @@
 ## v4.1.1 — buttons answer
 - Every button shows a press, and its result appears in the banner even when its card is off screen.
+- Pentest: an iPhone or iPad (port 62078) is named as one, and its port 49152 is no longer reported as exposed UPnP.
 - Health: Open Exec opens Exec, Refresh reports what it found, Test checks the helper, Review opens CORE's Android permissions.
 
 ## v4.1.0 — noir redesign + core operations overhaul

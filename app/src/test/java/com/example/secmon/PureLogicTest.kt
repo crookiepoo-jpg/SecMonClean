@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PureLogicTest {
+    @Test fun appleDeviceIsNotUpnpExposure() {
+        val phone = PentestLogic.hostFindings("192.168.4.21",
+            listOf(OpenPort(49152, "UPnP"), OpenPort(62078, "iPhone sync")))
+        assertEquals(2, phone.size); assertTrue(phone.all { it.severity == Severity.INFO })
+        assertEquals(Severity.MEDIUM, PentestLogic.hostFindings("192.168.4.50",
+            listOf(OpenPort(49152, "UPnP")))[0].severity)
+    }
     @Test fun everyScreenAgreesOnDeviceHealth() {
         // The 2026-12-25 screenshots: Scan said "all 3 answering", Home said repair.
         val open = mapOf("samsung:47821" to true, "samsung:15557" to false,
