@@ -522,8 +522,8 @@ fun ContainView(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         ScreenHeader("CONTAIN")
         Text("Mesh + shell-listener + remedy + toolchain, one detail. " +
-            "Contain clears external proxy/PAC and restarts the node via Tailscale SSH " +
-            ":8022 tunnel + TV sshd :8022, then verifies. ADB flagged only, left running.",
+            "Contain clears a flagged external proxy/PAC and repairs the node via Tailscale SSH " +
+            ":8022 only if it is down, then verifies. ADB flagged only, left running.",
             color = Mx.Dim, fontSize = 12.sp)
         SectionTitle("Mesh Security — 3 devices")
         Card(Modifier.fillMaxWidth()) {

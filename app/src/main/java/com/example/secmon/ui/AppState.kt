@@ -572,9 +572,12 @@ class AppState(ctxIn: Context) {
         val plan = MeshGuardLogic.containPlan(guardRows) +
             MeshGuardLogic.restartPlan()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
-        guardFeedback = "Contain queued (node via Tailscale SSH :8022 tunnel + TV sshd " +
-            ":8022, verify after; ADB flagged only, left running): " +
-            plan.joinToString("; ") + " · " + out
+        // External proxy/PAC: clear only when the scan flagged one.
+        val proxy = if (plan.any { "clear-external-proxy" in it })
+            " · " + selfAdbProxyFix() else ""
+        guardFeedback = "Contain queued (checks first, repairs the node only if down; " +
+            "ADB flagged only, left running): " +
+            plan.joinToString("; ") + " · " + out + proxy
         return guardFeedback
     }
     /** Connect: Bridge auto-connect Samsung first, no typing, plus node

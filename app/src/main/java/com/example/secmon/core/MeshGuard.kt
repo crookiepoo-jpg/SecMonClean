@@ -113,12 +113,15 @@ object MeshGuardLogic {
     val RESTART_CMD: String =
         "export PATH=\"\$HOME/bin:\$PATH\"; " +
         "echo 'ADB flagged only, left running'; " +
-        "core repair || ~/bin/core repair || " +
-        "echo 'WARN core repair failed — install core-tools v1.1.7, check Tailscale'"
+        // Check first, fix only what is down, one try, real exit code.
+        // Full `core repair` only when core-tools has no contain command.
+        "if grep -q '^def contain(' \"\$HOME/bin/core\" 2>/dev/null; " +
+        "then \"\$HOME/bin/core\" contain; " +
+        "else echo 'WARN no core contain — running full core repair'; core repair; fi"
     fun restartPlan(): List<String> = listOf(
-        "core repair: node tunnel 18788 auto-repair via Tailscale SSH :8022 (no LAN path)",
-        "TV sshd :8022 via SimpleSSHD :2222 background (no Activity, video untouched)",
-        "Samsung receiver :8787 + proxy :15557 start/verify",
+        "core contain: node tunnel 18788 repaired only if down, via Tailscale SSH :8022 (no LAN path)",
+        "TV SimpleSSHD :2222 checked only (TV sshd :8022 = manual core repair)",
+        "Samsung receiver :8787 + proxy :15557 = manual core repair",
         "ADB flagged only, left running")
 
     private fun esc(s: String): String = s.replace("\\", "\\\\")
