@@ -317,7 +317,9 @@ class AppState(ctxIn: Context) {
     }
     fun verdeRefresh() { if (verdeBusy) { toast("Verde busy — refresh after verdict"); return }
         coreScope.launch {
-        verdeState = runCatching { verde.refresh(verdeState) }.getOrDefault(verdeState) } }
+        verdeState = runCatching { verde.refresh(verdeState) }.getOrDefault(verdeState)
+        actionFeedback = "Verde " + verdeState.phase.lowercase() +
+            if (verdeState.banner.isBlank()) "" else ": " + verdeState.banner } }
     fun verdeCommand(label: String, path: String, json: String? = null, tokenHeader: Boolean = false) {
         if (verdeBusy) { verdeState = verdeState.copy(banner =
             "$label not sent — Verde busy, wait for verdict then tap again")
