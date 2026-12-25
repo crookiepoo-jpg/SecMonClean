@@ -30,9 +30,11 @@ object HelperLogic {
     const val RUN_TIMEOUT_SEC = 300     // running, no done report
     fun runTimeoutFor(label: String): Int = RUN_TIMEOUT_SEC
     fun queueTimeoutFor(label: String): Int = QUEUE_TIMEOUT_SEC
-    /** Helper runs 3 lanes; all jobs equal priority since the
-     *  cam-share priority lane was removed in v4.0.20. */
-    fun jobPriority(label: String): Int = 2
+    /** Short repair/proof jobs may use the reserved 3rd lane, so a long
+     *  scan never blocks them. Everything else is general priority. */
+    val URGENT_LABELS = setOf("Mesh contain", "Node repair (manual)",
+        "Status widget repair", "Bridge proof")
+    fun jobPriority(label: String): Int = if (label in URGENT_LABELS) 1 else 2
 
     // ---- Bridge pipeline v2 (v3.9.2 overhaul) ----
     const val PROTOCOL = 2

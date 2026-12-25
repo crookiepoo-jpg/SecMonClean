@@ -12,13 +12,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
@@ -41,7 +41,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var state: AppState
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (::state.isInitialized) com.example.secmon.core.CrashGuard.guard(
-                this, "perms", Unit) { state.scanner.startBle(); state.refresh() }
+                this, "perms", Unit) { 
+                if (it[state.termuxPerm] == true) state.startTermuxHelper()
+                else if (it.keys.any { p -> p != state.termuxPerm }) {
+                    state.scanner.startBle(); state.refresh() } }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); setIntent(intent)
@@ -57,7 +60,9 @@ class MainActivity : ComponentActivity() {
             android.content.Intent.ACTION_SEND ->
                 @Suppress("DEPRECATION") intent.getParcelableExtra<android.net.Uri>(
                     android.content.Intent.EXTRA_STREAM)
-            android.content.Intent.ACTION_VIEW -> intent.data
+            // core:// links are VIEW too: only real files are captures.
+            android.content.Intent.ACTION_VIEW ->
+                intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
             else -> null
         }
         if (stream != null && ::state.isInitialized) {
@@ -70,10 +75,16 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.data?.host == "repair" || intent?.getBooleanExtra("core_repair", false) == true) {
             if (::state.isInitialized) {
-                val out = state.enqueueRemedy(
-                    com.example.secmon.core.StatusLogic.REPAIR_CMD, "Status widget repair")
-                com.example.secmon.core.Notify.toast(this,
-                    "REPAIR queued · $out")
+                val s = state
+                val run = {
+                    val out = s.enqueueRemedy(
+                        com.example.secmon.core.StatusLogic.REPAIR_CMD, "Status widget repair")
+                    s.toast("REPAIR queued · $out")
+                }
+                // Our own widget runs at once; any other app or page must ask.
+                if (intent?.getStringExtra("core_nonce") ==
+                    com.example.secmon.core.StatusFloat.nonce(this)) run()
+                else s.pendingLink = "A link wants CORE to repair the verde node." to run
             }
             return
         }
@@ -81,7 +92,12 @@ class MainActivity : ComponentActivity() {
         // no-op; DVR is the camera source, verde is server only.
         if (intent?.data?.host == "float") return
         val token = intent?.data?.getQueryParameter("token") ?: return
-        if (::state.isInitialized && token.length >= 16) state.verdeConnect(token)
+        if (::state.isInitialized && token.length >= 16) {
+            val s = state
+            s.pendingLink = ("A link wants to replace your Verde token. " +
+                "Allow only if you just opened a pairing link yourself.") to
+                { s.verdeConnect(token) }
+        }
     }
     override fun onResume() {
         super.onResume()
@@ -177,8 +193,10 @@ class MainActivity : ComponentActivity() {
         state.requestPerms = { perms -> permLauncher.launch(perms.toTypedArray()) }
         // v3.9.7 MANUAL ONLY: no launch auto-connect; tap Connect.
         if (state.scanning) state.updateScanning(true)
-        com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
-            handleDeepLink(intent) }
+        // Recreated by rotation = same intent again: never run it twice.
+        if (savedInstanceState == null)
+            com.example.secmon.core.CrashGuard.guard(this, "deeplink", Unit) {
+                handleDeepLink(intent) }
         setContent { CrashBoundary(state) }
     }
 }
@@ -192,6 +210,15 @@ fun SecMonApp(state: AppState) {
         "network" to "Network", "map" to "OSINT", "timeline" to "Timeline",
         "nfc" to "NFC")
     val haptic = LocalHapticFeedback.current
+    state.pendingLink?.let { (text, run) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { state.pendingLink = null },
+            containerColor = Mx.Surface2, textContentColor = Mx.Text,
+            text = { Text(text, fontSize = 16.sp) },
+            confirmButton = { BigButton("Allow", {
+                state.pendingLink = null; run() }, filled = true) },
+            dismissButton = { BigButton("Cancel", { state.pendingLink = null }) })
+    }
     // Insets: status + navigation bars padded.
     // Bottom bar is never gated on IME — the v0.47 false-hide bug cannot recur.
     Column(Modifier.fillMaxSize().carbonWeave(Mx.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -227,7 +254,7 @@ fun SecMonApp(state: AppState) {
                         androidx.compose.ui.semantics.LiveRegionMode.Polite }
                     .padding(horizontal = 14.dp, vertical = 8.dp))
         // Bottom nav: Cody's structure by default, long-press drag sideways to reorder.
-        Row(Modifier.fillMaxWidth().carbonWeave(Mx.Panel, 20f).redStripe(14f).padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().background(Mx.Panel).padding(vertical = 6.dp)) {
             state.navOrder.forEachIndexed { index, id ->
                 val label = labels[id] ?: id
                 val sel = tab.substringBefore(":") == id && state.panel == null && !state.showSetup
@@ -263,7 +290,12 @@ fun SecMonApp(state: AppState) {
                     .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Tab; selected = sel },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    Text(if (sel) "●" else "○", color = if (sel) Mx.StripeHi else Mx.Dim, fontSize = 12.sp, modifier = Modifier.clearAndSetSemantics { })
+                    Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(if (sel) Mx.Stripe else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 18.dp, vertical = 4.dp)) {
+                        CoreIcon(id, if (sel) Mx.Text else Mx.Dim, 22.dp)
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Text(label, color = if (sel) Mx.Text else Mx.Dim, fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }

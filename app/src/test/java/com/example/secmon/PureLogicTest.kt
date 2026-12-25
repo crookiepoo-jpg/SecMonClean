@@ -7,6 +7,47 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PureLogicTest {
+    @Test fun everyScreenAgreesOnDeviceHealth() {
+        // The 2026-12-25 screenshots: Scan said "all 3 answering", Home said repair.
+        val open = mapOf("samsung:47821" to true, "samsung:15557" to false,
+            "verde:8022" to true, "verde:18788" to false,
+            "tv:8022" to false, "tv:2222" to true)
+        val rows = MeshGuardLogic.unify(MeshGuardLogic.DEVICES, open)
+        assertEquals(listOf("OK", "WARN", "OK"), rows.map { it.verdict })
+        assertEquals(listOf("OK", "WARN", "OK"), StatusLogic.rows(open).map { it.verdict })
+        assertTrue(VerdeLiveLogic.summary(open).contains("2/3 OK · verde needs repair"))
+        assertEquals(2, VerdeLiveLogic.okCount(open))
+        val up = open + ("verde:18788" to true)
+        assertTrue(VerdeLiveLogic.summary(up).contains("all 3 devices OK"))
+        assertTrue(MeshGuardLogic.unify(rows, up).all { it.verdict == "OK" })
+        // Worst first, and a down helper is a fault.
+        val adb = listOf(GuardRow("samsung", "s", "", "", listOf(
+            GuardFinding("WARN", "w"), GuardFinding("EXPOSED", "ADB open"))))
+        val r = MeshGuardLogic.unify(adb, up + ("samsung:47821" to false))[0]
+        assertEquals("EXPOSED", r.findings[0].sev)
+        assertTrue(r.findings.any { it.text == VerdeLiveLogic.HELPER_DOWN })
+    }
+    @Test fun bleWaitEndsWhenAdvertsFlow() {
+        val t0 = 1_000_000L
+        assertFalse(BleFixLogic.scanReady(t0, 0L, t0 + 5_000))            // nothing yet
+        assertTrue(BleFixLogic.scanReady(t0, 0L, t0 + 6_000))             // gave up
+        assertTrue(BleFixLogic.scanReady(t0, t0 - 2_000, t0))             // already flowing
+        assertFalse(BleFixLogic.scanReady(t0, t0 - 60_000, t0 + 1_000))   // stale
+        assertFalse(BleFixLogic.scanReady(t0, t0 + 100, t0 + 500))        // settling
+        assertTrue(BleFixLogic.scanReady(t0, t0 + 100, t0 + 1_000))
+    }
+    @Test fun captureReadIsCapped() {
+        assertArrayEquals(ByteArray(100_000) { 7 }, PacketLabLogic.readCapped(
+            ByteArray(100_000) { 7 }.inputStream(), 100_000))
+        assertNull(PacketLabLogic.readCapped(ByteArray(100_001).inputStream(), 100_000))
+        assertNull(PacketLabLogic.readCapped(ByteArray(0).inputStream()))
+    }
+    @Test fun repairJobsUseReservedLaneOnce() {
+        listOf("Mesh contain", "Node repair (manual)", "Status widget repair")
+            .forEach { assertTrue(it, HelperLogic.isUrgent(it)) }
+        assertFalse(HelperLogic.isUrgent("Cyberdeck capture"))
+        assertFalse(StatusLogic.REPAIR_CMD.contains("||"))
+    }
     @Test fun imeiLuhn() {
         assertTrue(Geo.imeiLuhnValid("490154203237617"))
         assertFalse(Geo.imeiLuhnValid("490154203237618"))

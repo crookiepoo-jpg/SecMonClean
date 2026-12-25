@@ -527,12 +527,12 @@ fun ContainView(state: AppState) {
             color = Mx.Dim, fontSize = 12.sp)
         SectionTitle("Mesh Security — 3 devices")
         Card(Modifier.fillMaxWidth()) {
-            Text(MeshGuardLogic.summary(state.guardRows), color = Mx.Text,
+            Text(MeshGuardLogic.summary(state.deviceRows()), color = Mx.Text,
                 fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            if (state.guardRows.isEmpty())
+            if (state.deviceRows().isEmpty())
                 Text("Samsung · verde · TV — tap Scan on Home or Exec scan",
                     color = Mx.Dim, fontSize = 12.sp)
-            state.guardRows.forEach { r ->
+            state.deviceRows().forEach { r ->
                 Row(Modifier.fillMaxWidth().clickable {
                         state.guardDetail = if (state.guardDetail == r.id) null else r.id }
                     .padding(vertical = 5.dp),

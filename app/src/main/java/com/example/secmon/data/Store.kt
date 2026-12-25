@@ -12,6 +12,32 @@ import java.security.SecureRandom
 class Store(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("secmon_clean", Context.MODE_PRIVATE)
     private val timelineFile = ctx.filesDir.resolve("timeline.tsv")
+    private companion object {
+        /** One writer thread for every Store: ordered, never on main. */
+        val io: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "core-store").apply { isDaemon = true } }
+        const val TIMELINE_MAX_BYTES = 2_000_000L
+        const val TIMELINE_KEEP_LINES = 5_000
+    }
+    private fun write(block: () -> Unit) = io.execute { runCatching(block) }
+    /** Let queued writes land before a read; bounded so UI never hangs. */
+    private fun settle() {
+        runCatching { io.submit(Runnable {}).get(300, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+    /** Write beside the file, then swap: a kill mid-write keeps the old copy. */
+    private fun swap(f: java.io.File, text: String) {
+        val tmp = java.io.File(f.path + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) f.writeText(text)
+    }
+    init {
+        write {
+            if (timelineFile.length() > TIMELINE_MAX_BYTES)
+                swap(timelineFile, timelineFile.readLines()
+                    .takeLast(TIMELINE_KEEP_LINES).joinToString("\n", postfix = "\n"))
+        }
+    }
 
     var scanOn: Boolean get() = prefs.getBoolean("scan_on", true); set(v) = prefs.edit().putBoolean("scan_on", v).apply()
     var bridgeOn: Boolean get() = prefs.getBoolean("bridge_on", true); set(v) = prefs.edit().putBoolean("bridge_on", v).apply()
@@ -28,7 +54,7 @@ class Store(ctx: Context) {
     var mapLayerCell: Boolean get() = prefs.getBoolean("map_layer_cell", true); set(v) = prefs.edit().putBoolean("map_layer_cell", v).apply()
     var mapLayerLan: Boolean get() = prefs.getBoolean("map_layer_lan", true); set(v) = prefs.edit().putBoolean("map_layer_lan", v).apply()
     var approvedIds: Set<String> get() = prefs.getStringSet("approved", emptySet()) ?: emptySet()
-        set(v) { prefs.edit().putStringSet("approved", v).commit() }
+        set(v) { prefs.edit().putStringSet("approved", v).apply() }
     // Approved own network/extenders/devices (v1.2.9): BSSIDs/SSIDs/MACs/IPs + legacy ids
     var approved: ApprovedSet
         get() = ApprovedSet(
@@ -41,7 +67,7 @@ class Store(ctx: Context) {
             prefs.edit().putStringSet("approved_bssids", n.bssids)
                 .putStringSet("approved_ssids", n.ssids)
                 .putStringSet("approved_macs", n.macs)
-                .putStringSet("approved_ips", n.ips).commit() }
+                .putStringSet("approved_ips", n.ips).apply() }
     // Plug-and-play + drag-and-drop layout (v1.2)
     var setupDone: Boolean get() = prefs.getBoolean("setup_done", false); set(v) = prefs.edit().putBoolean("setup_done", v).apply()
     var tvEndpoint: String get() = prefs.getString("tv_endpoint", "") ?: ""; set(v) = prefs.edit().putString("tv_endpoint", v.trim()).apply()
@@ -75,20 +101,22 @@ class Store(ctx: Context) {
     }
     private val pentestFile = ctx.filesDir.resolve("pentest-report.md")
     fun savePentest(report: String, summary: String) {
-        runCatching { pentestFile.writeText(report) }
+        write { swap(pentestFile, report) }
         prefs.edit().putString("pentest_summary", summary)
             .putLong("pentest_ts", System.currentTimeMillis()).apply()
     }
     fun pentestSummary(): String = prefs.getString("pentest_summary", "") ?: ""
     private val execFile = ctx.filesDir.resolve("exec-report.md")
     fun saveExecReport(report: String) {
-        runCatching { execFile.writeText(report) }
+        write { swap(execFile, report) }
         prefs.edit().putLong("exec_ts", System.currentTimeMillis()).apply()
     }
     fun execReport(): String = runCatching {
+        settle()
         if (execFile.exists()) execFile.readText() else ""
     }.getOrDefault("")
     fun pentestReport(): String = runCatching {
+        settle()
         if (pentestFile.exists()) pentestFile.readText() else ""
     }.getOrDefault("")
     private val identityFile = ctx.filesDir.resolve("identity-db.tsv")
@@ -96,15 +124,17 @@ class Store(ctx: Context) {
         if (identityFile.exists()) IdentityLogic.decode(identityFile.readText()) else emptyMap()
     }.getOrDefault(emptyMap())
     fun saveIdentities(db: Map<String, IdentityRecord>) {
-        runCatching { identityFile.writeText(IdentityLogic.encode(db)) } }
+        write { swap(identityFile, IdentityLogic.encode(db)) } }
     // v3.7.1 OSINT case notes, keyed by identity key
     fun caseNote(key: String): String = prefs.getString("osint_note_" + key, "") ?: ""
     fun setCaseNote(key: String, note: String) =
         prefs.edit().putString("osint_note_" + key, note.take(2000)).apply()
     fun log(kind: String, text: String) {
-        runCatching { timelineFile.appendText("${System.currentTimeMillis()}\t$kind\t${text.replace('\t',' ').replace('\n',' ')}\n") }
+        val at = System.currentTimeMillis()
+        write { timelineFile.appendText("$at\t$kind\t${text.replace('\t',' ').replace('\n',' ')}\n") }
     }
     fun timeline(limit: Int = 200): List<TimelineEvent> = runCatching {
+        settle()
         if (!timelineFile.exists()) emptyList() else timelineFile.readLines().takeLast(limit).reversed().mapNotNull {
             val p = it.split("\t", limit = 3); if (p.size == 3) TimelineEvent(p[0].toLongOrNull() ?: 0, p[1], p[2]) else null
         }

@@ -150,7 +150,7 @@ import fcntl, os, signal, socket, subprocess, sys, threading, time
 # so a long scan/repair never blocks urgent jobs. Output
 # streams back in chunks while the job runs (card shows live tail,
 # cancel via CANCELLED chunk reply). Legacy CORE (no HELLO 2) falls
-# back to fast 0.3s poll + cmd.txt/out.txt files. Metrics JSON at
+# is retried until v2 answers; no command files. Metrics JSON at
 # ~/.core-helper-metrics.json. Token never printed/logged.
 import base64 as _b64
 import json as _json
@@ -277,7 +277,8 @@ class HelperEngine:
 
     def negotiate(self):
         r = self.send("shell hello 2", timeout=5)
-        self.protocol = 2 if (r or "").startswith("HELLO 2") else 1
+        # 0 = not agreed yet: a dropped hello is retried, never downgraded
+        self.protocol = 2 if (r or "").startswith("HELLO 2") else 0
         return self.protocol
 
     def metrics_write(self, force=False):
@@ -307,16 +308,7 @@ class HelperEngine:
         # v4.0.7/v1.4.7 done-report retries: a dropped socket at job
         # end must not strand the job RUNNING until timeout.
         for attempt in range(3):
-            if self.protocol == 2:
-                r = self.send(f"shell done2 {jid} {code}", timeout=5)
-            else:
-                try:
-                    shared = self.shared_dir()
-                    with open(os.path.join(shared, "out.txt"), "wb") as f:
-                        f.write(bytes(out_tail[-self.OUT_CAP:]))
-                except Exception:
-                    pass
-                r = self.send(f"shell done {jid} {code}", timeout=5)
+            r = self.send(f"shell done2 {jid} {code}", timeout=5)
             if r is not None:
                 return True
             self.m["done_retries"] += 1
@@ -354,6 +346,7 @@ class HelperEngine:
         out_tail = bytearray(); code = 1; cancelled = False
         try:
             p = subprocess.Popen(["bash", "-lc", cmd], cwd=self.home,
+                                 env={**os.environ, "CORE_JOB": str(jid)},
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT,
                                  start_new_session=True, bufsize=0)
@@ -386,14 +379,18 @@ class HelperEngine:
                 except _queue.Empty:
                     pass
                 now = time.time()
-                if self.protocol == 2 and (len(buf) >= self.CHUNK_BYTES
+                if (len(buf) >= self.CHUNK_BYTES
                         or (buf and now - last_flush >= 0.3)
                         or now - last_flush >= 2):
                     payload = _b64.b64encode(bytes(buf)).decode() if buf else "-"
                     r = self.send(f"shell chunk {jid} {payload}", timeout=5)
-                    if buf:
-                        self.m["chunks"] += 1; self.m["bytes"] += len(buf)
-                    buf = bytearray(); last_flush = now
+                    last_flush = now
+                    if r is not None:  # keep unsent output for the next try
+                        if buf:
+                            self.m["chunks"] += 1; self.m["bytes"] += len(buf)
+                        buf = bytearray()
+                    elif len(buf) > self.OUT_CAP:
+                        del buf[:len(buf) - self.OUT_CAP]
                     if r == "CANCELLED":
                         cancelled = True
                         self._kill(p); break
@@ -403,7 +400,7 @@ class HelperEngine:
                     try: p.wait(timeout=5)
                     except Exception: self._kill(p)
             # final partial chunk
-            if self.protocol == 2 and buf:
+            if buf:
                 r = self.send("shell chunk %s %s" % (
                     jid, _b64.b64encode(bytes(buf)).decode()), timeout=5)
                 self.m["chunks"] += 1; self.m["bytes"] += len(buf)
@@ -485,7 +482,8 @@ class HelperEngine:
                         time.sleep(2); continue
                     if self.protocol == 0:
                         self.negotiate()
-                    self.state = "polling" if self.protocol == 2 else "legacy-polling"
+                    if self.protocol == 2:
+                        self.state = "polling"
                     urgent = active >= self.RESERVE_AT
                     if self.protocol == 2:
                         self.m["longpolls"] += 1
@@ -494,8 +492,8 @@ class HelperEngine:
                             f"{'urgent' if urgent else 'any'}",
                             timeout=self.LONGPOLL_MS / 1000 + 5, register=True)
                     else:
-                        self.m["polls"] += 1
-                        reply = self.send("shell poll", timeout=5)
+                        reply = None  # CORE down or token refused
+                        self.import_pairing(force=True)
                     with self._cond:
                         woke = self._wake; self._wake = False
                     if reply is None:
@@ -518,18 +516,7 @@ class HelperEngine:
                                    "cmd": _b64.b64decode(parts[5]).decode()}
                         except Exception:
                             self.log("bad JOB2 line — skipped"); continue
-                    elif reply.startswith("JOB "):
-                        jid = reply.split()[1]
-                        cmd = ""
-                        for d in self.candidates:
-                            cf = os.path.join(d, "cmd.txt")
-                            if os.path.isfile(cf):
-                                cmd = open(cf).read(); break
-                        job = {"id": jid, "prio": 2, "timeout": 300,
-                               "label": "legacy", "cmd": cmd}
                     elif reply == "NONE":
-                        if self.protocol == 1:
-                            time.sleep(0.3)  # fast-poll fallback, no 2s lag
                         continue
                     elif reply.startswith("DENIED"):
                         self.state = "denied-token-mismatch"
@@ -538,9 +525,7 @@ class HelperEngine:
                             self.log("DENIED token mismatch — tap Connect in CORE")
                         self.import_pairing(force=True); time.sleep(5); continue
                     else:
-                        # UNKNOWN on hello-era server: drop to legacy once
-                        if self.protocol == 2:
-                            self.protocol = 1; continue
+                        self.protocol = 0  # unexpected reply: renegotiate
                         time.sleep(0.5); continue
                     with self._cond:
                         self.active += 1

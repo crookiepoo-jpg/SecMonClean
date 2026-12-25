@@ -138,6 +138,8 @@ class AppState(ctxIn: Context) {
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
+    /** Link from another app or web page, waiting for a tap to confirm. */
+    var pendingLink by mutableStateOf<Pair<String, () -> Unit>?>(null)
     fun toast(msg: String) =
         com.example.secmon.core.Notify.toast(appCtx, msg)
     var deckFeedback by mutableStateOf("")
@@ -150,44 +152,52 @@ class AppState(ctxIn: Context) {
                     c.classLabel + if (c.bonded) " bonded" else " discovered", c.rssi) }
         packetEvents = PacketLabLogic.mergeLoop(packetEvents, live, packetPaused)
     }
-    fun importPacketLab(bytes: ByteArray, name: String): String {
+    /** Read a shared capture off the main thread, refusing oversized files. */
+    private suspend fun readCapture(uri: android.net.Uri): Pair<ByteArray?, String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                appCtx.contentResolver.openInputStream(uri)?.use {
+                    PacketLabLogic.readCapped(it) }
+            }.fold(
+                { it to "Import FAILED: file is empty, unreadable or over " +
+                    "${PacketLabLogic.MAX_IMPORT_BYTES / 1_048_576} MB" },
+                { null to "Import FAILED: could not read shared file" })
+        }
+    fun importPacketLab(bytes: ByteArray, name: String, parsed: List<PacketEvent>): String {
         if (!PacketLabLogic.isBtsnoop(bytes)) {
             packetFeedback = "Import FAILED: $name is not btsnoop_hci.log " +
                 "(missing btsnoop header). Enable HCI snoop, toggle Bluetooth, pair, re-export."
             autoCopyIssues("packetlab", "import", listOf(packetFeedback))
             return packetFeedback
         }
-        val parsed = PacketLabLogic.parseBtsnoop(bytes)
         packetEvents = (parsed + packetEvents.filter { it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
         packetFeedback = "Imported $name: ${parsed.size} packets · " +
             PacketLabLogic.summary(parsed) + " · filter btsmp for pairing"
         store.log("packetlab", packetFeedback)
-        packetExport()
+        packetExport(packetFeedback + " · ")
         return packetFeedback
     }
     fun importPacketLabUri(uri: android.net.Uri) {
         coreScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { appCtx.contentResolver.openInputStream(uri)
-                    ?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null) packetFeedback = "Import FAILED: could not read shared file"
-            else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log")
+            packetFeedback = "Importing…"
+            val (bytes, err) = readCapture(uri)
+            if (bytes == null) packetFeedback = err
+            else importPacketLab(bytes, uri.lastPathSegment ?: "btsnoop_hci.log",
+                withContext(Dispatchers.Default) { PacketLabLogic.parseBtsnoop(bytes) })
         }
     }
     /** v3.7.1 Cyberdeck capture import: .pcap (LAN, metadata only)
      *  or btsnoop_hci.log (Bluetooth) — one picker, honest verdict. */
-    fun importCapture(bytes: ByteArray, name: String): String {
+    fun importCapture(bytes: ByteArray, name: String, parsed: List<PacketEvent>): String {
         deckFeedback = when {
             com.example.secmon.core.CyberdeckLogic.isPcap(bytes) -> {
-                val parsed = com.example.secmon.core.CyberdeckLogic
-                    .parsePcap(bytes)
                 packetEvents = (parsed + packetEvents.filter {
                     it.proto == "live" }).takeLast(PacketLabLogic.MAX_EVENTS)
                 "Imported $name: ${parsed.size} packets · " +
                     com.example.secmon.core.CyberdeckLogic.summary(parsed) +
                     " · headers/metadata only, payload not decoded"
             }
-            PacketLabLogic.isBtsnoop(bytes) -> importPacketLab(bytes, name)
+            PacketLabLogic.isBtsnoop(bytes) -> importPacketLab(bytes, name, parsed)
             else -> "Import FAILED: $name is neither .pcap nor " +
                 "btsnoop_hci.log — capture own LAN (deck capture) or " +
                 "enable HCI snoop, then retry"
@@ -199,12 +209,14 @@ class AppState(ctxIn: Context) {
     }
     fun importCaptureUri(uri: android.net.Uri) {
         coreScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { appCtx.contentResolver.openInputStream(uri)
-                    ?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null)
-                deckFeedback = "Import FAILED: could not read shared file"
-            else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap")
+            deckFeedback = "Importing…"
+            val (bytes, err) = readCapture(uri)
+            if (bytes == null) deckFeedback = err
+            else importCapture(bytes, uri.lastPathSegment ?: "capture.pcap",
+                withContext(Dispatchers.Default) {
+                    if (com.example.secmon.core.CyberdeckLogic.isPcap(bytes))
+                        com.example.secmon.core.CyberdeckLogic.parsePcap(bytes)
+                    else PacketLabLogic.parseBtsnoop(bytes) })
         }
     }
     /** v3.7.1 Cyberdeck Termux lane: `deck` (core-tools v1.1.9+),
@@ -256,17 +268,22 @@ class AppState(ctxIn: Context) {
         store.log("cyberdeck", "nmap $profile $scope queued")
         return deckFeedback
     }
-    fun packetExport(): String {
-        val dir = File(Environment.getExternalStoragePublicDirectory(
-            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
-        val ok = runCatching {
-            dir.mkdirs()
-            File(dir, "packetlab.json").writeText(PacketLabLogic.exportJson(packetEvents))
-            File(dir, "packetlab.csv").writeText(PacketLabLogic.exportCsv(packetEvents))
-            true }.getOrDefault(false)
-        packetFeedback = if (ok) "Exported packetlab.json/csv to Downloads/secmon-bridge " +
-            "(HUB: btcap analyze / hub packetlab) · " + PacketLabLogic.summary(packetEvents)
-            else "Export FAILED: Downloads not writable"
+    fun packetExport(prefix: String = ""): String {
+        val events = packetEvents
+        packetFeedback = prefix + "exporting…"
+        coreScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching {
+                val dir = File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+                dir.mkdirs()
+                File(dir, "packetlab.json").writeText(PacketLabLogic.exportJson(events))
+                File(dir, "packetlab.csv").writeText(PacketLabLogic.exportCsv(events))
+                true }.getOrDefault(false) }
+            packetFeedback = prefix + if (ok)
+                "Exported packetlab.json/csv to Downloads/secmon-bridge " +
+                "(HUB: btcap analyze / hub packetlab) · " + PacketLabLogic.summary(events)
+                else "Export FAILED: Downloads not writable"
+        }
         return packetFeedback
     }
     fun packetClear() { packetEvents = emptyList(); packetFeedback = "Packet Lab cleared" }
@@ -487,6 +504,10 @@ class AppState(ctxIn: Context) {
         com.example.secmon.core.CrashGuard.handler(ctx, "pentest"))
     // v2.14 Mesh Security: detection + containment, one owner (mesh-guard)
     var guardRows by mutableStateOf<List<GuardRow>>(emptyList())
+    /** Scan + live state merged: what every screen shows. Empty = not checked. */
+    fun deviceRows(): List<GuardRow> =
+        if (guardRows.isEmpty() && liveOpen.isEmpty()) emptyList()
+        else MeshGuardLogic.unify(guardRows.ifEmpty { MeshGuardLogic.DEVICES }, liveOpen)
     var guardRunning by mutableStateOf(false)
     var guardFeedback by mutableStateOf("Mesh Security not scanned yet — tap SCAN")
     var guardDetail by mutableStateOf<String?>(null)
@@ -500,29 +521,21 @@ class AppState(ctxIn: Context) {
                     java.net.Socket().use {
                         it.connect(java.net.InetSocketAddress(host, port), 900); true }
                 }.getOrDefault(false)
-                // id, label, port, kind, lan, tail
+                // Services come from the shared live probe; here only what
+                // must NOT be reachable, plus verde SSH that is LAN-only.
                 val probes = listOf(
-                    listOf("samsung", "TV receiver", "8787", "svc", "192.168.4.28", "100.68.211.98"),
                     listOf("samsung", "ADB", "5555", "bad", "192.168.4.28", "100.68.211.98"),
-                    listOf("verde", "node-ssh tunnel", "18788", "node", "127.0.0.1", "127.0.0.1"),
-                    listOf("verde", "web", "8080", "tail", "192.168.4.26", "100.86.112.88"),
-                    listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("verde", "ADB", "5555", "bad", "192.168.4.26", "100.86.112.88"),
-                    listOf("tv", "SimpleSSHD", "2222", "svc", "192.168.4.23", "100.80.21.46"),
-                    listOf("tv", "TV Termux sshd", "8022", "svc", "192.168.4.23", "100.80.21.46"),
+                    listOf("verde", "sshd", "8022", "tail", "192.168.4.26", "100.86.112.88"),
                     listOf("tv", "ADB", "5555", "bad", "192.168.4.23", "100.80.21.46"),
                 )
                 val found = mutableMapOf<String, MutableList<GuardFinding>>()
-                probes.forEach { pr ->
+                probes.map { pr -> async {
                     val port = pr[2].toInt()
-                    // node: Samsung tunnel end ONLY, never verde LAN/tailnet
-                    val f = if (pr[3] == "node")
-                        MeshGuardLogic.portFinding(pr[1], port, "svc",
-                            open("127.0.0.1", port), false)
-                    else MeshGuardLogic.portFinding(pr[1], port, pr[3],
+                    pr[0] to MeshGuardLogic.portFinding(pr[1], port, pr[3],
                         open(pr[4], port), open(pr[5], port))
-                    if (f != null) found.getOrPut(pr[0]) { mutableListOf() } += f
-                }
+                } }.awaitAll().forEach { (id, f) ->
+                    if (f != null) found.getOrPut(id) { mutableListOf() } += f }
                 if (proxyVerdict == SelfAdbLogic.ProxyVerdict.UNKNOWN) {
                     found.getOrPut("samsung") { mutableListOf() } += GuardFinding(
                         "EXPOSED", "global proxy/PAC EXPOSED (external, MITM surface)",
@@ -546,6 +559,7 @@ class AppState(ctxIn: Context) {
                     d.copy(findings = found[d.id] ?: emptyList()) }
             }
             guardRows = rows; guardRunning = false
+            if (liveOpen.isEmpty()) runLive()
             shellFlags = probedShell; shellScanned = true
             shellFeedback = ShellWatchLogic.summary(probedShell, true) +
                 " · verdict " + ShellWatchLogic.verdictOf(probedShell)
@@ -569,7 +583,7 @@ class AppState(ctxIn: Context) {
     /** One Contain: mesh-guard Termux engine does reversible actions +
      *  verify-after + snapshots; CORE queues it via Bridge, watched. */
     fun runGuardContain(): String {
-        val plan = MeshGuardLogic.containPlan(guardRows) +
+        val plan = MeshGuardLogic.containPlan(deviceRows()) +
             MeshGuardLogic.restartPlan()
         val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Mesh contain")
         // External proxy/PAC: clear only when the scan flagged one.
@@ -595,7 +609,7 @@ class AppState(ctxIn: Context) {
      *  Verde cam removed; DVR is the camera source. */
     fun runNode(): String {
         // v3.9.7 MANUAL ONLY: explicit tap = ONE repair pass, no retry loop.
-        val out = enqueueRemedy("core repair || ~/bin/core repair", "Node repair (manual)")
+        val out = enqueueRemedy(MeshGuardLogic.RESTART_CMD, "Node repair (manual)")
         helperFeedback = "Node repair (manual, one pass): $out"
         return helperFeedback
     }
@@ -608,8 +622,8 @@ class AppState(ctxIn: Context) {
         // on the RUNNING node + a script in ~/downloads — both dead ends
         // in screenshots. Manual one pass, no loop.
         val out = enqueueRemedy(
-            "core node push && { core node restart 2>/dev/null || core cam restart; } || " +
-            "~/bin/core node push && { ~/bin/core node restart 2>/dev/null || ~/bin/core cam restart; }",
+            "export PATH=\"\$HOME/bin:\$PATH\"; " +
+            "core node push && { core node restart 2>/dev/null || core cam restart; }",
             "Push")
         execFeedback = "Push queued (verde-node v1.5.0 via Tailscale SSH, manual) · $out"
         return execFeedback
@@ -624,18 +638,7 @@ class AppState(ctxIn: Context) {
         liveRunning = true; liveFeedback = "Live probing 3 devices…"
         coreScope.launch {
             val open = withContext(Dispatchers.IO) {
-                fun probe(host: String, port: Int) = runCatching {
-                    java.net.Socket().use {
-                        it.connect(java.net.InetSocketAddress(host, port), 700); true }
-                }.getOrDefault(false)
-                val m = mutableMapOf<String, Boolean>()
-                VerdeLiveLogic.DEVICES.forEach { d ->
-                    d.ports.forEach { (label, port) ->
-                        m[d.id + ":" + port] =
-                            com.example.secmon.core.Ports.probeHosts(
-                                d.id, label, d.lan, d.tail)
-                                .any { probe(it, port) } } }
-                m
+                StatusLogic.probeAll()
             }
             liveOpen = open; liveRunning = false
             com.example.secmon.core.StatusFloat.saveSnapshot(appCtx, open)
@@ -1120,7 +1123,8 @@ class AppState(ctxIn: Context) {
                 if (HelperLogic.isTerminal(phase)) {
                     store.log("remedy", IssuesLogic.redact(m))
                     remedyWatchers.remove(job.id)
-                    if (phase == "DONE") meshCheck(force = true)
+                    // Success or not, show what is true now.
+                    meshCheck(force = true); runLive()
                     // v3.9.2 node auto-repair NEVER copies/toasts ISSUES:
                     // evidence v3.7.4 auto-repair copied. Silent
                     // store only; its shell job (core repair) is also
@@ -1149,7 +1153,14 @@ class AppState(ctxIn: Context) {
      *  service — no typing, no foreground steal. One owner (flock in
      *  helper). False = permission/allow-external-apps not granted yet;
      *  tools install sets allow-external-apps, Android grant is once. */
-    fun startTermuxHelper(): Boolean = runCatching {
+    val termuxPerm = "com.termux.permission.RUN_COMMAND"
+    fun termuxAllowed(): Boolean = appCtx.checkSelfPermission(termuxPerm) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun startTermuxHelper(): Boolean = if (!termuxAllowed()) {
+        // Android blocks the start without this grant: ask, then MainActivity
+        // starts the helper as soon as it is allowed.
+        requestPerms(listOf(termuxPerm)); false
+    } else runCatching {
         val i = Intent("com.termux.RUN_COMMAND").apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH",
@@ -1256,7 +1267,10 @@ class AppState(ctxIn: Context) {
         val startSeen = bridge.helperLastSeen
         val m = if (wrote) "Auto-connect: pairing written + helper " +
             (if (started) "start sent to Termux (background, no typing) — "
-             else "start PENDING (grant Termux RUN_COMMAND / allow-external-apps) — ") +
+             else "NOT started: " + if (termuxAllowed())
+                 "Termux refused. Open Termux once and run: core bridge install — "
+                 else "allow CORE to run commands in Termux (Settings > Apps > CORE > " +
+                     "Permissions > Additional permissions) — ") +
             "waiting heartbeat 47821…"
             else "PENDING Auto-connect: cannot write pairing file — " +
             "grant storage, or run: " + HelperLogic.INSTALL_CMD
@@ -1269,7 +1283,7 @@ class AppState(ctxIn: Context) {
                         waited >= 2) && bridge.isHelperAlive()) {
                     publishJob("CONNECTED CORE<->Termux helper · " +
                         bridge.status(), "Helper auto-connect")
-                    store.log("helper", "CONNECTED heartbeat ${waited}s")
+                    store.log("helper", "CONNECTED heartbeat ${waited}s"); runLive()
                     return@launch
                 }
             }

@@ -31,6 +31,7 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import com.example.secmon.R
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -55,12 +56,13 @@ import java.util.Locale
  *  Guard lanes deferred. */
 object StatusLogic {
     val VERSION: String = CoreVersion.VERSION
-    const val REPAIR_CMD = "core repair || ~/bin/core repair"
+    /** Same quick check-then-repair as Contain; full pass: core repair. */
+    val REPAIR_CMD: String = MeshGuardLogic.RESTART_CMD
     val ACTIONS = listOf("drag", "resize", "collapse", "expand", "close", "repair", "refresh")
     // CORE carbon/red decor tokens (mirror Mx/CoreStyle, programmatic views)
-    const val MATTE = 0xF20A0A0C.toInt()
-    const val STRIPE = 0xFFE0112B.toInt()
-    const val STRIPE_LO = 0xFF7A0014.toInt()
+    const val MATTE = 0xF218181B.toInt()
+    const val STRIPE = 0xFFC8102E.toInt()
+    const val STRIPE_LO = 0xFF7A0A1C.toInt()
     const val PHOSPHOR = 0xFF3DFFA8.toInt()
     const val AMBER = 0xFFFFC400.toInt()
     const val BAD = 0xFFFF5566.toInt()
@@ -74,12 +76,8 @@ object StatusLogic {
 
     fun rows(open: Map<String, Boolean>): List<Row> =
         VerdeLiveLogic.DEVICES.map { d ->
-            val states = d.ports.map { (label, port) ->
-                label + ":" + port + if (open[d.id + ":" + port] == true) "✓" else "✗" }
-            val up = d.ports.count { open[d.id + ":" + it.second] == true }
-            val verdict = when {
-                up == d.ports.size -> "OK"; up > 0 -> "WARN"; else -> "DOWN" }
-            Row(d.name, verdict, states.joinToString("  "))
+            Row(d.name, VerdeLiveLogic.verdict(d, open),
+                VerdeLiveLogic.states(d, open).joinToString("  "))
         }
 
     fun bridgeUp(open: Map<String, Boolean>): Boolean =
@@ -117,12 +115,16 @@ object StatusLogic {
         fun probe(host: String, port: Int): Boolean = runCatching {
             Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs); true }
         }.getOrDefault(false)
-        val m = mutableMapOf<String, Boolean>()
-        VerdeLiveLogic.DEVICES.forEach { d ->
-            d.ports.forEach { (label, port) ->
-                m[d.id + ":" + port] = Ports.probeHosts(d.id, label, d.lan, d.tail)
-                    .any { probe(it, port) } } }
-        return m
+        val targets = VerdeLiveLogic.DEVICES.flatMap { d ->
+            d.ports.map { (label, port) -> Triple(d.id + ":" + port, port,
+                Ports.probeHosts(d.id, label, d.lan, d.tail)) } }
+        // All ports at once: worst case is one timeout, not the sum.
+        val m = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+            targets.map { (k, port, hosts) -> async { k to hosts.any { probe(it, port) } } }
+                .map { it.await() }.toMap() }
+        // CORE's own socket always answers: "bridge up" needs a live helper.
+        val b = "samsung:" + Ports.BRIDGE
+        return m + (b to (m[b] == true && Bridge.helperUp()))
     }
     fun clampW(w: Int, screenW: Int): Int =
         w.coerceIn(560, maxOf(560, (screenW * 0.98).toInt()))
@@ -182,11 +184,19 @@ object StatusFloat {
             for (id in ids) StatusWidgetProvider.update(ctx, mgr, id)
         }
     }
+    /** Per-install secret: proves a repair link came from CORE's own widget. */
+    @Synchronized
+    fun nonce(ctx: Context): String {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getString("nonce", null) ?: java.util.UUID.randomUUID().toString()
+            .also { p.edit().putString("nonce", it).apply() }
+    }
     /** Tap repair: CORE foreground queues core repair via Bridge. */
     fun repairIntent(ctx: Context): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse("core://repair"))
             .setClassName(ctx.packageName, "com.example.secmon.ui.MainActivity")
             .putExtra("core_repair", true)
+            .putExtra("core_nonce", nonce(ctx))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     fun openIntent(ctx: Context): Intent =
         Intent(ctx, Class.forName("com.example.secmon.ui.MainActivity"))

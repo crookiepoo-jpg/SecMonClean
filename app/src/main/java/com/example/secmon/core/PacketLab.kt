@@ -170,6 +170,19 @@ object PacketLabLogic {
      *  packets (proto != "live") are never trimmed by a live tick;
      *  only live rows ring-trim to LIVE_CAP. */
     const val MAX_EVENTS = 2000
+    const val MAX_IMPORT_BYTES = 64 * 1_048_576
+    /** Whole stream, or null when empty or larger than [max]. */
+    fun readCapped(input: java.io.InputStream, max: Int = MAX_IMPORT_BYTES): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(65_536)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (out.size() + n > max) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
     const val LIVE_CAP = 500
     fun mergeLoop(current: List<PacketEvent>, incoming: List<PacketEvent>,
                   paused: Boolean): List<PacketEvent> {
