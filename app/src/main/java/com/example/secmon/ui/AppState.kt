@@ -914,6 +914,37 @@ class AppState(ctxIn: Context) {
             "Recovery key below so a lost/reset phone can't lock you out."
     }
 
+    /** Import a verde credential bundle the user PICKS via the system file picker.
+     *  Required because scoped storage blocks CORE from silently reading a file
+     *  Termux wrote in Downloads — the picker gives a readable content URI. */
+    fun importCredentialUri(uri: android.net.Uri) {
+        coreScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { appCtx.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().decodeToString() } }.getOrNull()
+            }
+            if (text.isNullOrBlank()) { toast("⚠ Couldn't read that file"); return@launch }
+            val n = importCredentialBundle(text)
+            toast(if (n > 0) "✓ Imported $n credential(s) — vault now has ${vault.count()}"
+                  else "No credentials parsed from that file")
+            actionFeedback = "Bundle import: $n credential(s) into the vault"
+        }
+    }
+
+    /** Write the portable (recovery-key-encrypted) backup to a location the user
+     *  PICKS, so Termux can then push it to verde. Scoped storage blocks a silent
+     *  write to Downloads, so this uses the system create-document picker. */
+    fun writeBackupUri(uri: android.net.Uri) {
+        coreScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { appCtx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(vault.exportPortable(recoveryKey()).toByteArray()); true } ?: false }
+                    .getOrDefault(false)
+            }
+            toast(if (ok) "✓ Encrypted backup saved — now push it to verde" else "⚠ Backup save failed")
+        }
+    }
+
     /** Get-or-create the portable recovery key (stored in the vault). This is the
      *  ONE secret to save off-device — with it + the verde backup, a reset or
      *  swapped phone recovers everything. Never auto-written to shared storage. */
@@ -937,6 +968,8 @@ class AppState(ctxIn: Context) {
         }.getOrDefault(false)
         val cleaned = cleanupCredentials()
         store.log("vault", "auto-sync creds=${vault.count()} backup=$ok")
+        toast(if (ok) "✓ Vault synced — ${vault.count()} entries, backup written, cleaned up"
+              else "⚠ Vault: ${vault.count()} entries — backup write failed (storage?)")
         return collected + (if (ok) " · encrypted backup written for verde."
             else " · backup write failed (storage permission?).") + " " + cleaned
     }

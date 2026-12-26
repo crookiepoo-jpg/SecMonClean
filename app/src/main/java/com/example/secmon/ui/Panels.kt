@@ -3,6 +3,8 @@ package com.example.secmon.ui
 import android.telephony.SubscriptionManager
 import com.example.secmon.core.CheckStatus
 import android.telephony.TelephonyManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +64,11 @@ private fun VaultPanel(state: AppState) {
     var msg by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
+    val bundlePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) state.importCredentialUri(uri) }
+    val backupSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) state.writeBackupUri(uri) }
     SelectableText("Key & Credential Manager", Mx.Text, 16.sp)
     Text("One spot for every credential. At rest: AES-256-GCM, hardware StrongBox-bound. Recovery: a portable backup encrypted with your Recovery key, auto-synced to verde — so a lost or reset phone never locks you out. Save the Recovery key off-phone once.",
         color = Mx.Amber, fontSize = 11.sp)
@@ -72,11 +79,16 @@ private fun VaultPanel(state: AppState) {
         color = Mx.Dim, fontSize = 11.sp)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BigButton("Collect only", { msg = state.autoCollectCredentials(); tick++ },
+        BigButton("Collect only", { msg = state.autoCollectCredentials(); state.toast(msg); tick++ },
             Modifier.weight(1f))
-        BigButton("Clean up / consolidate", { msg = state.cleanupCredentials(); tick++ },
+        BigButton("Clean up / consolidate", { msg = state.cleanupCredentials(); state.toast(msg); tick++ },
             Modifier.weight(1f), color = Mx.Amber)
     }
+    Spacer(Modifier.height(8.dp))
+    BigButton("📂 Import verde bundle (pick file)",
+        { bundlePicker.launch(arrayOf("*/*")); tick++ }, Modifier.fillMaxWidth(), filled = true)
+    Text("Use this for the verde bundle: Android blocks silent reads of files other apps wrote, so pick cred-bundle.verde.txt from Downloads/secmon-bridge. Imports straight into the vault (watch for the toast).",
+        color = Mx.Dim, fontSize = 11.sp)
     if (msg.isNotBlank()) Text(msg, color = Mx.Phosphor, fontSize = 11.sp,
         modifier = Modifier.padding(top = 8.dp))
 
@@ -104,7 +116,10 @@ private fun VaultPanel(state: AppState) {
                 .getOrDefault("Restore failed — wrong recovery key or not a portable backup"); tick++ },
             Modifier.weight(1f))
     }
-    Text("Paste a backup into Secret below, then Restore portable (uses your Recovery key).",
+    Spacer(Modifier.height(6.dp))
+    BigButton("💾 Save backup to file (for verde push)",
+        { backupSaver.launch("vault-backup.enc") }, Modifier.fillMaxWidth(), color = Mx.Amber)
+    Text("Saves the encrypted backup where you choose (e.g. Downloads/secmon-bridge) so push-backup-to-verde.sh can send it. Paste a backup into Secret then Restore portable to recover (uses your Recovery key).",
         color = Mx.Dim, fontSize = 10.sp)
     SectionTitle("Add / generate")
     ActionField("Entry name", name, { name = it }, "Store", {
