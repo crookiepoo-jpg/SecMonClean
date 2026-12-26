@@ -1387,11 +1387,17 @@ class AppState(ctxIn: Context) {
     private var autoConnectAt = 0L
     fun autoConnectBridge(rotate: Boolean = false): String {
         val nowMs = System.currentTimeMillis()
-        if (!rotate && nowMs - autoConnectAt < 20_000 &&
-            bridge.isHelperAlive(nowMs))
-            return helperFeedback
-        if (!rotate && nowMs - autoConnectAt < 20_000 && autoConnectAt > 0)
-            return "Auto-connect already in flight — waiting heartbeat 47821…"
+        // v4.1.20 ANTI-FLAP: never rewrite pairing.txt + restart the Termux
+        // helper more than once per 90s (unless an explicit token rotate). A
+        // transient helper-heartbeat gap was bypassing the old 20s guard (it
+        // only applied when the helper was alive), so autoConnect rewrote the
+        // pairing and restarted the helper on a loop — that restart dropped the
+        // bridge ("Samsung DOWN" blip), which failed verde's connect and
+        // triggered "verde needs repair", which re-triggered autoConnect. The
+        // 90s floor breaks that self-reinforcing flap cycle.
+        if (!rotate && autoConnectAt > 0 && nowMs - autoConnectAt < 90_000)
+            return if (bridge.isHelperAlive(nowMs)) helperFeedback
+            else "Auto-connect cooling down (last attempt <90s ago) — waiting for helper heartbeat 47821…"
         autoConnectAt = nowMs
         if (rotate) { store.rotateToken()
             // Future-capture: a rotated token is auto-saved to the vault so it's
