@@ -209,10 +209,6 @@ private fun ApkPanel(state: AppState) {
 private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.core.ApkInfo, onBack: () -> Unit) {
     var report by remember(app.pkg) { mutableStateOf<com.example.secmon.core.AppReport?>(null) }
     var shown by remember(app.pkg) { mutableStateOf(0) }
-    val reviewPrefs = remember { ctx.getSharedPreferences("apk_reviewed", android.content.Context.MODE_PRIVATE) }
-    var expanded by remember(app.pkg) { mutableStateOf(setOf<String>()) }
-    var reviewed by remember(app.pkg) { mutableStateOf(
-        reviewPrefs.getStringSet(app.pkg, emptySet())?.toSet() ?: emptySet()) }
     LaunchedEffect(app.pkg) {
         report = withContext(Dispatchers.IO) {
             // Never let analysis crash CORE — catch EVERYTHING (incl. OOM on
@@ -245,44 +241,7 @@ private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.co
     val n = rep.checks.size
     if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
         modifier = Modifier.padding(bottom = 6.dp))
-    // Expandable, reviewable findings: tap a row to see what it means + a fix;
-    // "Mark reviewed" reconciles it (persisted per package).
-    rep.checks.take(shown).forEach { c ->
-        val isRev = c.name in reviewed
-        val isExp = c.name in expanded
-        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-            Row(Modifier.fillMaxWidth().clickable {
-                    expanded = if (isExp) expanded - c.name else expanded + c.name }
-                .padding(vertical = 5.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                StatusDot(if (isRev) Mx.Dim else statusColor(c.status))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text((if (isRev) "✓ " else "") + c.name,
-                        color = if (isRev) Mx.Dim else Mx.Text,
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    SelectableText(c.detail, Mx.Dim, 11.sp)
-                }
-                Text(if (isExp) "▾" else "▸", color = Mx.Dim, fontSize = 14.sp)
-            }
-            if (isExp) {
-                SelectableText(com.example.secmon.core.AppAnalyzer.advice(c.name), Mx.Cyan, 11.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("App info / fix", false) {
-                        runCatching { ctx.startActivity(android.content.Intent(
-                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:" + app.pkg))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
-                    Chip(if (isRev) "Reviewed ✓" else "Mark reviewed", false) {
-                        reviewed = if (isRev) reviewed - c.name else reviewed + c.name
-                        reviewPrefs.edit().putStringSet(app.pkg, reviewed).apply()
-                    }
-                }
-            }
-        }
-    }
+    rep.checks.take(shown).forEach { ExpandableFinding("apk:${app.pkg}", it) }
     if (shown < n) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -304,8 +263,7 @@ private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.co
                 Text(rep.verdict, color = c, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(4.dp))
-            Text("$ok clear · $warn to review · $bad critical" +
-                (if (reviewed.isNotEmpty()) " · ${reviewed.size} reviewed" else ""),
+            Text("$ok clear · $warn to review · $bad critical",
                 color = Mx.Dim, fontSize = 12.sp)
             Text("Tap any finding to expand it, read what it means, open App info to fix, or mark it reviewed.",
                 color = Mx.Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
@@ -440,7 +398,7 @@ private fun DnsAnalyze(state: AppState) {
     val n = rep.checks.size
     if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
         modifier = Modifier.padding(bottom = 6.dp))
-    rep.checks.take(shown).forEach { CheckRow(it) }
+    rep.checks.take(shown).forEach { ExpandableFinding("dns", it) }
     if (shown < n) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -541,7 +499,7 @@ private fun RouterAnalyze(state: AppState) {
     val n = rep.checks.size
     if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
         modifier = Modifier.padding(bottom = 6.dp))
-    rep.checks.take(shown).forEach { CheckRow(it) }
+    rep.checks.take(shown).forEach { ExpandableFinding("router", it) }
     if (shown < n) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -596,7 +554,7 @@ private fun DeviceIntegrity(state: AppState) {
     val n = rep.checks.size
     if (shown < n) Text("scanning… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
         modifier = Modifier.padding(bottom = 6.dp))
-    rep.checks.take(shown).forEach { CheckRow(it) }
+    rep.checks.take(shown).forEach { ExpandableFinding("device", it) }
     if (shown >= n) {
         Spacer(Modifier.height(10.dp))
         val c = statusColor(rep.verdictStatus)
@@ -644,7 +602,7 @@ private fun GatewayWatch(state: AppState) {
     Spacer(Modifier.height(10.dp))
     val rep = report
     if (rep == null) { Text("reading network…", color = Mx.Cyan, fontSize = 13.sp); return }
-    rep.checks.forEach { CheckRow(it) }
+    rep.checks.forEach { ExpandableFinding("gateway", it) }
     Spacer(Modifier.height(10.dp))
     val c = statusColor(rep.verdictStatus)
     Card(Modifier.fillMaxWidth()) {
@@ -691,7 +649,7 @@ private fun TlsCerts(state: AppState) {
     }
     Spacer(Modifier.height(8.dp))
     if (running) Text("checking certificates…", color = Mx.Cyan, fontSize = 12.sp)
-    results.forEach { CheckRow(it) }
+    results.forEach { ExpandableFinding("tls", it) }
 }
 
 /** Redirect-chain checker — follow a URL's hops, flag off-domain redirects. */
@@ -716,7 +674,7 @@ private fun RedirectCheck(state: AppState) {
     Spacer(Modifier.height(8.dp))
     if (running) Text("following redirects…", color = Mx.Cyan, fontSize = 12.sp)
     report?.let { rep ->
-        rep.checks.forEach { CheckRow(it) }
+        rep.checks.forEach { ExpandableFinding("redirect", it) }
         Spacer(Modifier.height(10.dp))
         val c = statusColor(rep.verdictStatus)
         Card(Modifier.fillMaxWidth()) {
@@ -728,6 +686,60 @@ private fun RedirectCheck(state: AppState) {
         Spacer(Modifier.height(8.dp))
         CopyChip("Copy chain", rep.verdict + "\n" + rep.checks.joinToString("\n") { it.name + " " + it.detail })
     }
+}
+
+/** Shared expandable, reviewable finding row used by EVERY analyzer section:
+ *  tap to expand plain-English advice + a settings/fix action + "Mark reviewed"
+ *  (persisted per scope|check). scopeKey e.g. "dns", "device", "apk:<pkg>". */
+@Composable
+private fun ExpandableFinding(scopeKey: String, c: com.example.secmon.core.AppCheck) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("sec_reviewed", android.content.Context.MODE_PRIVATE) }
+    val key = "$scopeKey|${c.name}"
+    var expanded by remember(key) { mutableStateOf(false) }
+    var isRev by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
+    Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 5.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(if (isRev) Mx.Dim else statusColor(c.status))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text((if (isRev) "✓ " else "") + c.name,
+                    color = if (isRev) Mx.Dim else Mx.Text,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                SelectableText(c.detail, Mx.Dim, 11.sp)
+            }
+            Text(if (expanded) "▾" else "▸", color = Mx.Dim, fontSize = 14.sp)
+        }
+        if (expanded) {
+            SelectableText(com.example.secmon.core.SecAdvice.forCheck(c.name), Mx.Cyan, 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(settingsLabel(scopeKey), false) { openSettingsFor(ctx, scopeKey) }
+                Chip(if (isRev) "Reviewed ✓" else "Mark reviewed", false) {
+                    isRev = !isRev; prefs.edit().putBoolean(key, isRev).apply() }
+            }
+        }
+    }
+}
+private fun settingsLabel(scope: String): String = when {
+    scope.startsWith("apk:") -> "App info / fix"
+    scope == "device" || scope == "tls" -> "Security settings"
+    scope == "dns" || scope == "gateway" -> "Wi-Fi / DNS settings"
+    else -> "Open Settings"
+}
+private fun openSettingsFor(ctx: android.content.Context, scope: String) {
+    val i = when {
+        scope.startsWith("apk:") -> android.content.Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:" + scope.removePrefix("apk:")))
+        scope == "device" || scope == "tls" ->
+            android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+        scope == "dns" || scope == "gateway" ->
+            android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+        else -> android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+    }.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(i) }
 }
 
 @Composable
