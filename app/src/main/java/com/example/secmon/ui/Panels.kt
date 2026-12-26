@@ -44,6 +44,7 @@ fun PanelHost(state: AppState) {
             "router" -> RouterAnalyze(state)
             "sshkeys" -> SshKeysPanel(state)
             "persist" -> PersistPanel(state)
+            "device" -> DeviceIntegrity(state)
             "gateway" -> GatewayWatch(state)
             "tls" -> TlsCerts(state)
             "redirect" -> RedirectCheck(state)
@@ -565,6 +566,61 @@ private fun RouterAnalyze(state: AppState) {
         Chip("Re-scan", false) { scanNo++ }
         Spacer(Modifier.height(8.dp))
         CopyChip("Copy report", "ROUTER VERDICT " + rep.verdict + "\n" +
+            rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
+/** Device integrity — covert dev tools, MDM/device-admin, MITB CA certs,
+ *  custom-build / weakened-config detection. On-device walkthrough. */
+@Composable
+private fun DeviceIntegrity(state: AppState) {
+    val ctx = LocalContext.current
+    var report by remember { mutableStateOf<com.example.secmon.core.NetReport?>(null) }
+    var shown by remember { mutableStateOf(0) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        report = null; shown = 0
+        report = withContext(Dispatchers.IO) { com.example.secmon.core.DeviceGuard.analyze(ctx) }
+        val n = report?.checks?.size ?: 0
+        for (i in 1..n) { delay(140); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Device integrity", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Detects covert debugging, unauthorized MDM/device-admin, man-in-the-browser CA certs, VPN/accessibility interception, and custom-build / weakened-config tampering. On-device, no root.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("checking device…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = rep.checks.size
+    if (shown < n) Text("scanning… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    rep.checks.take(shown).forEach { CheckRow(it) }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        val bad = rep.checks.count { it.status == CheckStatus.BAD }
+        val warn = rep.checks.count { it.status == CheckStatus.WARN }
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("$bad critical · $warn to review", color = Mx.Dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Security settings", false) {
+                runCatching { ctx.startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            Chip("Re-scan", false) { scanNo++ }
+        }
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy report", "DEVICE INTEGRITY " + rep.verdict + "\n" +
             rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
     }
 }

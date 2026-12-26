@@ -741,6 +741,9 @@ fun ContainView(state: AppState) {
             Spacer(Modifier.height(8.dp))
             BigButton("Persistence Audit", { state.panel = "persist" },
                 Modifier.fillMaxWidth(), color = Mx.Amber)
+            Spacer(Modifier.height(8.dp))
+            BigButton("Device Integrity", { state.panel = "device" },
+                Modifier.fillMaxWidth(), color = Mx.Amber)
             SectionTitle("Network integrity")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Gateway / AP", { state.panel = "gateway" },

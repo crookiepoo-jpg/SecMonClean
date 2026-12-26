@@ -103,6 +103,18 @@ object TlsGuard {
             val n = leaf.issuerX500Principal.name
             Regex("O=([^,]+)").find(n)?.groupValues?.get(1) ?: n.take(40)
         }.getOrDefault("?")
+        // Active SSL spoofing: is this very cert issued by a USER-installed CA?
+        // If so the TLS session is being decrypted right now (MITM/MITB).
+        val issuerDn = leaf.issuerX500Principal.name
+        val intercepted = runCatching {
+            val ks = java.security.KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+            ks.aliases().toList().filter { it.startsWith("user:") }.any { a ->
+                (ks.getCertificate(a) as? java.security.cert.X509Certificate)
+                    ?.subjectX500Principal?.name == issuerDn }
+        }.getOrDefault(false)
+        if (intercepted)
+            return AppCheck(host, CheckStatus.BAD,
+                "⚠ INTERCEPTED — $host's cert is issued by a USER-installed CA ($issuer). This HTTPS is being decrypted right now (SSL spoofing / MITM). Remove the user CA: Settings ▸ Security ▸ Trusted credentials ▸ USER.")
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val base = prefs.getString(host, null)
         when {
