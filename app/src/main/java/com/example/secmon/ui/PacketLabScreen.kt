@@ -40,6 +40,8 @@ fun PacketLabView(state: AppState) {
             pillText = if (state.packetPaused) "PAUSED" else "LOOP ON",
             pillColor = if (state.packetPaused) Mx.Amber else Mx.Phosphor)
         Text(PacketLabLogic.summary(state.packetEvents), color = Mx.Cyan, fontSize = 12.sp)
+        Spacer(Modifier.height(4.dp))
+        SourceLegend(Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
 
         // ============ CAPTURE SOURCES — all packet intake together ============
@@ -106,14 +108,9 @@ fun PacketLabView(state: AppState) {
             Card(Modifier.fillMaxWidth()) {
                 talkers.forEach { (ip, n) ->
                     val l = com.example.secmon.core.HostId.label(ip)
-                    val c = when (l.kind) {
-                        "your device" -> Mx.Phosphor
-                        "capture interface", "loopback", "infrastructure" -> Mx.Cyan
-                        "internet host" -> Mx.Amber
-                        else -> Mx.Text
-                    }
+                    val c = SrcPalette.color(l.cat)
                     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Text("${l.name} · ${l.kind} — $n pkts", color = c,
+                        Text("● ${l.name} · ${l.kind} — $n pkts", color = c,
                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text("$ip · ${l.why}", color = Mx.Dim, fontSize = 10.sp)
                     }
@@ -140,22 +137,24 @@ fun PacketLabView(state: AppState) {
                         color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(e.summary, color = Mx.Dim, fontSize = 11.sp)
                     if (isIp)
-                        Text("src: ${com.example.secmon.core.HostId.tag(e.address)}",
-                            color = Mx.Blue, fontSize = 10.sp)
+                        Text("● src: ${com.example.secmon.core.HostId.tag(e.address)}",
+                            color = SrcPalette.colorForIp(e.address), fontSize = 10.sp)
                     if (selected == e.seq) {
                         if (e.detail.isNotBlank())
                             Text(e.detail, color = Mx.Cyan, fontSize = 11.sp)
                         Spacer(Modifier.height(3.dp))
                         if (isIp) {
                             val sl = com.example.secmon.core.HostId.label(e.address)
-                            Text("SOURCE — ${sl.name} · ${sl.kind}", color = Mx.Text,
+                            Text("● SOURCE — ${sl.name} · ${sl.kind}",
+                                color = SrcPalette.color(sl.cat),
                                 fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(sl.why, color = Mx.Dim, fontSize = 11.sp)
                             val dstIp = e.summary.substringAfter("-> ", "")
                                 .substringBefore(" ").substringBefore(":").trim()
                             if (dstIp.count { it == '.' } >= 3) {
                                 val dl = com.example.secmon.core.HostId.label(dstIp)
-                                Text("DEST — ${dl.name} · ${dl.kind}", color = Mx.Text,
+                                Text("● DEST — ${dl.name} · ${dl.kind}",
+                                    color = SrcPalette.color(dl.cat),
                                     fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Text(dl.why, color = Mx.Dim, fontSize = 11.sp)
                             }
