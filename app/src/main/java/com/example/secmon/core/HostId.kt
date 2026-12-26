@@ -71,12 +71,56 @@ object HostId {
                 p[0] == 10 || (p[0] == 192 && p[1] == 168) ||
                     (p[0] == 172 && p[1] in 16..31) -> HostLabel("LAN host $ip", "local device",
                     "another device on your private network — identify it in Scan ▸ LAN", "LAN")
-                else -> HostLabel("External $ip", "internet host",
-                    "a public internet address — metadata only, never probed; " +
-                    "the port/service tells you what it is", "EXTERNAL")
+                else -> {
+                    val svc = publicService(p)
+                    if (svc != null) HostLabel("$svc ($ip)", "known service",
+                        "$svc — a well-known provider. Expected for apps that legitimately use it; " +
+                        "still verify it's an app you actually run.", "EXTERNAL")
+                    else HostLabel("External $ip", "UNVERIFIED internet host",
+                        "public address not matched to a known provider — confirm which app is talking " +
+                        "to it (tap to resolve its DNS name); unexpected = investigate.", "EXTERNAL")
+                }
             }
         }
         return HostLabel(ip, "unknown", "unrecognized address format", "UNKNOWN")
+    }
+
+    /** Best-effort owner of a well-known public IP range (offline heuristic).
+     *  Cloud ranges host many tenants, so these name the PROVIDER, not the app. */
+    private fun publicService(p: List<Int>): String? {
+        val a = p[0]; val b = p[1]; val c = p[2]
+        return when {
+            a == 17 -> "Apple"
+            a == 8 && b == 8 && c == 8 -> "Google DNS"
+            a == 8 && b == 8 && c == 4 -> "Google DNS"
+            a == 1 && b == 1 && c == 1 -> "Cloudflare DNS"
+            a == 1 && b == 0 && c == 0 -> "Cloudflare DNS"
+            a == 9 && b == 9 && c == 9 -> "Quad9 DNS"
+            a == 208 && b == 67 -> "OpenDNS"
+            // Google / GCP
+            a == 142 && b == 250 -> "Google"; a == 172 && b in 217..253 -> "Google"
+            a == 216 && b == 58 -> "Google"; a == 209 && b == 85 -> "Google"
+            a == 74 && b == 125 -> "Google"; a == 64 && b == 233 -> "Google"
+            a == 173 && b == 194 -> "Google"; a == 35 && b in 190..247 -> "Google Cloud"
+            // Cloudflare
+            a == 104 && b in 16..31 -> "Cloudflare"; a == 172 && b in 64..71 -> "Cloudflare"
+            a == 162 && b == 158 -> "Cloudflare"; a == 188 && b == 114 -> "Cloudflare"
+            // Meta / Facebook / Instagram / WhatsApp
+            a == 157 && b == 240 -> "Meta (Facebook/IG/WhatsApp)"
+            a == 31 && b == 13 -> "Meta"; a == 69 && b == 171 -> "Meta"; a == 179 && b == 60 -> "Meta"
+            // Microsoft / Azure
+            a == 13 && b in 64..107 -> "Microsoft/Azure"; a == 20 -> "Microsoft/Azure"
+            a == 40 -> "Microsoft/Azure"; a == 52 && b in 96..255 -> "Microsoft/Azure"
+            // Amazon AWS
+            a == 54 -> "Amazon AWS"; a == 3 -> "Amazon AWS"; a == 18 -> "Amazon AWS"
+            a == 52 -> "Amazon AWS"; a == 99 && b in 77..87 -> "Amazon CloudFront"
+            // CDNs
+            a == 151 && b == 101 -> "Fastly CDN"; a == 23 && b in 32..79 -> "Akamai CDN"
+            a == 104 && b in 64..127 -> "Akamai CDN"
+            // Comms
+            a == 140 && b == 82 -> "GitHub"; a == 199 && b == 232 -> "Fastly (Reddit/GitHub)"
+            else -> null
+        }
     }
 
     /** Compact inline tag for a row, e.g. "verde · your device". */

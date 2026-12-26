@@ -24,6 +24,20 @@ fun PacketLabView(state: AppState) {
     var chip by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Int?>(null) }
+    val ptrCache = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(selected) {
+        val e = state.packetEvents.firstOrNull { it.seq == selected } ?: return@LaunchedEffect
+        val dst = e.summary.substringAfter("-> ", "").substringBefore(" ").substringBefore(":").trim()
+        listOf(e.address, dst).forEach { ip ->
+            if (ip.count { it == '.' } >= 3 && ip !in ptrCache &&
+                com.example.secmon.core.HostId.cat(ip) == "EXTERNAL") {
+                val name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.net.InetAddress.getByName(ip).canonicalHostName }.getOrNull()
+                }
+                if (!name.isNullOrBlank() && name != ip) ptrCache[ip] = name
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) state.importPacketLabUri(uri)
@@ -152,6 +166,9 @@ fun PacketLabView(state: AppState) {
                                 color = SrcPalette.color(sl.cat),
                                 fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(sl.why, color = Mx.Dim, fontSize = 11.sp)
+                            ptrCache[e.address]?.let { ptr ->
+                                Text("   ↳ DNS: $ptr ${matchNote(sl.name, ptr)}",
+                                    color = Mx.Cyan, fontSize = 10.sp) }
                             val dstIp = e.summary.substringAfter("-> ", "")
                                 .substringBefore(" ").substringBefore(":").trim()
                             if (dstIp.count { it == '.' } >= 3) {
@@ -160,6 +177,9 @@ fun PacketLabView(state: AppState) {
                                     color = SrcPalette.color(dl.cat),
                                     fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Text(dl.why, color = Mx.Dim, fontSize = 11.sp)
+                                ptrCache[dstIp]?.let { ptr ->
+                                    Text("   ↳ DNS: $ptr ${matchNote(dl.name, ptr)}",
+                                        color = Mx.Cyan, fontSize = 10.sp) }
                             }
                             Spacer(Modifier.height(3.dp))
                         }
@@ -202,4 +222,25 @@ private fun asciiOf(hex: String): String {
         i += 2
     }
     return sb.toString()
+}
+
+/** Cross-check a reverse-DNS hostname against the IP-range-derived provider name:
+ *  a mismatch can mean misattribution or spoofing. Empty for unknown externals. */
+private fun matchNote(label: String, ptr: String): String {
+    val l = label.lowercase(); val h = ptr.lowercase()
+    val expect = when {
+        l.contains("google") -> listOf("google", "1e100")
+        l.contains("cloudflare") -> listOf("cloudflare")
+        l.contains("apple") -> listOf("apple", "icloud", "aaplimg")
+        l.contains("meta") || l.contains("facebook") -> listOf("facebook", "fbcdn", "instagram", "whatsapp", "fbinfra")
+        l.contains("microsoft") || l.contains("azure") -> listOf("microsoft", "azure", "msft", "windows")
+        l.contains("amazon") || l.contains("aws") || l.contains("cloudfront") -> listOf("amazonaws", "aws", "cloudfront", "amazon")
+        l.contains("fastly") -> listOf("fastly")
+        l.contains("akamai") -> listOf("akamai", "akadns", "akamaiedge")
+        l.contains("github") -> listOf("github")
+        l.contains("quad9") -> listOf("quad9")
+        else -> emptyList()
+    }
+    if (expect.isEmpty()) return ""
+    return if (expect.any { h.contains(it) }) "✓ matches known" else "⚠ doesn't match expected provider"
 }
