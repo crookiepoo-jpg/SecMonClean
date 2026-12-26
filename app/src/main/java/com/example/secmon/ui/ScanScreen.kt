@@ -752,8 +752,12 @@ fun ContainView(state: AppState) {
                     Modifier.weight(1f), filled = true)
             }
             Spacer(Modifier.height(8.dp))
-            BigButton("Cellular scan (IMSI-catcher)", { state.panel = "cell" },
-                Modifier.fillMaxWidth(), filled = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Cellular (IMSI)", { state.panel = "cell" },
+                    Modifier.weight(1f), filled = true)
+                BigButton("Tracker watch", { state.panel = "tracker" },
+                    Modifier.weight(1f), filled = true)
+            }
             SectionTitle("Network integrity")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Gateway / AP", { state.panel = "gateway" },

@@ -50,6 +50,7 @@ fun PanelHost(state: AppState) {
             "away" -> AwayPosture(state)
             "wan" -> WanPosture(state)
             "cell" -> CellScan(state)
+            "tracker" -> TrackerWatchPanel(state)
             "verdelock" -> VerdeLockdown(state)
             "gateway" -> GatewayWatch(state)
             "tls" -> TlsCerts(state)
@@ -705,6 +706,54 @@ private fun VerdeLockdown(state: AppState) {
     Spacer(Modifier.height(16.dp))
 }
 
+/** Tracker / follower / surveillance watch — flags unknown devices that recur
+ *  over time and across locations (following you). */
+@Composable
+private fun TrackerWatchPanel(state: AppState) {
+    val ctx = LocalContext.current
+    var report by remember { mutableStateOf<com.example.secmon.core.NetReport?>(null) }
+    var shown by remember { mutableStateOf(0) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        report = null; shown = 0
+        report = withContext(Dispatchers.IO) {
+            com.example.secmon.core.TrackerWatch.analyze(ctx, state.signals) }
+        val n = report?.checks?.size ?: 0
+        for (i in 1..n) { delay(90); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Tracker / surveillance watch", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Finds unknown BLE/Wi-Fi devices that keep following you — recurring over time AND across locations. It remembers sightings for 48h; the more you re-scan as you move, the more certain it gets. Reuses the tracker-type database and mine-vs-unknown logic. Read-only. Add Location permission for move-with-you detection.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("checking for followers…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = rep.checks.size
+    if (shown < n) Text("checking… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    rep.checks.take(shown).forEach { ExpandableFinding("tracker", it) }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Re-scan", false) { scanNo++ }
+            Chip("Clear history", false) {
+                com.example.secmon.core.SightingStore.clear(ctx); scanNo++ }
+            CopyChip("Copy report", "TRACKER WATCH " + rep.verdict + "\n" +
+                rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+        }
+    }
+}
+
 /** Cellular scan — serving + neighbour cells and IMSI-catcher heuristics. */
 @Composable
 private fun CellScan(state: AppState) {
@@ -1006,6 +1055,7 @@ private fun settingsLabel(scope: String): String = when {
     scope.startsWith("apk:") -> "App info / fix"
     scope == "device" || scope == "tls" -> "Security settings"
     scope == "cell" -> "SIM / network settings"
+    scope == "tracker" -> "Bluetooth settings"
     scope == "dns" || scope == "gateway" || scope == "away" || scope == "wan" -> "Wi-Fi / network settings"
     else -> "Open Settings"
 }
@@ -1016,7 +1066,9 @@ private fun openSettingsFor(ctx: android.content.Context, scope: String) {
             android.net.Uri.parse("package:" + scope.removePrefix("apk:")))
         scope == "device" || scope == "tls" ->
             android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
-        scope == "dns" || scope == "gateway" || scope == "away" || scope == "wan" ->
+        scope == "tracker" ->
+            android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+        scope == "dns" || scope == "gateway" || scope == "away" || scope == "wan" || scope == "cell" ->
             android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
         else -> android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
     }.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
