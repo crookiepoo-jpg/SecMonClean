@@ -41,6 +41,7 @@ fun PanelHost(state: AppState) {
             "dns" -> DnsAnalyze(state)
             "router" -> RouterAnalyze(state)
             "sshkeys" -> SshKeysPanel(state)
+            "persist" -> PersistPanel(state)
             "safe" -> SafePanel(state)
         }
     }
@@ -427,6 +428,26 @@ private fun SshKeysPanel(state: AppState) {
     CopyChip("Copy result", state.sshKeysFeedback)
     Spacer(Modifier.height(6.dp))
     SelectableText("First time: tap Set baseline. After that, Audit flags ADDED keys (investigate immediately) or REMOVED keys. Re-baseline after any change you made yourself.", Mx.Dim, 10.sp)
+}
+
+/** Persistence audit — Bridge-backed. Detects boot/cron/startup hooks added
+ *  across the mesh (how malware survives reboot). Companion: persist-watch. */
+@Composable
+private fun PersistPanel(state: AppState) {
+    SelectableText("Persistence audit", Mx.Text, 16.sp)
+    SelectableText("Malware survives a reboot by hooking into boot scripts, cron, or shell startup files. This baselines Termux:Boot (~/.termux/boot), crontab, and login shell rc files on Samsung + verde + TV, then flags anything ADDED or changed. Runs via the Bridge (companion persist-watch).", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Set baseline", false) { state.runPersistBaseline() }
+        Chip("Audit", false) { state.runPersistAudit() }
+    }
+    Spacer(Modifier.height(8.dp))
+    if (state.persistFeedback.isNotBlank())
+        SelectableText(state.persistFeedback, Mx.Dim, 12.sp)
+    Spacer(Modifier.height(8.dp))
+    CopyChip("Copy result", state.persistFeedback)
+    Spacer(Modifier.height(6.dp))
+    SelectableText("First time: Set baseline. After that, Audit flags ADDED boot/cron/startup entries (investigate) or changed ones. Re-baseline after any change you made yourself.", Mx.Dim, 10.sp)
 }
 
 /** Dedicated Router / gateway security — live walkthrough, on-device, no root. */

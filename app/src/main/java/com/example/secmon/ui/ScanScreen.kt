@@ -739,6 +739,9 @@ fun ContainView(state: AppState) {
                     Modifier.weight(1f), color = Mx.Amber)
             }
             Spacer(Modifier.height(8.dp))
+            BigButton("Persistence Audit", { state.panel = "persist" },
+                Modifier.fillMaxWidth(), color = Mx.Amber)
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Undo layout", {
                     layoutMsg = if (state.undoLayout()) "layout restored"

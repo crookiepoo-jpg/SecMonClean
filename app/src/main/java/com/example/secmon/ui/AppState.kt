@@ -785,6 +785,26 @@ class AppState(ctxIn: Context) {
         return "Copied — clears in 45s, marked sensitive"
     }
 
+    // ---- Persistence audit (Bridge-backed) ----
+    var persistFeedback by mutableStateOf(
+        "Persistence not audited yet — set a baseline first, then Audit")
+    fun runPersistAudit(): String {
+        val out = enqueueRemedy(
+            "command -v persist-watch >/dev/null 2>&1 && persist-watch || " +
+            "echo 'PENDING persist-watch not installed — unzip persist-watch zip in ~/downloads, run install.sh, retry'",
+            "Persistence audit") { output, _ -> persistFeedback = output.ifBlank { "no output" } }
+        persistFeedback = out
+        return out
+    }
+    fun runPersistBaseline(): String {
+        val out = enqueueRemedy(
+            "command -v persist-watch >/dev/null 2>&1 && persist-watch baseline || " +
+            "echo 'PENDING persist-watch not installed'",
+            "Persistence baseline") { output, _ -> persistFeedback = output.ifBlank { "no output" } }
+        persistFeedback = out
+        return out
+    }
+
     // ---- SSH authorized_keys monitor (Bridge-backed) ----
     var sshKeysFeedback by mutableStateOf(
         "SSH key audit not run yet — set a baseline first, then Audit")
