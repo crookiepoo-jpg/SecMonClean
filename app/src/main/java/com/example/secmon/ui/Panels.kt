@@ -43,6 +43,9 @@ fun PanelHost(state: AppState) {
             "router" -> RouterAnalyze(state)
             "sshkeys" -> SshKeysPanel(state)
             "persist" -> PersistPanel(state)
+            "gateway" -> GatewayWatch(state)
+            "tls" -> TlsCerts(state)
+            "redirect" -> RedirectCheck(state)
             "safe" -> SafePanel(state)
         }
     }
@@ -562,6 +565,111 @@ private fun RouterAnalyze(state: AppState) {
         Spacer(Modifier.height(8.dp))
         CopyChip("Copy report", "ROUTER VERDICT " + rep.verdict + "\n" +
             rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
+/** Gateway / AP watch — rogue-AP / evil-twin / DHCP-redirect detection. */
+@Composable
+private fun GatewayWatch(state: AppState) {
+    val ctx = LocalContext.current
+    var report by remember { mutableStateOf<com.example.secmon.core.NetReport?>(null) }
+    var msg by remember { mutableStateOf("") }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        report = withContext(Dispatchers.IO) { com.example.secmon.core.GatewayGuard.analyze(ctx) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Gateway / AP watch", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Baselines the Wi-Fi you trust (network name, AP MAC, gateway, DHCP, DNS). A later change — same name, different AP MAC — is an evil-twin / rogue-AP / DHCP-redirect tell. On-device.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("reading network…", color = Mx.Cyan, fontSize = 13.sp); return }
+    rep.checks.forEach { CheckRow(it) }
+    Spacer(Modifier.height(10.dp))
+    val c = statusColor(rep.verdictStatus)
+    Card(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(c); Spacer(Modifier.width(10.dp))
+            Text(rep.verdict, color = c, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    if (msg.isNotBlank()) Text(msg, color = Mx.Phosphor, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Set baseline (trusted net)", false) {
+            msg = com.example.secmon.core.GatewayGuard.setBaseline(ctx); scanNo++ }
+        Chip("Re-scan", false) { scanNo++ }
+    }
+}
+
+/** TLS cert-fingerprint monitor — detect MITM / interception by cert change. */
+@Composable
+private fun TlsCerts(state: AppState) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var host by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<com.example.secmon.core.AppCheck>>(emptyList()) }
+    var running by remember { mutableStateOf(false) }
+    fun run(hosts: List<String>) { scope.launch {
+        running = true
+        results = withContext(Dispatchers.IO) { hosts.map { com.example.secmon.core.TlsGuard.check(ctx, it) } }
+        running = false } }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("TLS cert monitor", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Fingerprints a site's TLS certificate and baselines it. If the fingerprint later changes, something is re-signing the connection — a MITM / interception proxy. Baseline on a network you trust.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    ActionField("Host (e.g. yourbank.com)", host, { host = it }, "Check",
+        { if (host.isNotBlank()) run(listOf(host)) })
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("Check common sites", false) { run(com.example.secmon.core.TlsGuard.DEFAULT_HOSTS) }
+        if (host.isNotBlank()) Chip("Re-baseline $host", false) {
+            com.example.secmon.core.TlsGuard.clearBaseline(ctx, host); run(listOf(host)) }
+    }
+    Spacer(Modifier.height(8.dp))
+    if (running) Text("checking certificates…", color = Mx.Cyan, fontSize = 12.sp)
+    results.forEach { CheckRow(it) }
+}
+
+/** Redirect-chain checker — follow a URL's hops, flag off-domain redirects. */
+@Composable
+private fun RedirectCheck(state: AppState) {
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf<com.example.secmon.core.NetReport?>(null) }
+    var running by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Redirect checker", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Follows a link's redirect chain hop by hop and flags any hop that leaves the starting domain — catches shady short-links and open-redirect hand-offs before you land.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    ActionField("URL or domain", url, { url = it }, "Trace", {
+        if (url.isNotBlank()) scope.launch {
+            running = true
+            report = withContext(Dispatchers.IO) { com.example.secmon.core.RedirectGuard.trace(url) }
+            running = false } })
+    Spacer(Modifier.height(8.dp))
+    if (running) Text("following redirects…", color = Mx.Cyan, fontSize = 12.sp)
+    report?.let { rep ->
+        rep.checks.forEach { CheckRow(it) }
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy chain", rep.verdict + "\n" + rep.checks.joinToString("\n") { it.name + " " + it.detail })
     }
 }
 
