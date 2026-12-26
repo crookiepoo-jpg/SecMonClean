@@ -732,8 +732,12 @@ fun ContainView(state: AppState) {
                     Modifier.weight(1f), color = Mx.Amber)
             }
             Spacer(Modifier.height(8.dp))
-            BigButton("Router Security", { state.panel = "router" },
-                Modifier.fillMaxWidth(), color = Mx.Amber)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Router Security", { state.panel = "router" },
+                    Modifier.weight(1f), color = Mx.Amber)
+                BigButton("SSH Keys", { state.panel = "sshkeys" },
+                    Modifier.weight(1f), color = Mx.Amber)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Undo layout", {

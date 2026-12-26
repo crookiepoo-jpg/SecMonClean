@@ -40,6 +40,7 @@ fun PanelHost(state: AppState) {
             "shell" -> ShellAnalyze(state)
             "dns" -> DnsAnalyze(state)
             "router" -> RouterAnalyze(state)
+            "sshkeys" -> SshKeysPanel(state)
             "safe" -> SafePanel(state)
         }
     }
@@ -390,6 +391,27 @@ private fun DnsAnalyze(state: AppState) {
         CopyChip("Copy report", "DNS VERDICT " + rep.verdict + "\n" +
             rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
     }
+}
+
+/** SSH authorized_keys monitor — Bridge-backed. Detects added/removed keys
+ *  across the mesh (the #1 silent SSH persistence spot). Needs the Termux
+ *  companion `sshkeys-watch`; honest PENDING if it isn't installed. */
+@Composable
+private fun SshKeysPanel(state: AppState) {
+    SelectableText("SSH key tamper monitor", Mx.Text, 16.sp)
+    SelectableText("An attacker who adds a key to ~/.ssh/authorized_keys gets permanent access that survives reboots and password changes — the top persistence spot for an SSH mesh. This baselines your keys on Samsung + verde + TV and flags anything added or removed. Runs via the Bridge (Termux companion sshkeys-watch).", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Set baseline", false) { state.runSshKeyBaseline() }
+        Chip("Audit keys", false) { state.runSshKeyAudit() }
+    }
+    Spacer(Modifier.height(8.dp))
+    if (state.sshKeysFeedback.isNotBlank())
+        SelectableText(state.sshKeysFeedback, Mx.Dim, 12.sp)
+    Spacer(Modifier.height(8.dp))
+    CopyChip("Copy result", state.sshKeysFeedback)
+    Spacer(Modifier.height(6.dp))
+    SelectableText("First time: tap Set baseline. After that, Audit flags ADDED keys (investigate immediately) or REMOVED keys. Re-baseline after any change you made yourself.", Mx.Dim, 10.sp)
 }
 
 /** Dedicated Router / gateway security — live walkthrough, on-device, no root. */

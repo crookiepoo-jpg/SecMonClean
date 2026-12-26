@@ -747,6 +747,26 @@ class AppState(ctxIn: Context) {
         (flags + fused).distinctBy { it.sev + it.device + it.text }
     }
 
+    // ---- SSH authorized_keys monitor (Bridge-backed) ----
+    var sshKeysFeedback by mutableStateOf(
+        "SSH key audit not run yet — set a baseline first, then Audit")
+    fun runSshKeyAudit(): String {
+        val out = enqueueRemedy(
+            "command -v sshkeys-watch >/dev/null 2>&1 && sshkeys-watch || " +
+            "echo 'PENDING sshkeys-watch not installed — unzip sshkeys-watch zip in ~/downloads, run install.sh, retry'",
+            "SSH key audit") { output, _ -> sshKeysFeedback = output.ifBlank { "no output" } }
+        sshKeysFeedback = out
+        return out
+    }
+    fun runSshKeyBaseline(): String {
+        val out = enqueueRemedy(
+            "command -v sshkeys-watch >/dev/null 2>&1 && sshkeys-watch baseline || " +
+            "echo 'PENDING sshkeys-watch not installed'",
+            "SSH key baseline") { output, _ -> sshKeysFeedback = output.ifBlank { "no output" } }
+        sshKeysFeedback = out
+        return out
+    }
+
     fun runShellScan(): String {
         if (shellRunning) return "Shell-listener scan already running"
         shellRunning = true; shellFeedback = "SHELL-LISTENER scanning 3 devices…"
