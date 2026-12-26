@@ -214,6 +214,27 @@ object CyberdeckLogic {
         }
     }
 
+    /** Hex of up to [max] bytes starting at [start]. Captures payload so a
+     *  packet can be read in full (own captures); empty if out of range. */
+    private fun hexDump(b: ByteArray, start: Int, max: Int): String {
+        if (start < 0 || start >= b.size) return ""
+        val end = minOf(b.size, start + max)
+        val sb = StringBuilder((end - start) * 2)
+        for (i in start until end) sb.append("%02x".format(b[i].toInt() and 0xFF))
+        return sb.toString()
+    }
+
+    /** Readable dump of a capture for handing to an AI to spot anomalies.
+     *  Includes decoded header + captured payload hex per packet. */
+    fun aiExport(events: List<PacketEvent>, max: Int = 150): String =
+        "SecMon packet capture — ${events.size} packets (last ${minOf(max, events.size)} shown).\n" +
+        "Payload hex = captured bytes; TLS/HTTPS payloads are encrypted (opaque). " +
+        "Flag anything abnormal: unexpected destinations, plaintext secrets, odd ports, beaconing.\n\n" +
+        events.takeLast(max).joinToString("\n") { e ->
+            "#${e.seq} ${e.proto}/${e.type} ${e.summary}" +
+            (if (e.hex.isNotBlank()) "\n   hex: ${e.hex}" else "")
+        }
+
     private fun decodeIpv4(seq: Int, tsMs: Long, pkt: ByteArray,
                            off: Int): PacketEvent {
         if (pkt.size < off + 20) return PacketEvent(seq, tsMs, "RX", "ip",
@@ -226,7 +247,7 @@ object CyberdeckLogic {
         return when (protoNum) {
             1 -> PacketEvent(seq, tsMs, "RX", "icmp",
                 "type ${if (pkt.size > l4) pkt[l4].toInt() and 0xFF else -1}",
-                "$src -> $dst ${total}B", "ICMP header only", "", src)
+                "$src -> $dst ${total}B", "ICMP", hexDump(pkt, l4, 128), src)
             6, 17 -> {
                 if (pkt.size < l4 + 4) return PacketEvent(seq, tsMs, "RX",
                     if (protoNum == 6) "tcp" else "udp", "short L4",
@@ -241,14 +262,18 @@ object CyberdeckLogic {
                         .filter { f and it.first != 0 }
                         .joinToString(",") { it.second }
                 } else ""
-                val payload = maxOf(0, total - ihl -
-                    if (protoNum == 6 && pkt.size >= l4 + 13)
-                        ((pkt[l4 + 12].toInt() and 0xF0) shr 4) * 4 else 8)
+                val l4hdr = if (protoNum == 6 && pkt.size >= l4 + 13)
+                    ((pkt[l4 + 12].toInt() and 0xF0) shr 4) * 4 else 8
+                val payload = maxOf(0, total - ihl - l4hdr)
+                val payHex = hexDump(pkt, l4 + l4hdr, 384)
+                val shown = payHex.length / 2
                 PacketEvent(seq, tsMs, "RX", proto,
                     (if (protoNum == 6) "TCP" else "UDP") +
                         if (flags.isNotBlank()) " $flags" else "",
-                    "$src:$sport -> $dst:$dport ${total}B payload=${payload}B (not decoded)",
-                    "headers/metadata only — payload never decoded", "", src)
+                    "$src:$sport -> $dst:$dport ${total}B payload=${payload}B",
+                    if (payload > 0) "payload ${payload}B — first ${shown}B captured below (TLS/HTTPS = encrypted, plaintext readable)"
+                    else "no payload (control packet)",
+                    payHex, src)
             }
             else -> PacketEvent(seq, tsMs, "RX", "ip", "proto $protoNum",
                 "$src -> $dst ${total}B", "", "", src)

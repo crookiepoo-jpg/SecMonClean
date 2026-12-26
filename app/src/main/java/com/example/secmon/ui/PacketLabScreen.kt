@@ -86,6 +86,9 @@ fun PacketLabView(state: AppState) {
             BigButton("Export JSON/CSV", { state.packetExport() }, Modifier.weight(1f))
             BigButton("Clear", { state.packetClear(); selected = null }, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(6.dp))
+        CopyChip("🧠 Copy capture for AI",
+            com.example.secmon.core.CyberdeckLogic.aiExport(state.packetEvents))
 
         // ============ TIMELINE ============
         SectionTitle("Filters — Wireshark chips")
@@ -164,8 +167,10 @@ fun PacketLabView(state: AppState) {
                             fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text(com.example.secmon.core.CyberdeckLogic.interpret(e),
                             color = Mx.Phosphor, fontSize = 11.sp)
-                        if (e.hex.isNotBlank())
-                            Text("hex ${e.hex}", color = Mx.Amber, fontSize = 10.sp)
+                        if (e.hex.isNotBlank()) {
+                            Text("hex  ${e.hex}", color = Mx.Amber, fontSize = 10.sp)
+                            Text("text ${asciiOf(e.hex)}", color = Mx.Cyan, fontSize = 10.sp)
+                        }
                         if (e.address.isNotBlank())
                             Text("address ${e.address}", color = Mx.Dim, fontSize = 11.sp)
                     }
@@ -184,4 +189,17 @@ fun PacketLabView(state: AppState) {
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/** Render captured payload hex as printable ASCII (. for non-printable), so
+ *  plaintext (HTTP/DNS/etc.) is readable at a glance. */
+private fun asciiOf(hex: String): String {
+    val sb = StringBuilder(hex.length / 2)
+    var i = 0
+    while (i + 1 < hex.length) {
+        val c = hex.substring(i, i + 2).toIntOrNull(16) ?: 0
+        sb.append(if (c in 32..126) c.toChar() else '.')
+        i += 2
+    }
+    return sb.toString()
 }
