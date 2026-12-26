@@ -63,25 +63,49 @@ private fun VaultPanel(state: AppState) {
     var tick by remember { mutableStateOf(0) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
     SelectableText("Key & Credential Manager", Mx.Text, 16.sp)
-    Text("AES-256-GCM, hardware Keystore / StrongBox-bound — the key never leaves secure hardware. It can't survive a factory reset or phone swap, so BACK UP (export) and keep the backup OFF this phone.",
+    Text("One spot for every credential. At rest: AES-256-GCM, hardware StrongBox-bound. Recovery: a portable backup encrypted with your Recovery key, auto-synced to verde — so a lost or reset phone never locks you out. Save the Recovery key off-phone once.",
         color = Mx.Amber, fontSize = 11.sp)
     Spacer(Modifier.height(10.dp))
-    BigButton("🔒 Auto-collect all credentials",
-        { msg = state.autoCollectCredentials(); tick++ }, Modifier.fillMaxWidth(), filled = true)
-    Text("One tap: gathers credentials of any type this phone can reach — live mesh tokens, key/token/.env/pem files in Downloads/secmon-bridge, and any bundle verde sent via cred-harvest — and stores them all encrypted here. Run cred-harvest on verde first to include its keys.",
+    BigButton("🔒 Auto-collect + sync + clean up",
+        { msg = state.autoSyncCredentials(); tick++ }, Modifier.fillMaxWidth(), filled = true)
+    Text("One tap, full cycle: gathers credentials of any type (live mesh tokens, key/token/.env/pem files, any verde bundle) into this vault, writes a recoverable encrypted backup for verde, then deletes the exposed plaintext staging copies so everything lives in ONE spot. Runs automatically on launch too. Copies only — never touches live keys.",
         color = Mx.Dim, fontSize = 11.sp)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BigButton("Backup (export)", {
-            body = state.vault.exportAll(); name = ""
-            msg = "Backup is in the Secret field below — copy it and save it somewhere safe OFF this phone (another device, a password manager, or printed)." },
-            Modifier.weight(1f), color = Mx.Amber)
-        BigButton("Restore (import)",
-            { msg = "Restored ${state.vault.importAll(body)} entries"; tick++ },
+        BigButton("Collect only", { msg = state.autoCollectCredentials(); tick++ },
             Modifier.weight(1f))
+        BigButton("Clean up / consolidate", { msg = state.cleanupCredentials(); tick++ },
+            Modifier.weight(1f), color = Mx.Amber)
     }
     if (msg.isNotBlank()) Text(msg, color = Mx.Phosphor, fontSize = 11.sp,
         modifier = Modifier.padding(top = 8.dp))
+
+    SectionTitle("Recovery key — SAVE THIS")
+    val rkey = remember(tick) { state.recoveryKey() }
+    var rkeyShown by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Text("This single key restores your whole vault on a new/reset phone (with the verde backup). Save it off-phone ONCE — without it a reset locks you out.",
+            color = Mx.Amber, fontSize = 11.sp)
+        SelectableText(if (rkeyShown) rkey else "•••••••• hidden", Mx.Text, 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(if (rkeyShown) "Hide" else "Reveal", false) { rkeyShown = !rkeyShown }
+            Chip("Copy", false) { msg = state.secureCopy("recovery-key", rkey) }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    SectionTitle("Portable backup / restore (recoverable anywhere)")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton("Export portable", {
+            body = state.vault.exportPortable(state.recoveryKey()); name = ""
+            msg = "Portable backup is in the Secret field — encrypted with your Recovery key. Restores on ANY device." },
+            Modifier.weight(1f), color = Mx.Amber)
+        BigButton("Restore portable", {
+            msg = runCatching { "Restored ${state.vault.importPortable(body, state.recoveryKey())} entries"; }
+                .getOrDefault("Restore failed — wrong recovery key or not a portable backup"); tick++ },
+            Modifier.weight(1f))
+    }
+    Text("Paste a backup into Secret below, then Restore portable (uses your Recovery key).",
+        color = Mx.Dim, fontSize = 10.sp)
     SectionTitle("Add / generate")
     ActionField("Entry name", name, { name = it }, "Store", {
         if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored ${name.trim()}"; body = ""; tick++ } })

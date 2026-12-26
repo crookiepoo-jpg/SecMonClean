@@ -79,4 +79,34 @@ class Vault(ctx: Context) {
         }
         return n
     }
+
+    // ---- Portable, device-independent backup (passphrase / recovery key) ----
+    // The normal export is bound to this phone's hardware key and CANNOT be
+    // restored elsewhere. Portable export re-encrypts the DECRYPTED entries under
+    // a passphrase (PBKDF2 + AES-256-GCM) so a lost/reset/swapped phone can be
+    // recovered on any device. This is the anti-lockout path.
+    private fun pbk(pass: String, salt: ByteArray): SecretKey {
+        val spec = javax.crypto.spec.PBEKeySpec(pass.toCharArray(), salt, 120_000, 256)
+        val f = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return javax.crypto.spec.SecretKeySpec(f.generateSecret(spec).encoded, "AES")
+    }
+    fun exportPortable(passphrase: String): String {
+        val plain = list().joinToString("\n") { n -> n + "\t" + (get(n) ?: "") }
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(Cipher.ENCRYPT_MODE, pbk(passphrase, salt)) }
+        val blob = "SMV1".toByteArray() + salt + cipher.iv + cipher.doFinal(plain.toByteArray())
+        return Base64.encodeToString(blob, Base64.NO_WRAP)
+    }
+    fun importPortable(data: String, passphrase: String): Int {
+        val blob = Base64.decode(data.trim(), Base64.NO_WRAP)
+        require(blob.size > 32 && String(blob.copyOfRange(0, 4)) == "SMV1") { "not a portable backup" }
+        val salt = blob.copyOfRange(4, 20); val iv = blob.copyOfRange(20, 32)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, pbk(passphrase, salt), GCMParameterSpec(128, iv))
+        val plain = String(cipher.doFinal(blob.copyOfRange(32, blob.size)))
+        var n = 0
+        plain.lines().forEach { val i = it.indexOf('\t'); if (i > 0) { put(it.take(i), it.substring(i + 1)); n++ } }
+        return n
+    }
 }

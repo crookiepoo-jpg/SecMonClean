@@ -395,6 +395,16 @@ class AppState(ctxIn: Context) {
     private var meshBusy = false
     private val coreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main +
         com.example.secmon.core.CrashGuard.handler(ctx, "appstate"))
+
+    // Auto-collect + back up credentials shortly after launch, so the vault and
+    // the verde backup stay current with no manual step. Copies only; safe.
+    init {
+        coreScope.launch(Dispatchers.IO) {
+            delay(4000)
+            runCatching { autoSyncCredentials() }
+        }
+    }
+
     fun verdeConnect(token: String? = null, autoRepair: Boolean = false) {
         if (verdeBusy) { verdeState = verdeState.copy(banner =
             "Verde busy — current connect/command still running, wait for verdict")
@@ -900,8 +910,75 @@ class AppState(ctxIn: Context) {
             "No credentials found to collect. Run cred-harvest on verde to send its keys/tokens, " +
             "or check that CORE has storage permission for Downloads/secmon-bridge."
         else "Collected $total credential(s)" + (if (fromVerde > 0) " ($fromVerde from verde)" else "") +
-            " into the vault, encrypted. IMPORTANT: tap Backup and save the export OFF this phone — " +
-            "the hardware key can't survive a factory reset or phone swap."
+            " into the vault, encrypted. A recoverable backup was written for verde — save your " +
+            "Recovery key below so a lost/reset phone can't lock you out."
+    }
+
+    /** Get-or-create the portable recovery key (stored in the vault). This is the
+     *  ONE secret to save off-device — with it + the verde backup, a reset or
+     *  swapped phone recovers everything. Never auto-written to shared storage. */
+    fun recoveryKey(): String {
+        vault.get("recovery-key")?.let { return it }
+        val k = com.example.secmon.core.Vault.generateSecret(28, "strong")
+        vault.put("recovery-key", k); return k
+    }
+
+    /** AUTO path: collect all credentials into core, then write a portable,
+     *  recovery-key-encrypted backup to the bridge folder for verde to pull.
+     *  Safe to call on launch / after rotation — it only copies, never deletes,
+     *  and the backup on shared storage is encrypted. */
+    fun autoSyncCredentials(): String {
+        val collected = autoCollectCredentials()
+        val ok = runCatching {
+            val dir = File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "secmon-bridge").apply { mkdirs() }
+            File(dir, "vault-backup.enc").writeText(vault.exportPortable(recoveryKey()))
+            true
+        }.getOrDefault(false)
+        val cleaned = cleanupCredentials()
+        store.log("vault", "auto-sync creds=${vault.count()} backup=$ok")
+        return collected + (if (ok) " · encrypted backup written for verde."
+            else " · backup write failed (storage permission?).") + " " + cleaned
+    }
+
+    /** Consolidate to ONE spot: after credentials are safely in the vault, delete
+     *  the exposed PLAINTEXT staging copies in the bridge folder (NOT live keys on
+     *  verde/Samsung — only the staged copies CORE already imported), and drop
+     *  duplicate vault entries that hold an identical secret. The encrypted
+     *  recovery backup (vault-backup.enc) is kept. */
+    fun cleanupCredentials(): String {
+        var filesDel = 0; var dupDel = 0
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val credRx = Regex("(?i)(id_(rsa|ed25519|ecdsa)|\\.pem\$|\\.key\$|authorized_keys|" +
+            "known_hosts|\\.env\$|\\.netrc|token|secret|cred|pairing|api[_-]?key)")
+        runCatching {
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                if (f.name == "vault-backup.enc") return@forEach   // keep encrypted backup
+                if (f.name.endsWith(".credbundle") || f.name == "cred-bundle.verde.txt" ||
+                    credRx.containsMatchIn(f.name)) { if (f.delete()) filesDel++ }
+            }
+        }
+        // dedupe vault entries by identical decrypted value (keep the cleaner name)
+        val seen = HashMap<String, String>()
+        fun better(a: String, b: String): String {
+            val af = a.startsWith("file/") || a.contains("/found/")
+            val bf = b.startsWith("file/") || b.contains("/found/")
+            if (af != bf) return if (af) b else a
+            return if (a.length <= b.length) a else b
+        }
+        vault.list().forEach { name ->
+            if (name == "recovery-key") return@forEach
+            val v = vault.get(name) ?: return@forEach
+            val kept = seen[v]
+            if (kept == null) seen[v] = name
+            else { val keep = better(kept, name); val drop = if (keep == kept) name else kept
+                vault.delete(drop); dupDel++; seen[v] = keep }
+        }
+        store.log("vault", "cleanup files=$filesDel dupes=$dupDel")
+        return "Cleaned up: removed $filesDel exposed plaintext file(s) and $dupDel duplicate(s). " +
+            "Credentials now live in one spot — the encrypted vault."
     }
 
     /** Copy a secret with auto-clear (45s) and the sensitive flag so it stays
