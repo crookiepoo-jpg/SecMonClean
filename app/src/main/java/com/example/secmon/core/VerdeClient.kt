@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Verde node client, merged into CORE. Node endpoints preserved:
  *  /health /api/login /status
- *  /security/events|ack|intrusion|lockdown|allowlist
+ *  /security/events|ack|intrusion|allowlist
  *  /power/status|optimize|rollback /update/status
  *  v4.0.20: verde cam removed — the /camera endpoints are 410 Gone on the node;
  *  DVR is the camera source, verde is server/node only.
@@ -152,7 +152,7 @@ class VerdeClient(ctx: Context) {
                         .put("device_id", store.deviceId).toString())
                 if (login.code != 200 || login.cookie == null) {
                     lastErr = "login HTTP ${login.code} ${login.body.take(80)}"
-                    if (login.body.contains("wrong_token") || login.body.contains("lockdown")) break
+                    if (login.body.contains("wrong_token")) break
                     continue
                 }
                 cookie = login.cookie; base = b; store.save(token)

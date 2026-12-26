@@ -46,6 +46,7 @@ fun PanelHost(state: AppState) {
             "persist" -> PersistPanel(state)
             "device" -> DeviceIntegrity(state)
             "away" -> AwayPosture(state)
+            "verdelock" -> VerdeLockdown(state)
             "gateway" -> GatewayWatch(state)
             "tls" -> TlsCerts(state)
             "redirect" -> RedirectCheck(state)
@@ -582,6 +583,83 @@ private fun DeviceIntegrity(state: AppState) {
         CopyChip("Copy report", "DEVICE INTEGRITY " + rep.verdict + "\n" +
             rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
     }
+}
+
+/** Verde physical lockdown — the new secure system (replaces the old
+ *  /security/lockdown toggle). Goal: if someone picks verde up while Cody is
+ *  out, it's useless to them, and he's alerted. Tunnel-only sshd + key-only +
+ *  Android device hardening + tamper sentinel. */
+@Composable
+private fun VerdeLockdown(state: AppState) {
+    val ctx = LocalContext.current
+    val verde = com.example.secmon.core.MeshGuardLogic.DEVICES.firstOrNull { it.id == "verde" }
+    val tail = verde?.tail ?: "100.86.112.88"
+    var reach by remember { mutableStateOf<Boolean?>(null) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        reach = null
+        reach = withContext(Dispatchers.IO) {
+            runCatching { java.net.Socket().use {
+                it.connect(java.net.InetSocketAddress(tail, 8022), 600); true } }
+                .getOrDefault(false)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Verde physical lockdown", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("The new secure model (the old lockdown toggle is gone). Goal: if verde is picked up or plugged into a hostile network while you're away, it's useless to anyone but you — reachable only through your tailnet, key-only, and it alerts you if it's touched.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+
+    Card(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(when (reach) { true -> Mx.Phosphor; false -> Mx.Bad; else -> Mx.Dim })
+            Spacer(Modifier.width(10.dp))
+            Text(when (reach) {
+                true -> "verde reachable over tailnet ($tail)"
+                false -> "verde NOT reachable over tailnet"
+                else -> "checking verde…" },
+                color = when (reach) { true -> Mx.Phosphor; false -> Mx.Bad; else -> Mx.Cyan },
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+
+    SectionTitle("1 · Software lockdown (run on verde)")
+    Card(Modifier.fillMaxWidth()) {
+        SelectableText("In Termux on verde, add your Samsung CORE public key to ~/.ssh/authorized_keys FIRST, then run the lockdown script. It binds sshd to the tailnet ONLY (not the LAN, not any hostile network), makes it key-only, holds a wake-lock, and starts a tamper sentinel (power-unplug / reboot / new-login alerts).", Mx.Dim, 11.sp)
+        Spacer(Modifier.height(6.dp))
+        CopyChip("Copy arm command", "bash verde-lockdown.sh $tail")
+    }
+    Spacer(Modifier.height(8.dp))
+
+    SectionTitle("2 · Physical lockdown (verde's Android settings)")
+    Card(Modifier.fillMaxWidth()) {
+        listOf(
+            "Screen lock: strong PIN/password (not pattern), auto-lock immediately",
+            "Turn OFF Smart Lock (trusted places/devices/face) — those bypass the lock",
+            "Encryption ON (default on modern Android) — confirm in Security",
+            "Developer options: USB debugging OFF, Wireless debugging OFF",
+            "USB: 'No data transfer' default; disable file access while locked",
+            "Lock screen: hide sensitive notifications; no quick-settings while locked",
+            "Bootloader LOCKED (OEM unlocking OFF) so it can't be reflashed",
+            "Find My Device ON — so you can remote-lock or wipe if it's taken",
+        ).forEach { Text("• $it", color = Mx.Dim, fontSize = 11.sp,
+            modifier = Modifier.padding(vertical = 1.dp)) }
+        Spacer(Modifier.height(6.dp))
+        Chip("Open verde-side steps need the device", false) {}
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Re-check tunnel", false) { scanNo++ }
+        CopyChip("Copy full checklist",
+            "VERDE PHYSICAL LOCKDOWN\n1) bash verde-lockdown.sh $tail (sshd tailnet-only, key-only, sentinel)\n" +
+            "2) Strong PIN/password, immediate auto-lock\n3) Smart Lock OFF\n4) Encryption ON\n" +
+            "5) USB + wireless debugging OFF\n6) USB no-data-while-locked\n7) Hide lockscreen notifications\n" +
+            "8) Bootloader LOCKED / OEM unlock OFF\n9) Find My Device ON")
+    }
+    Spacer(Modifier.height(16.dp))
 }
 
 /** Away / hostile-network posture — tunnel status + hardening when off-LAN. */

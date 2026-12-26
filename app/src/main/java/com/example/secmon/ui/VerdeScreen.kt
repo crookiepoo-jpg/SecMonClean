@@ -174,8 +174,7 @@ fun VerdeScreen(state: AppState) {
                     // security quick line
                     val sec = s?.optJSONObject("security")
                     if (sec != null) KV("security",
-                        "unacked ${sec.optInt("unacked", 0)} · lockdown " +
-                        (if (sec.optBoolean("lockdown", false)) "ON" else "off") +
+                        "unacked ${sec.optInt("unacked", 0)}" +
                         " · intrusion " + (if (sec.optBoolean("intrusion_enabled", true)) "on" else "OFF") +
                         " · tv-adb " + (if (sec.optBoolean("tv_adb_open", false)) "OPEN" else "closed"))
                     // network / activity
@@ -211,7 +210,6 @@ fun VerdeScreen(state: AppState) {
                 Card(Modifier.fillMaxWidth()) {
                     KV("unacked", ev?.optInt("unacked", -1)?.toString() ?: "?")
                     KV("intrusion alerts", ev?.optBoolean("intrusion_enabled", true)?.toString() ?: "?")
-                    KV("lockdown", ev?.optBoolean("lockdown", false)?.toString() ?: "?")
                     val arr = ev?.optJSONArray("events")
                     if (arr == null || arr.length() == 0)
                         Text("No events loaded — Connect + Refresh.", color = Mx.Dim, fontSize = 12.sp)
@@ -236,15 +234,11 @@ fun VerdeScreen(state: AppState) {
                     }, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
-                BigButton(if (confirmAction == "lockdown") "TAP AGAIN TO CONFIRM LOCKDOWN TOGGLE"
-                    else "LOCKDOWN toggle", {
-                    if (confirmAction == "lockdown") { confirmAction = null
-                        val on = !(ev?.optBoolean("lockdown", false) ?: false)
-                        state.verdeCommand("LOCKDOWN ${if (on) "ON" else "OFF"}",
-                            "/security/lockdown", JSONObject().put("on", on).toString(),
-                            tokenHeader = true)
-                    } else confirmAction = "lockdown"
-                }, Modifier.fillMaxWidth(), color = Mx.Bad)
+                BigButton("VERDE LOCKDOWN (physical)", { state.panel = "verdelock" },
+                    Modifier.fillMaxWidth(), color = Mx.Bad)
+                Text("New tunnel-based physical lockdown (replaces the old toggle): " +
+                    "sshd bound to tailnet only, key-only, tamper/login sentinel.",
+                    color = Mx.Dim, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(16.dp))
