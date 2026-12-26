@@ -111,7 +111,10 @@ object GeoMemory {
         save(ctx, m)
     }
 
-    fun fix(ctx: Context, key: String): GeoFix? = Locator.estimate(load(ctx)[key] ?: return null)
+    fun fix(ctx: Context, key: String): GeoFix? {
+        val obs = load(ctx)[key] ?: return null
+        return Locator.estimate(obs)
+    }
 
     fun obsCount(ctx: Context, key: String): Int = load(ctx)[key]?.size ?: 0
 
