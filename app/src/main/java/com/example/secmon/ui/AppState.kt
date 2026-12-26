@@ -747,6 +747,44 @@ class AppState(ctxIn: Context) {
         (flags + fused).distinctBy { it.sev + it.device + it.text }
     }
 
+    // ---- Key & Credential Manager: import live creds + secure clipboard ----
+    /** Rescue the credentials CORE already holds into the hardened vault, so a
+     *  factory reset / lost phone doesn't wipe them out. */
+    fun importMeshCredentials(): String {
+        var n = 0; val added = mutableListOf<String>()
+        fun save(name: String, secret: String?) {
+            if (!secret.isNullOrBlank() && secret != "null") {
+                vault.put(name, secret); n++; added += name }
+        }
+        save("mesh-bridge-node-token", runCatching { store.token() }.getOrNull())
+        save("mesh-companion-mcp-token",
+            runCatching { com.example.secmon.core.CompanionStore.token(appCtx) }.getOrNull())
+        if (store.tvEndpoint.isNotBlank()) save("mesh-tv-endpoint", store.tvEndpoint)
+        return if (n == 0) "No live credentials found on this phone to import."
+        else "Imported $n live credential(s): ${added.joinToString(", ")}. " +
+            "IMPORTANT: tap Backup and save the export OFF this phone — the vault's " +
+            "hardware key cannot survive a factory reset or phone swap."
+    }
+
+    /** Copy a secret with auto-clear (45s) and the sensitive flag so it stays
+     *  out of clipboard history / previews (Android 13+). */
+    fun secureCopy(label: String, text: String): String {
+        val cm = appCtx.getSystemService(Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        val clip = android.content.ClipData.newPlainText(label, text)
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        cm.setPrimaryClip(clip)
+        coreScope.launch {
+            delay(45_000)
+            runCatching {
+                if (cm.primaryClip?.getItemAt(0)?.text?.toString() == text)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("", "")) }
+        }
+        return "Copied — clears in 45s, marked sensitive"
+    }
+
     // ---- SSH authorized_keys monitor (Bridge-backed) ----
     var sshKeysFeedback by mutableStateOf(
         "SSH key audit not run yet — set a baseline first, then Audit")
@@ -1335,7 +1373,14 @@ class AppState(ctxIn: Context) {
         if (!rotate && nowMs - autoConnectAt < 20_000 && autoConnectAt > 0)
             return "Auto-connect already in flight — waiting heartbeat 47821…"
         autoConnectAt = nowMs
-        if (rotate) store.rotateToken()
+        if (rotate) { store.rotateToken()
+            // Future-capture: a rotated token is auto-saved to the vault so it's
+            // never lost. Old value kept under a .prev name for one rotation.
+            runCatching {
+                vault.get("mesh-bridge-node-token")?.let {
+                    vault.put("mesh-bridge-node-token.prev", it) }
+                vault.put("mesh-bridge-node-token", store.token()) }
+        }
         if (!bridge.running) { bridge.start(); store.bridgeOn = true }
         val dir = File(Environment.getExternalStoragePublicDirectory(
             Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")

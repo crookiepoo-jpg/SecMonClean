@@ -52,40 +52,55 @@ private fun VaultPanel(state: AppState) {
     var body by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
-    Text("AES-256-GCM, Keystore-bound. New format vs old SecMon — export old Vault before installing over it. " +
-        "Key does not survive factory reset or phone transfer; export is the backup.",
-        color = Mx.Amber, fontSize = 12.sp)
+    var revealed by remember { mutableStateOf(setOf<String>()) }
+    SelectableText("Key & Credential Manager", Mx.Text, 16.sp)
+    Text("AES-256-GCM, hardware Keystore / StrongBox-bound — the key never leaves secure hardware. It can't survive a factory reset or phone swap, so BACK UP (export) and keep the backup OFF this phone.",
+        color = Mx.Amber, fontSize = 11.sp)
     Spacer(Modifier.height(10.dp))
+    BigButton("↓ Import my mesh credentials",
+        { msg = state.importMeshCredentials(); tick++ }, Modifier.fillMaxWidth(), filled = true)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton("Backup (export)", {
+            body = state.vault.exportAll(); name = ""
+            msg = "Backup is in the Secret field below — copy it and save it somewhere safe OFF this phone (another device, a password manager, or printed)." },
+            Modifier.weight(1f), color = Mx.Amber)
+        BigButton("Restore (import)",
+            { msg = "Restored ${state.vault.importAll(body)} entries"; tick++ },
+            Modifier.weight(1f))
+    }
+    if (msg.isNotBlank()) Text(msg, color = Mx.Phosphor, fontSize = 11.sp,
+        modifier = Modifier.padding(top = 8.dp))
+    SectionTitle("Add / generate")
     ActionField("Entry name", name, { name = it }, "Store", {
-            if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored $name"; tick++ }
-        })
-    Spacer(Modifier.height(8.dp))
-    Field("Content", body, { body = it }, singleLine = false)
+        if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored ${name.trim()}"; body = ""; tick++ } })
+    Spacer(Modifier.height(6.dp))
+    Field("Secret / content", body, { body = it }, singleLine = false)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CopyChip("Copy content", body)
-        Chip("Clear content", false) { body = "" }
+        Chip("Generate strong", false) { body = com.example.secmon.core.Vault.generateSecret(32, "strong") }
+        Chip("Generate hex key", false) { body = com.example.secmon.core.Vault.generateSecret(64, "hex") }
+        Chip("Clear", false) { body = "" }
     }
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigButton("Store", {
-            if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored $name"; tick++ }
-        }, Modifier.weight(1f))
-        BigButton("Export all", { body = state.vault.exportAll(); msg = "export in Content field — copy it somewhere safe" }, Modifier.weight(1f))
-    }
-    Spacer(Modifier.height(8.dp))
-    BigButton("Import from Content field", { msg = "imported ${state.vault.importAll(body)} entries"; tick++ }, Modifier.fillMaxWidth())
-    if (msg.isNotBlank()) Text(msg, color = Mx.Phosphor, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    SectionTitle("Entries")
+    Spacer(Modifier.height(6.dp))
+    BigButton("Store entry", {
+        if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored ${name.trim()}"; body = ""; tick++ } },
+        Modifier.fillMaxWidth(), filled = true)
+    SectionTitle("Entries (${state.vault.count()})")
     val entries = remember(tick) { state.vault.list() }
-    if (entries.isEmpty()) Text("Vault empty.", color = Mx.Dim, fontSize = 13.sp)
+    if (entries.isEmpty()) Text("Vault empty — tap 'Import my mesh credentials' to rescue your live tokens first.",
+        color = Mx.Dim, fontSize = 13.sp)
     entries.forEach { e ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            SelectableText(e, Mx.Text, 14.sp, modifier = Modifier.weight(1f))
-            CopyChip("Copy", state.vault.get(e) ?: "")
-            Spacer(Modifier.width(6.dp))
-            Chip("Open", false) { name = e; body = state.vault.get(e) ?: "(decrypt failed)" }
-            Spacer(Modifier.width(6.dp))
-            Chip("Delete", false) { state.vault.delete(e); tick++ }
+        val shown = e in revealed
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            SelectableText(e, Mx.Text, 14.sp)
+            SelectableText(if (shown) (state.vault.get(e) ?: "(decrypt failed)") else "•••••••• hidden",
+                Mx.Dim, 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(if (shown) "Hide" else "Reveal", false) {
+                    revealed = if (shown) revealed - e else revealed + e }
+                Chip("Copy", false) { msg = state.secureCopy(e, state.vault.get(e) ?: "") }
+                Chip("Delete", false) { state.vault.delete(e); revealed = revealed - e; tick++ }
+            }
         }
     }
 }

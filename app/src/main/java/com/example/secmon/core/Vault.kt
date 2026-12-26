@@ -22,12 +22,36 @@ class Vault(ctx: Context) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getEntry("secmon_clean_v1", null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(KeyGenParameterSpec.Builder("secmon_clean_v1",
+        // State of the art: try StrongBox (dedicated secure element / HSM) first,
+        // fall back to TEE-backed Keystore if the device has no StrongBox.
+        fun spec(strongBox: Boolean) = KeyGenParameterSpec.Builder("secmon_clean_v1",
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256).build())
-        return gen.generateKey()
+            .setKeySize(256)
+            .apply { if (strongBox && android.os.Build.VERSION.SDK_INT >= 28) setIsStrongBoxBacked(true) }
+            .build()
+        return runCatching { gen.init(spec(true)); gen.generateKey() }
+            .getOrElse { gen.init(spec(false)); gen.generateKey() }
+    }
+    fun has(name: String): Boolean =
+        File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_")).exists()
+    fun count(): Int = list().size
+
+    companion object {
+        /** Cryptographically strong secret generator (SecureRandom). */
+        fun generateSecret(len: Int = 32, kind: String = "strong"): String {
+            val set = when (kind) {
+                "hex" -> "0123456789abcdef"
+                "pin" -> "0123456789"
+                "alnum" -> "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+                else -> "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%^&*-_=+?"
+            }
+            val sr = java.security.SecureRandom()
+            val sb = StringBuilder(len)
+            repeat(len.coerceIn(4, 256)) { sb.append(set[sr.nextInt(set.length)]) }
+            return sb.toString()
+        }
     }
     fun put(name: String, text: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
