@@ -141,6 +141,7 @@ class AppState(ctxIn: Context) {
     // v3.7.1: global action banner (every tab) + toast — button outcome
     // is visible where Cody tapped, never only below the fold.
     var actionFeedback by mutableStateOf("")
+    var vaultRev by mutableStateOf(0)   // bumps when the vault changes async (picker import)
     /** Set by any screen to switch tabs, e.g. "exec" or "scan:contain". */
     var goTab by mutableStateOf<String?>(null)
     /** Link from another app or web page, waiting for a tap to confirm. */
@@ -925,6 +926,7 @@ class AppState(ctxIn: Context) {
             }
             if (text.isNullOrBlank()) { toast("⚠ Couldn't read that file"); return@launch }
             val n = importCredentialBundle(text)
+            vaultRev++
             toast(if (n > 0) "✓ Imported $n credential(s) — vault now has ${vault.count()}"
                   else "No credentials parsed from that file")
             actionFeedback = "Bundle import: $n credential(s) into the vault"

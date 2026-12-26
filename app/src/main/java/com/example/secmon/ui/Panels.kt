@@ -135,8 +135,8 @@ private fun VaultPanel(state: AppState) {
     BigButton("Store entry", {
         if (name.isNotBlank()) { state.vault.put(name.trim(), body); msg = "stored ${name.trim()}"; body = ""; tick++ } },
         Modifier.fillMaxWidth(), filled = true)
-    SectionTitle("Entries (${state.vault.count()})")
-    val entries = remember(tick) { state.vault.list() }
+    SectionTitle("Entries (${state.vault.count().also { state.vaultRev }})")
+    val entries = remember(tick, state.vaultRev) { state.vault.list() }
     if (entries.isEmpty()) Text("Vault empty — tap 'Auto-collect all credentials' to pull in your tokens, keys and any verde bundle.",
         color = Mx.Dim, fontSize = 13.sp)
     entries.forEach { e ->
