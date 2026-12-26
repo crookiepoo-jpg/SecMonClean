@@ -66,8 +66,10 @@ private fun VaultPanel(state: AppState) {
     Text("AES-256-GCM, hardware Keystore / StrongBox-bound — the key never leaves secure hardware. It can't survive a factory reset or phone swap, so BACK UP (export) and keep the backup OFF this phone.",
         color = Mx.Amber, fontSize = 11.sp)
     Spacer(Modifier.height(10.dp))
-    BigButton("↓ Import my mesh credentials",
-        { msg = state.importMeshCredentials(); tick++ }, Modifier.fillMaxWidth(), filled = true)
+    BigButton("🔒 Auto-collect all credentials",
+        { msg = state.autoCollectCredentials(); tick++ }, Modifier.fillMaxWidth(), filled = true)
+    Text("One tap: gathers credentials of any type this phone can reach — live mesh tokens, key/token/.env/pem files in Downloads/secmon-bridge, and any bundle verde sent via cred-harvest — and stores them all encrypted here. Run cred-harvest on verde first to include its keys.",
+        color = Mx.Dim, fontSize = 11.sp)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Backup (export)", {
@@ -96,7 +98,7 @@ private fun VaultPanel(state: AppState) {
         Modifier.fillMaxWidth(), filled = true)
     SectionTitle("Entries (${state.vault.count()})")
     val entries = remember(tick) { state.vault.list() }
-    if (entries.isEmpty()) Text("Vault empty — tap 'Import my mesh credentials' to rescue your live tokens first.",
+    if (entries.isEmpty()) Text("Vault empty — tap 'Auto-collect all credentials' to pull in your tokens, keys and any verde bundle.",
         color = Mx.Dim, fontSize = 13.sp)
     entries.forEach { e ->
         val shown = e in revealed

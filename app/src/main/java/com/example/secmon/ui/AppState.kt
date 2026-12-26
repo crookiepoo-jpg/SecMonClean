@@ -844,23 +844,64 @@ class AppState(ctxIn: Context) {
         (flags + fused).distinctBy { it.sev + it.device + it.text }
     }
 
-    // ---- Key & Credential Manager: import live creds + secure clipboard ----
-    /** Rescue the credentials CORE already holds into the hardened vault, so a
-     *  factory reset / lost phone doesn't wipe them out. */
-    fun importMeshCredentials(): String {
-        var n = 0; val added = mutableListOf<String>()
+    // ---- Key & Credential Manager: one unified auto-collect into the vault ----
+    /** Parse a plaintext credential bundle (name=base64value lines, as written
+     *  by verde's cred-harvest) and store each decoded secret in the vault
+     *  under verde/<name>. Base64 keeps multi-line keys on one line. */
+    fun importCredentialBundle(text: String): Int {
+        var n = 0
+        text.lines().forEach { raw ->
+            val t = raw.trim()
+            if (t.isBlank() || t.startsWith("#")) return@forEach
+            val i = t.indexOf('=')
+            if (i <= 0) return@forEach
+            val k = t.take(i).trim().replace(Regex("[^A-Za-z0-9._/-]"), "_")
+            val v = runCatching {
+                String(android.util.Base64.decode(t.substring(i + 1).trim(), android.util.Base64.DEFAULT))
+            }.getOrNull()
+            if (k.isNotBlank() && !v.isNullOrBlank()) { vault.put("verde/$k", v); n++ }
+        }
+        return n
+    }
+
+    /** ONE operation: collect credentials of any type the phone can reach — live
+     *  mesh tokens, credential-type files in the shared bridge folder, and any
+     *  bundle verde sent via cred-harvest — and store them all encrypted in the
+     *  vault. Scoped to your own devices' own files; nothing leaves the phone. */
+    fun autoCollectCredentials(): String {
+        var n = 0; var fromVerde = 0; val added = mutableListOf<String>()
         fun save(name: String, secret: String?) {
             if (!secret.isNullOrBlank() && secret != "null") {
                 vault.put(name, secret); n++; added += name }
         }
+        // 1. Live mesh tokens CORE already holds
         save("mesh-bridge-node-token", runCatching { store.token() }.getOrNull())
         save("mesh-companion-mcp-token",
             runCatching { com.example.secmon.core.CompanionStore.token(appCtx) }.getOrNull())
         if (store.tvEndpoint.isNotBlank()) save("mesh-tv-endpoint", store.tvEndpoint)
-        return if (n == 0) "No live credentials found on this phone to import."
-        else "Imported $n live credential(s): ${added.joinToString(", ")}. " +
-            "IMPORTANT: tap Backup and save the export OFF this phone — the vault's " +
-            "hardware key cannot survive a factory reset or phone swap."
+        // 2. Credential-type files in the shared bridge folder (this phone + verde drops)
+        val dir = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "secmon-bridge")
+        val credRx = Regex("(?i)(id_(rsa|ed25519|ecdsa)|\\.pem\$|\\.key\$|authorized_keys|" +
+            "known_hosts|\\.env\$|\\.netrc|token|secret|cred|pairing|api[_-]?key)")
+        runCatching {
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                if (f.name.endsWith(".credbundle") || f.name == "cred-bundle.verde.txt") {
+                    fromVerde += importCredentialBundle(runCatching { f.readText() }.getOrDefault(""))
+                    return@forEach
+                }
+                if (credRx.containsMatchIn(f.name))
+                    save("file/${f.name}", runCatching { f.readText() }.getOrNull())
+            }
+        }
+        val total = n + fromVerde
+        return if (total == 0)
+            "No credentials found to collect. Run cred-harvest on verde to send its keys/tokens, " +
+            "or check that CORE has storage permission for Downloads/secmon-bridge."
+        else "Collected $total credential(s)" + (if (fromVerde > 0) " ($fromVerde from verde)" else "") +
+            " into the vault, encrypted. IMPORTANT: tap Backup and save the export OFF this phone — " +
+            "the hardware key can't survive a factory reset or phone swap."
     }
 
     /** Copy a secret with auto-clear (45s) and the sensitive flag so it stays
