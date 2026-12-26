@@ -50,7 +50,7 @@ class PureLogicTest {
         assertNull(PacketLabLogic.readCapped(ByteArray(0).inputStream()))
     }
     @Test fun repairJobsUseReservedLaneOnce() {
-        listOf("Mesh contain", "Node repair (manual)", "Status widget repair")
+        listOf("Repair", "Status widget repair", "Bridge proof")
             .forEach { assertTrue(it, HelperLogic.isUrgent(it)) }
         assertFalse(HelperLogic.isUrgent("Cyberdeck capture"))
         assertFalse(StatusLogic.REPAIR_CMD.contains("||"))
