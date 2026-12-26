@@ -117,8 +117,16 @@ object AppAnalyzer {
             checks += AppCheck("Exported components", CheckStatus.INFO,
                 "too large to enumerate (very big app)")
         else {
-            val exported = listOf(compInfo.activities, compInfo.services, compInfo.receivers, compInfo.providers)
-                .sumOf { arr -> arr?.count { it.exported } ?: 0 }
+            // Explicit ComponentInfo typing — a mixed listOf(activities, services,
+            // ...) makes Kotlin infer Object as the element type, and reading
+            // .exported off Object produces bytecode ART rejects (VerifyError —
+            // this was the real Deep Analyze failure). Same fix as Apk.kt.
+            val parts: List<android.content.pm.ComponentInfo> =
+                compInfo.activities.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                compInfo.services.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                compInfo.receivers.orEmpty().toList<android.content.pm.ComponentInfo>() +
+                compInfo.providers.orEmpty().toList<android.content.pm.ComponentInfo>()
+            val exported = parts.count { it.exported }
             checks += AppCheck("Exported components",
                 if (exported >= 8) CheckStatus.WARN else if (exported == 0) CheckStatus.OK else CheckStatus.INFO,
                 "$exported exported (attack surface)")
