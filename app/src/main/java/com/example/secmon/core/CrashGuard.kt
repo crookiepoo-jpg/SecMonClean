@@ -57,6 +57,14 @@ object CrashGuard {
             f.writeText(CrashLogic.cap(old + entry))
             lastFile(ctx).writeText(CrashLogic.headline(where, t) + "\n")
         }
+        // Mirror the FULL entry to the shared bridge folder so a crash can be
+        // read from Termux without adb: ~/storage/downloads/secmon-bridge/last_crash.txt
+        runCatching {
+            val ext = File(android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS), "secmon-bridge").apply { mkdirs() }
+            File(ext, "last_crash.txt").writeText(
+                CrashLogic.format(where, t, System.currentTimeMillis()))
+        }
     }
 
     fun lastCrash(ctx: Context): String = runCatching {

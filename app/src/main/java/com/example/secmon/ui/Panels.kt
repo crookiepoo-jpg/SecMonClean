@@ -170,29 +170,32 @@ private fun ApkPanel(state: AppState) {
     ActionField("Search apps", query, { query = it }, "Search", { msg = "${apps.count { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }} matching apps" }, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
     Text(msg, color = Mx.Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
     val list = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
-    LazyColumn(Modifier.height(520.dp)) {
-        items(list, key = { it.pkg }) { app ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                SelectableText(app.label, Mx.Text, 15.sp)
-                SelectableText(app.pkg, Mx.Dim, 11.sp)
-                SelectableText(app.detail, Mx.Dim, 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CopyChip("Copy package", app.pkg)
-                    CopyChip("Copy details", "${app.label}\n${app.pkg}\n${app.detail}")
-                }
-                Spacer(Modifier.height(6.dp))
-                Chip("⚡ Deep analyze", false) { selected = app }
-                Spacer(Modifier.height(4.dp))
-                Chip("Run jadx via Bridge", false) {
-                    msg = state.enqueueRemedy(
-                        "mkdir -p ~/jadx-out && jadx -d ~/jadx-out/${app.pkg} '${app.apkPath}' 2>&1 | tail -20",
-                        "jadx ${app.pkg}") +
-                        " — DONE/FAILED verdict + ISSUES when finished"
-                    state.store.log("apk", "jadx ${app.pkg}")
-                }
+    // NOTE: no LazyColumn here — this panel renders inside PanelHost's
+    // verticalScroll Column, and a nested same-direction scroll crashes CORE.
+    // Plain forEach (capped) like every other panel. Search narrows the list.
+    list.take(60).forEach { app ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            SelectableText(app.label, Mx.Text, 15.sp)
+            SelectableText(app.pkg, Mx.Dim, 11.sp)
+            SelectableText(app.detail, Mx.Dim, 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CopyChip("Copy package", app.pkg)
+                CopyChip("Copy details", "${app.label}\n${app.pkg}\n${app.detail}")
+            }
+            Spacer(Modifier.height(6.dp))
+            Chip("⚡ Deep analyze", false) { selected = app }
+            Spacer(Modifier.height(4.dp))
+            Chip("Run jadx via Bridge", false) {
+                msg = state.enqueueRemedy(
+                    "mkdir -p ~/jadx-out && jadx -d ~/jadx-out/${app.pkg} '${app.apkPath}' 2>&1 | tail -20",
+                    "jadx ${app.pkg}") +
+                    " — DONE/FAILED verdict + ISSUES when finished"
+                state.store.log("apk", "jadx ${app.pkg}")
             }
         }
     }
+    if (list.size > 60)
+        Text("… ${list.size - 60} more — type in Search to narrow", color = Mx.Dim, fontSize = 11.sp)
 }
 
 /** Live walkthrough: streams each check in (scanning -> result), then a verdict. */
