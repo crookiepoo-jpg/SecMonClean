@@ -90,16 +90,23 @@ object DnsGuard {
         if (dnsServers.isEmpty())
             checks += AppCheck("Active DNS servers", CheckStatus.INFO, "could not read (permission or VPN)")
         else {
+            // Tailscale MagicDNS (100.100.100.100 / fd7a:115c:a1e0::/48) is the
+            // user's own mesh resolver, routed inside the tailnet — expected.
+            fun isTailscale(s: String) = s == "100.100.100.100" || s.startsWith("fd7a:115c:a1e0")
+            val tail = dnsServers.filter { isTailscale(it) }
             val unexpected = dnsServers.filter { s ->
-                s !in KNOWN_GOOD_RESOLVERS && s != gateway &&
+                !isTailscale(s) && s !in KNOWN_GOOD_RESOLVERS && s != gateway &&
                     !s.startsWith("192.168.") && !s.startsWith("10.") &&
                     !s.startsWith("fe80") && !s.startsWith("::1") && s != "127.0.0.1"
             }
-            checks += if (unexpected.isEmpty())
-                AppCheck("Active DNS servers", CheckStatus.OK,
+            checks += when {
+                unexpected.isNotEmpty() -> AppCheck("Active DNS servers", CheckStatus.WARN,
+                    "external/unexpected resolver in use: ${unexpected.joinToString()} — confirm you set this")
+                tail.isNotEmpty() -> AppCheck("Active DNS servers", CheckStatus.OK,
+                    "Tailscale MagicDNS (your mesh): ${tail.joinToString()} — expected")
+                else -> AppCheck("Active DNS servers", CheckStatus.OK,
                     dnsServers.joinToString() + (if (gateway != null) " · gateway $gateway" else ""))
-            else AppCheck("Active DNS servers", CheckStatus.WARN,
-                "external/unexpected resolver in use: ${unexpected.joinToString()} — confirm you set this")
+            }
         }
 
         // 5. Gateway resolver reachability (is the router answering DNS)
