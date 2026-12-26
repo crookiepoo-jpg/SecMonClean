@@ -958,7 +958,7 @@ class CoreLogicTest {
         assertEquals(2, ev.size)
         assertEquals("dns", ev[0].proto)
         assertTrue(ev[0].summary.contains("192.168.4.28"))
-        assertTrue(ev[0].summary.contains("not decoded"))
+        assertTrue(ev[0].summary.contains("payload="))
         assertEquals("arp", ev[1].proto)
         assertEquals(1, CyberdeckLogic.filter(ev, "dns", "").size)
         assertEquals(2, CyberdeckLogic.filter(ev, "all", "192.168").size)
