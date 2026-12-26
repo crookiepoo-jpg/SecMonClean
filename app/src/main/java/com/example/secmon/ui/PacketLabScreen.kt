@@ -64,6 +64,28 @@ fun PacketLabView(state: AppState) {
                     Modifier.weight(1f))
             }
         }
+        SectionTitle("LIVE WIRE CAPTURE — PCAPdroid → UDP")
+        Card(Modifier.fillMaxWidth()) {
+            Text(if (state.packetUdpRunning) "● LISTENING :${state.PACKET_UDP_PORT}"
+                 else "○ UDP collector idle", color =
+                if (state.packetUdpRunning) Mx.Phosphor else Mx.Dim,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("1) PCAPdroid ▸ Settings ▸ Dump mode = UDP Exporter · " +
+                "collector 127.0.0.1 : ${state.PACKET_UDP_PORT}  2) Start the " +
+                "collector here  3) Start capture in PCAPdroid. Packets decode " +
+                "live below — tap any row for meaning + what to do. Read-only.",
+                color = Mx.Dim, fontSize = 11.sp)
+            if (state.packetUdpFeedback.isNotBlank())
+                Text(state.packetUdpFeedback, color = Mx.Cyan, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(if (state.packetUdpRunning) "Listening…" else "▶ START UDP",
+                    { state.startPacketUdp() }, Modifier.weight(1f),
+                    filled = !state.packetUdpRunning)
+                BigButton("■ STOP", { state.stopPacketUdp() },
+                    Modifier.weight(1f), color = Mx.Amber)
+            }
+        }
         SectionTitle("CVE-2018-5383 pairing research")
         Card(Modifier.fillMaxWidth()) {
             Text(PacketLabLogic.cveVerdict(state.packetEvents),
@@ -142,6 +164,11 @@ fun PacketLabView(state: AppState) {
                     if (selected == e.seq) {
                         if (e.detail.isNotBlank())
                             Text(e.detail, color = Mx.Cyan, fontSize = 11.sp)
+                        Spacer(Modifier.height(3.dp))
+                        Text("What it means / what to do", color = Mx.Text,
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(com.example.secmon.core.CyberdeckLogic.interpret(e),
+                            color = Mx.Phosphor, fontSize = 11.sp)
                         if (e.hex.isNotBlank())
                             Text("hex ${e.hex}", color = Mx.Amber, fontSize = 10.sp)
                         if (e.address.isNotBlank())

@@ -292,6 +292,103 @@ class AppState(ctxIn: Context) {
         return packetFeedback
     }
     fun packetClear() { packetEvents = emptyList(); packetFeedback = "Packet Lab cleared" }
+
+    // ---- Live PCAP-over-UDP collector (PCAPdroid UDP Exporter -> CORE) ----
+    val PACKET_UDP_PORT = 5123
+    var packetUdpRunning by mutableStateOf(false)
+    var packetUdpFeedback by mutableStateOf("")
+    private var packetUdpSocket: java.net.DatagramSocket? = null
+    private var packetUdpJob: Job? = null
+    // incremental pcap-stream state (datagrams don't align to pcap records)
+    private val pcapBuf = java.io.ByteArrayOutputStream()
+    private var pcapOff = 0; private var pcapLe = true
+    private var pcapLink = 1; private var pcapHdr = false; private var pcapSeq = 0
+    private val liveEvents = ArrayDeque<com.example.secmon.core.PacketEvent>()
+
+    private fun u32le(b: ByteArray, o: Int, le: Boolean): Int {
+        val x0 = b[o].toInt() and 0xFF; val x1 = b[o + 1].toInt() and 0xFF
+        val x2 = b[o + 2].toInt() and 0xFF; val x3 = b[o + 3].toInt() and 0xFF
+        return if (le) x0 or (x1 shl 8) or (x2 shl 16) or (x3 shl 24)
+        else x3 or (x2 shl 8) or (x1 shl 16) or (x0 shl 24)
+    }
+
+    /** Feed one UDP datagram of the pcap stream; parse any complete records. */
+    private fun feedPcap(data: ByteArray, len: Int) {
+        pcapBuf.write(data, 0, len)
+        val b = pcapBuf.toByteArray()
+        if (!pcapHdr) {
+            if (b.size < 24) return
+            val m0 = b[0].toInt() and 0xFF
+            pcapLe = (m0 == 0xd4 || m0 == 0x4d)          // d4c3b2a1 / 4d3cb2a1 = LE
+            pcapLink = u32le(b, 20, pcapLe)
+            pcapHdr = true; pcapOff = 24
+        }
+        while (pcapOff + 16 <= b.size) {
+            val incl = u32le(b, pcapOff + 8, pcapLe)
+            if (incl < 0 || incl > 262144) { pcapOff += 1; continue }   // resync on junk
+            if (pcapOff + 16 + incl > b.size) break                      // wait for more
+            val tsSec = u32le(b, pcapOff, pcapLe).toLong() and 0xFFFFFFFFL
+            val pkt = b.copyOfRange(pcapOff + 16, pcapOff + 16 + incl)
+            pcapSeq++
+            runCatching {
+                liveEvents.addLast(com.example.secmon.core.CyberdeckLogic
+                    .decodeFrame(pcapSeq, tsSec * 1000, pkt, pcapLink))
+            }
+            while (liveEvents.size > PacketLabLogic.MAX_EVENTS) liveEvents.removeFirst()
+            pcapOff += 16 + incl
+        }
+        if (pcapOff > 65536) {   // compact: drop parsed bytes, keep the tail
+            val rest = b.copyOfRange(pcapOff, b.size)
+            pcapBuf.reset(); pcapBuf.write(rest); pcapOff = 0
+        }
+    }
+
+    fun startPacketUdp(): String {
+        if (packetUdpRunning) return "Already listening on UDP :$PACKET_UDP_PORT"
+        pcapBuf.reset(); pcapOff = 0; pcapHdr = false; pcapSeq = 0; liveEvents.clear()
+        packetUdpJob = coreScope.launch(Dispatchers.IO) {
+            runCatching {
+                val sock = java.net.DatagramSocket(null).apply {
+                    reuseAddress = true; soTimeout = 1000
+                    bind(java.net.InetSocketAddress(PACKET_UDP_PORT))
+                }
+                packetUdpSocket = sock
+                packetUdpRunning = true
+                packetUdpFeedback = "Listening on UDP :$PACKET_UDP_PORT — in PCAPdroid set Dump mode = UDP Exporter, collector 127.0.0.1 : $PACKET_UDP_PORT, then Start capture"
+                val dp = java.net.DatagramPacket(ByteArray(65535), 65535)
+                var lastPush = 0L
+                while (isActive && packetUdpRunning) {
+                    if (runCatching { sock.receive(dp); true }.getOrDefault(false))
+                        feedPcap(dp.data, dp.length)
+                    val now = System.currentTimeMillis()
+                    if (now - lastPush > 500 && liveEvents.isNotEmpty()) {
+                        lastPush = now
+                        val snap = liveEvents.toList()
+                        withContext(Dispatchers.Main) {
+                            val ble = packetEvents.filter { it.proto == "live" }
+                                .takeLast(PacketLabLogic.LIVE_CAP)
+                            packetEvents = snap.takeLast(PacketLabLogic.MAX_EVENTS) + ble
+                            packetUdpFeedback = "LIVE :$PACKET_UDP_PORT · ${snap.size} packets · " +
+                                com.example.secmon.core.CyberdeckLogic.summary(snap)
+                        }
+                    }
+                }
+            }.onFailure {
+                packetUdpFeedback = "UDP collector error: ${it.javaClass.simpleName} — port in use, or capture not started"
+            }
+            packetUdpRunning = false
+            runCatching { packetUdpSocket?.close() }
+        }
+        return "Starting UDP collector on :$PACKET_UDP_PORT"
+    }
+
+    fun stopPacketUdp(): String {
+        packetUdpRunning = false
+        runCatching { packetUdpSocket?.close() }
+        packetUdpJob?.cancel()
+        packetUdpFeedback = "UDP collector stopped · ${liveEvents.size} packets captured"
+        return packetUdpFeedback
+    }
     private var beaconTestJob: kotlinx.coroutines.Job? = null
     private var meshCheckedAt = 0L
     private var wanFetchedAt = 0L // v2.6 WAN cache

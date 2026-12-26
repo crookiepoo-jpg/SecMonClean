@@ -269,6 +269,32 @@ object CyberdeckLogic {
         return "cyberdeck capture events=${events.size} $byProto"
     }
 
+    /** Plain-English read of one packet + what to watch for / do.
+     *  Analysis only — never injects, blocks or alters traffic. */
+    fun interpret(e: PacketEvent): String {
+        val ext = e.address.isNotBlank() && !ScopeGuard.isAuthorized(e.address)
+        val base = when (e.proto) {
+            "dns" -> "DNS lookup (name → IP). Watch for a resolver you didn't set, or a name resolving to an unexpected IP — that's redirect/hijack. Cross-check in Scan ▸ DNS/Redirect."
+            "http" -> "Plaintext HTTP — contents are readable on the wire and injectable. Anything sensitive here should be HTTPS. A login or token over HTTP is a finding."
+            "https", "tls" -> "TLS/HTTPS. Payload is encrypted (headers only here). The risk is the certificate, not the bytes — verify the issuer in Scan ▸ TLS certs; a user-CA issuer = interception."
+            "tcp" -> {
+                val f = e.type
+                when {
+                    f.contains("RST") -> "TCP reset — connection torn down. A burst of RSTs to one host can be a block, a scan, or injection."
+                    f.contains("SYN") && !f.contains("ACK") -> "TCP SYN — a new outbound connection starting. Many SYNs to many ports = scanning."
+                    else -> "TCP segment (established flow). Header/metadata only; payload never decoded."
+                }
+            }
+            "udp" -> "UDP datagram. Connectionless; common for DNS, QUIC, mDNS, VPN. Unexpected high-port UDP to an external host is worth a look."
+            "icmp" -> "ICMP (ping/control). Normal in small amounts; floods or odd types can signal scanning or tunneling."
+            "arp" -> "ARP (MAC↔IP on the LAN). A gateway IP mapping to a new MAC = possible ARP spoof / man-in-the-middle. Baseline the gateway in Scan ▸ Gateway/AP."
+            "ipv6" -> "IPv6 frame. Check it isn't an unexpected path around your IPv4 controls (rogue RA / IPv6 DNS)."
+            "live" -> "Live BLE/classic scan event folded into the timeline (not a wire packet)."
+            else -> "Decoded frame. Header/metadata only — payload is never decoded here."
+        }
+        return if (ext) "$base\n⚠ External address ${e.address} — metadata only, not in your authorized scope." else base
+    }
+
     fun deckSummary(packetCount: Int, shellSummary: String,
                     hashcatSummary: String): String =
         "CYBERDECK · capture/packetlab events=$packetCount · " +
