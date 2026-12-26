@@ -209,10 +209,13 @@ private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.co
             // huge apps like Facebook) and degrade to an error report.
             try { com.example.secmon.core.AppAnalyzer.analyze(ctx, app.pkg, app.apkPath) }
             catch (t: Throwable) {
+                // Log it so the exact cause shows in the debug float + last_crash.
+                com.example.secmon.core.CrashGuard.log(ctx, "deep-analyze", t)
                 com.example.secmon.core.AppReport(app.pkg, app.label,
                     listOf(com.example.secmon.core.AppCheck("Analyze",
                         com.example.secmon.core.CheckStatus.BAD,
-                        "analysis failed safely: " + t.javaClass.simpleName)),
+                        "analysis failed safely: " + t.javaClass.simpleName +
+                            (t.message?.let { ": $it" } ?: ""))),
                     "ERROR", com.example.secmon.core.CheckStatus.BAD)
             }
         }
