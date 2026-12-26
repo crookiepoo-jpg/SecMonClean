@@ -202,6 +202,24 @@ object AppAnalyzer {
         return AppReport(pkg, label, checks, verdict, vs)
     }
 
+    /** Plain-English explanation + recommended action per check, for the
+     *  expandable "review" area. */
+    fun advice(name: String): String = when (name) {
+        "Signing certificate" -> "The app's code-signing certificate. One stable signer is normal. If this sha256 changes between versions, the app was re-signed — a sign of repackaging/tampering. Compare it to a known-good copy."
+        "Install source" -> "Where the app was installed from. Play Store = vetted. 'sideloaded / unknown origin' means it came from outside a store — fine if you did it on purpose, a red flag if you didn't."
+        "Debuggable flag" -> "A real release app should NOT be debuggable. If set, it's a dev build whose internals can be inspected or attached to. Reinstall the official release."
+        "Cleartext traffic" -> "Whether the app may use plain HTTP. 'allows plain HTTP' means its traffic can be read or altered on untrusted Wi-Fi. Prefer HTTPS-only apps; avoid using it on public networks."
+        "Dangerous permissions" -> "Runtime permissions that touch sensitive data (camera, mic, location, SMS, contacts). Open App info → Permissions and revoke any this app doesn't genuinely need."
+        "High-risk capabilities" -> "Powerful abilities: draw-over-apps (overlay/tapjacking), accessibility (can read & act on your screen), install other APKs, read SMS (2FA theft), or enumerate all installed apps. Legitimate for some apps — if unexpected here, revoke in App info or uninstall."
+        "Backup policy" -> "allowBackup on means the app's data can be pulled via adb backup. Low risk unless the app stores secrets."
+        "Exported components" -> "Components other apps can invoke. A high count is a larger attack surface, but normal for complex or system apps. Only the developer can reduce it — judge it against what the app is."
+        "Target SDK" -> "A lower targetSdk means weaker platform protections apply to the app. Old apps (below 30) are riskier. Update it, or replace it if abandoned."
+        "Shared user ID" -> "The app shares its sandbox with other apps signed by the same key — they can read each other's data. Rare and expected only for same-vendor system apps; suspicious otherwise."
+        "Code surface" -> "Count of code (dex) and native (.so) files across the base + split APKs. Informational — a baseline of what's inside the package."
+        "Integrity fingerprint" -> "A tamper-detection hash over every file's CRC across all APKs. Re-run Deep Analyze later: if this changes without an app update, the app was modified on-device."
+        else -> "Review this finding in context of what the app is supposed to do."
+    }
+
     private fun longBytes(v: Long): ByteArray {
         val b = ByteArray(8)
         for (i in 0..7) b[i] = (v shr (i * 8)).toByte()
