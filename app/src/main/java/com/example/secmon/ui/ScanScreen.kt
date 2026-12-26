@@ -725,8 +725,12 @@ fun ContainView(state: AppState) {
                     Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
-            BigButton("Shell Analyzer", { state.panel = "shell" },
-                Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Shell Analyzer", { state.panel = "shell" },
+                    Modifier.weight(1f))
+                BigButton("DNS / Redirect", { state.panel = "dns" },
+                    Modifier.weight(1f), color = Mx.Amber)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("Undo layout", {

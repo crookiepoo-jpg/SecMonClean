@@ -253,7 +253,7 @@ class Bridge(private val store: Store, private val sharedDir: File, private val 
             if (!tokenOk) {
                 mDenied.incrementAndGet()
                 lastError = "helper token mismatch — tap Connect in CORE"
-                out.write("DENIED bad token — tap Auto-connect in CORE (no typing)\n")
+                out.write("DENIED bad token — tap Connect in CORE (no typing)\n")
                 out.flush(); return
             }
             helperLastSeen = System.currentTimeMillis()

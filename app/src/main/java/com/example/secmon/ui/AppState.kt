@@ -348,7 +348,7 @@ class AppState(ctxIn: Context) {
         coreScope.launch {
             val r = runCatching { verde.checkNode() }.getOrNull()
             verdeState = verdeState.copy(banner =
-                r?.body ?: "CHECK NODE FAILED — no route, tap Connect / Node repair")
+                r?.body ?: "CHECK NODE FAILED — no route, tap Connect / Repair")
             verdeBusy = false; store.log("verde", verdeState.banner)
             actionFeedback = verdeState.banner; toast(verdeState.banner)
             if (r != null && r.code == 200) verdeRefresh()
@@ -688,7 +688,7 @@ class AppState(ctxIn: Context) {
     var shellScanned by mutableStateOf(false)
     var shellRunning by mutableStateOf(false)
     var shellFeedback by mutableStateOf(
-        "SHELL-LISTENER not scanned yet — Mesh Security SCAN includes it")
+        "SHELL-LISTENER not scanned yet — open Shell Analyzer to scan")
     var shellDetail by mutableStateOf<String?>(null)
     /** Blocking probe (IO dispatcher): shell ports on 3 devices LAN+tail
      *  plus shellwatch.json process/log/keys evidence fusion. */
@@ -1117,7 +1117,7 @@ class AppState(ctxIn: Context) {
     // v2.15 helper lifecycle: per-job watcher, ALL feedback surfaces
     // updated (Mesh card included — dead "watching" state fixed),
     // QUEUED->RUNNING->DONE/FAILED/STALE with output tail + timeout.
-    var helperFeedback by mutableStateOf("Helper not checked yet — tap Auto-connect")
+    var helperFeedback by mutableStateOf("Helper not checked yet — tap Connect")
     private val remedyWatchers = mutableMapOf<String, kotlinx.coroutines.Job>()
     private fun publishJob(m0: String, label: String = "") {
         // v3.7.1 routed feedback: only the owning card updates, so a

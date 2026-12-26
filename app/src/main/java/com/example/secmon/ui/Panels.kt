@@ -38,6 +38,7 @@ fun PanelHost(state: AppState) {
             "netcore" -> NetCorePanel(state)
             "apk" -> ApkPanel(state)
             "shell" -> ShellAnalyze(state)
+            "dns" -> DnsAnalyze(state)
             "safe" -> SafePanel(state)
         }
     }
@@ -326,6 +327,67 @@ private fun ShellAnalyze(state: AppState) {
         Spacer(Modifier.height(8.dp))
         CopyChip("Copy report", "SHELL-LISTENER VERDICT " + verdict + "\n" +
             r.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
+/** Dedicated DNS / redirect integrity — live walkthrough, on-device, no root.
+ *  Catches rogue DNS silently rerouting traffic (phishing / MITM). */
+@Composable
+private fun DnsAnalyze(state: AppState) {
+    val ctx = LocalContext.current
+    var report by remember { mutableStateOf<com.example.secmon.core.DnsReport?>(null) }
+    var shown by remember { mutableStateOf(0) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        report = null; shown = 0
+        report = withContext(Dispatchers.IO) { com.example.secmon.core.DnsGuard.analyze(ctx) }
+        val n = report?.checks?.size ?: 0
+        for (i in 1..n) { delay(300); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("DNS / redirect integrity", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("Detects rogue DNS silently rerouting your domains to attacker IPs — the redirect attack the proxy check can't see. On-device, no root.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("checking resolver + canaries…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = rep.checks.size
+    if (shown < n) Text("analyzing… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    rep.checks.take(shown).forEach { CheckRow(it) }
+    if (shown < n) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            StatusDot(Mx.Cyan); Spacer(Modifier.width(10.dp))
+            Text("⟳ " + rep.checks[shown].name + " …", color = Mx.Cyan, fontSize = 13.sp)
+        }
+    }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        val bad = rep.checks.count { it.status == CheckStatus.BAD }
+        val warn = rep.checks.count { it.status == CheckStatus.WARN }
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("$bad critical · $warn to review", color = Mx.Dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Private DNS settings", false) {
+                runCatching { ctx.startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_WIRELESS_SETTINGS)) }
+            }
+            Chip("Re-scan", false) { scanNo++ }
+        }
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy report", "DNS VERDICT " + rep.verdict + "\n" +
+            rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
     }
 }
 

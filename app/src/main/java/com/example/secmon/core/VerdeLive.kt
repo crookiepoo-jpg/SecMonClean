@@ -40,7 +40,7 @@ object VerdeLiveLogic {
             if (port == Ports.BRIDGE) GuardFinding("WARN", HELPER_DOWN,
                 "Tap Connect, or run in Termux: " + HelperLogic.HELPER_CMD)
             else GuardFinding("WARN", "$label :$port unreachable",
-                "Contain repairs the node; on the TV open SimpleSSHD") } }
+                "Repair restarts the node; on the TV open SimpleSSHD") } }
     fun ring(rssi: Int?): String = when {
         rssi == null -> "ring ?"
         rssi >= -50 -> "ring near"

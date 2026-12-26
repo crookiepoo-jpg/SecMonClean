@@ -39,7 +39,7 @@ object VerdeLogic {
                 (if (version.isNotBlank()) " · node v$version" else "") +
                 (if (statusCode > 0) " · status HTTP $statusCode"
                  else " · status not checked (Connect first)")
-        else "CHECK NODE FAILED · health HTTP $healthCode — tap Connect / Node repair"
+        else "CHECK NODE FAILED · health HTTP $healthCode — tap Connect / Repair"
 }
 
 data class VerdeState(
@@ -139,7 +139,7 @@ class VerdeClient(ctx: Context) {
                     "Paste node token in Verde tab or run verde-complete.sh to inject it.",
                     healthCode = h.code, tokenState = "none")
             }
-            return VerdeState("OFFLINE", "", "Node tunnel down — tap Node repair (Tailscale SSH :8022 to verde), check Tailscale.",
+            return VerdeState("OFFLINE", "", "Node tunnel down — tap Repair (Tailscale SSH :8022 to verde), check Tailscale.",
                 tokenState = "none")
         }
         var lastErr = ""

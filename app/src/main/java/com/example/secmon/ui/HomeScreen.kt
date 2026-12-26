@@ -77,7 +77,7 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             (if (genuineExposed == 1) "" else "s") + " found. Open Security to see which."
         shellListener > 0 -> "$shellListener app or server opened a shell listener."
         bridgeDown -> "The Termux helper isn't connected, so repairs can't run. Tap Connect."
-        nodeDown -> "The verde node is down. Contain checks it and repairs it."
+        nodeDown -> "The verde node is down. Repair checks it and restarts it."
         adbExposed > 0 -> "ADB is open on $adbExposed device" +
             (if (adbExposed == 1) "" else "s") + ". Flagged only, left running."
         warnCount > 0 || shellOther > 0 -> "Some checks gave a warning."

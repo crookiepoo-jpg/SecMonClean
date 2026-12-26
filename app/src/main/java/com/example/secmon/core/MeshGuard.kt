@@ -61,10 +61,10 @@ object MeshGuardLogic {
             "Check Tailscale on device; bind tailnet-only where owned")
         kind == "tail" && !lanOpen && !tailOpen -> GuardFinding("WARN",
             "$label :$port unreachable (service down?)",
-            "Contain restarts service to known-good via SSH if reachable")
+            "Repair restarts the service to known-good via SSH")
         kind == "svc" && !lanOpen -> GuardFinding("WARN",
             "$label :$port unreachable (service down?)",
-            "Contain restarts service to known-good via SSH if reachable")
+            "Repair restarts the service to known-good via SSH")
         else -> null
     }
 

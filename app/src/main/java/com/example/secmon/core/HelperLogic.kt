@@ -32,7 +32,7 @@ object HelperLogic {
     fun queueTimeoutFor(label: String): Int = QUEUE_TIMEOUT_SEC
     /** Short repair/proof jobs may use the reserved 3rd lane, so a long
      *  scan never blocks them. Everything else is general priority. */
-    val URGENT_LABELS = setOf("Mesh contain", "Node repair (manual)",
+    val URGENT_LABELS = setOf("Repair",
         "Status widget repair", "Bridge proof")
     fun jobPriority(label: String): Int = if (label in URGENT_LABELS) 1 else 2
 
