@@ -26,16 +26,12 @@ import com.example.secmon.core.ShellWatchLogic
  *  consolidation, not duplicates. Scan-tab CoreStyle. */
 @Composable
 fun CyberdeckView(state: AppState) {
-    var chip by remember { mutableStateOf("all") }
-    var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Int?>(null) }
     var scope by remember { mutableStateOf("192.168.4.0/24") }
     var hash by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) state.importCaptureUri(uri)
     }
-    val rows = CyberdeckLogic.filter(state.packetEvents, chip, query)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(16.dp)) {
         ScreenHeader("CYBERDECK", "virtual deck · capture · nmap · hashcat · own LAN/tailnet only",
@@ -61,14 +57,11 @@ fun CyberdeckView(state: AppState) {
             }
         }
 
-        SectionTitle("LAN capture — Wireshark lane")
+        SectionTitle("LAN capture — feeds Packet Lab")
         Card(Modifier.fillMaxWidth()) {
             Text(CyberdeckLogic.CAPTURE_GUIDE, color = Mx.Dim, fontSize = 11.sp)
             Text(CyberdeckLogic.summary(state.packetEvents),
                 color = Mx.Cyan, fontSize = 12.sp)
-            Text(PacketLabLogic.summary(state.packetEvents) + " · " +
-                PacketLabLogic.cveVerdict(state.packetEvents),
-                color = Mx.Amber, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Metadata snapshot (no root)",
@@ -85,67 +78,17 @@ fun CyberdeckView(state: AppState) {
                 BigButton("Capture 30s (Termux)",
                     { state.queueDeck("capture", "30") }, Modifier.weight(1f))
             }
-            Text("Capture 30s needs root for raw LAN; unrooted it " +
-                "returns the workaround verdict, never fake packets.",
-                color = Mx.Dim, fontSize = 11.sp)
+            Text("Captures feed the shared timeline — open the Packet Lab tab " +
+                "for the full view: per-packet decode, host identity (who/what/" +
+                "why), payload hex/ASCII, and Copy-for-AI. Capture 30s needs root " +
+                "for raw LAN; unrooted returns the workaround verdict, never fake " +
+                "packets.", color = Mx.Dim, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Export JSON/CSV", { state.packetExport() },
                     Modifier.weight(1f))
-                BigButton("Clear", { state.packetClear(); selected = null },
+                BigButton("Clear", { state.packetClear() },
                     Modifier.weight(1f))
-            }
-            val talkers = CyberdeckLogic.talkers(state.packetEvents)
-            if (talkers.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text("Top talkers (metadata only)", color = Mx.Text,
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                talkers.forEach {
-                    Text(it, color = Mx.Dim, fontSize = 11.sp) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (CyberdeckLogic.FILTERS + PacketLabLogic.FILTERS)
-                .distinct().forEach { f ->
-                    Chip(f, chip == f) { chip = f }
-                }
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(query, { query = it },
-            label = { Text("filter protocol / host / port / text") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        SectionTitle("Packets (${rows.size}) — tap for detail")
-        Card(Modifier.fillMaxWidth()) {
-            if (rows.isEmpty()) EmptyText(
-                "No capture yet. Metadata snapshot (no root), or import .pcap/btsnoop.")
-            rows.takeLast(120).reversed().forEach { e ->
-                val color = when (e.proto) {
-                    "dns", "mdns" -> Mx.Cyan; "arp" -> Mx.Amber
-                    "tls" -> Mx.Phosphor; "http-meta" -> Mx.Bad
-                    "btsmp" -> Mx.Bad; "live" -> Mx.Magenta
-                    "tcp" -> Mx.Blue; "udp" -> Mx.Violet
-                    else -> Mx.Text
-                }
-                Column(Modifier.fillMaxWidth().clickable {
-                    selected = if (selected == e.seq) null else e.seq
-                }.padding(vertical = 5.dp)) {
-                    Text("#${e.seq} ${e.dir} ${e.proto} ${e.type}",
-                        color = color, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(e.summary, color = Mx.Dim, fontSize = 11.sp,
-                        maxLines = 2)
-                    if (selected == e.seq) {
-                        if (e.detail.isNotBlank())
-                            Text(e.detail, color = Mx.Cyan, fontSize = 11.sp)
-                        if (e.hex.isNotBlank())
-                            Text("hex ${e.hex}", color = Mx.Amber,
-                                fontSize = 10.sp)
-                        if (e.address.isNotBlank())
-                            Text("host ${e.address}", color = Mx.Dim,
-                                fontSize = 11.sp)
-                    }
-                }
             }
         }
 
