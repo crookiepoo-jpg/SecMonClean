@@ -42,18 +42,23 @@ object AppAnalyzer {
     fun analyze(ctx: Context, pkg: String, apkPath: String): AppReport {
         val pm = ctx.packageManager
         val checks = mutableListOf<AppCheck>()
-        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
-            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
-            PackageManager.GET_PROVIDERS or PackageManager.GET_SIGNING_CERTIFICATES
-        val pi = runCatching { pm.getPackageInfo(pkg, flags) }.getOrNull()
-        val app = pi?.applicationInfo
-        if (pi == null || app == null)
+        // Fetch in SEPARATE, targeted calls. One all-flags getPackageInfo on a
+        // huge app (Facebook etc.) exceeds the Binder 1MB limit and fails; split
+        // so each call stays small and one failure can't sink the whole report.
+        fun info(f: Int) = runCatching { pm.getPackageInfo(pkg, f) }.getOrNull()
+        val base = info(0)
+        val app = base?.applicationInfo
+        if (base == null || app == null)
             return AppReport(pkg, pkg, listOf(AppCheck("Readable", CheckStatus.BAD, "package not readable")),
                 "SUSPECT", CheckStatus.BAD)
         val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault(pkg)
+        val permInfo = info(PackageManager.GET_PERMISSIONS)
+        val compInfo = info(PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+            PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS)
 
         // 1. Signing certificate
-        val signers = runCatching { pi.signingInfo?.apkContentsSigners }.getOrNull() ?: emptyArray()
+        val sigInfo = info(PackageManager.GET_SIGNING_CERTIFICATES)
+        val signers = runCatching { sigInfo?.signingInfo?.apkContentsSigners }.getOrNull() ?: emptyArray()
         if (signers.isEmpty())
             checks += AppCheck("Signing certificate", CheckStatus.WARN, "no signer info available")
         else {
@@ -86,7 +91,7 @@ object AppAnalyzer {
             if (clear) "allows plain HTTP (MITM risk)" else "HTTPS-only / network-security-config")
 
         // 5. Dangerous permissions
-        val perms = pi.requestedPermissions?.toList() ?: emptyList()
+        val perms = permInfo?.requestedPermissions?.toList() ?: emptyList()
         val dangerous = perms.filter { it in DANGEROUS }
         checks += AppCheck("Dangerous permissions",
             if (dangerous.size >= 4) CheckStatus.WARN else if (dangerous.isEmpty()) CheckStatus.OK else CheckStatus.INFO,
@@ -95,7 +100,7 @@ object AppAnalyzer {
 
         // 6. High-risk capabilities
         val hr = perms.mapNotNull { HIGH_RISK[it] }.toMutableList()
-        val accSvc = pi.services?.any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" } ?: false
+        val accSvc = compInfo?.services?.any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" } ?: false
         if (accSvc) hr += "accessibility service (can read/act on screen)"
         checks += AppCheck("High-risk capabilities",
             if (hr.isEmpty()) CheckStatus.OK else CheckStatus.WARN,
@@ -107,12 +112,17 @@ object AppAnalyzer {
             if (backup && dangerous.isNotEmpty()) CheckStatus.WARN else CheckStatus.INFO,
             if (backup) "allowBackup on" else "backup disabled")
 
-        // 8. Exported components
-        val exported = listOf(pi.activities, pi.services, pi.receivers, pi.providers)
-            .sumOf { arr -> arr?.count { it.exported } ?: 0 }
-        checks += AppCheck("Exported components",
-            if (exported >= 8) CheckStatus.WARN else if (exported == 0) CheckStatus.OK else CheckStatus.INFO,
-            "$exported exported (attack surface)")
+        // 8. Exported components (compInfo may be null if too large for Binder)
+        if (compInfo == null)
+            checks += AppCheck("Exported components", CheckStatus.INFO,
+                "too large to enumerate (very big app)")
+        else {
+            val exported = listOf(compInfo.activities, compInfo.services, compInfo.receivers, compInfo.providers)
+                .sumOf { arr -> arr?.count { it.exported } ?: 0 }
+            checks += AppCheck("Exported components",
+                if (exported >= 8) CheckStatus.WARN else if (exported == 0) CheckStatus.OK else CheckStatus.INFO,
+                "$exported exported (attack surface)")
+        }
 
         // 9. Target SDK
         val tsdk = app.targetSdkVersion
@@ -121,23 +131,35 @@ object AppAnalyzer {
             "targetSdk $tsdk" + if (tsdk < 30) " — old, weaker platform protections" else "")
 
         // 10. Shared user ID
-        @Suppress("DEPRECATION") val suid = pi.sharedUserId
+        @Suppress("DEPRECATION") val suid = base.sharedUserId
         if (suid != null)
             checks += AppCheck("Shared user ID", CheckStatus.WARN, "$suid (shares sandbox with other apps)")
 
-        // 11. Code surface (zip inventory)
+        // 11. Code surface — STREAM the zip (never materialize every entry name;
+        // that OOM'd CORE on huge apps). Count in one pass, O(1) memory.
         runCatching {
             ZipFile(File(apkPath)).use { z ->
-                val names = z.entries().toList().map { it.name }
+                var dex = 0; var so = 0; var total = 0
+                val e = z.entries()
+                while (e.hasMoreElements()) {
+                    val n = e.nextElement().name; total++
+                    if (n.endsWith(".dex")) dex++ else if (n.endsWith(".so")) so++
+                }
                 checks += AppCheck("Code surface", CheckStatus.INFO,
-                    "dex ${names.count { it.endsWith(".dex") }} · native libs ${names.count { it.endsWith(".so") }} · ${names.size} entries")
+                    "dex $dex · native libs $so · $total entries")
             }
         }.onFailure { checks += AppCheck("Code surface", CheckStatus.INFO, "APK zip unreadable") }
 
-        // 12. APK integrity hash (compare across devices / over time to detect tampering)
+        // 12. APK integrity hash — streamed; skip on very large APKs to avoid a
+        // long freeze (hashing hundreds of MB).
         runCatching {
-            checks += AppCheck("APK integrity hash", CheckStatus.INFO,
-                "sha256 ${sha256File(apkPath).take(24)}… (compare to a known-good copy)")
+            val mb = File(apkPath).length() / (1024L * 1024L)
+            if (mb > 200)
+                checks += AppCheck("APK integrity hash", CheckStatus.INFO,
+                    "APK ${mb}MB — hash skipped (too large); split-APK app")
+            else
+                checks += AppCheck("APK integrity hash", CheckStatus.INFO,
+                    "sha256 ${sha256File(apkPath).take(24)}… (compare to a known-good copy)")
         }.onFailure { checks += AppCheck("APK integrity hash", CheckStatus.INFO, "APK file unreadable") }
 
         val vs = when {

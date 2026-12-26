@@ -205,7 +205,16 @@ private fun DeepAnalyze(ctx: android.content.Context, app: com.example.secmon.co
     var shown by remember(app.pkg) { mutableStateOf(0) }
     LaunchedEffect(app.pkg) {
         report = withContext(Dispatchers.IO) {
-            com.example.secmon.core.AppAnalyzer.analyze(ctx, app.pkg, app.apkPath)
+            // Never let analysis crash CORE — catch EVERYTHING (incl. OOM on
+            // huge apps like Facebook) and degrade to an error report.
+            try { com.example.secmon.core.AppAnalyzer.analyze(ctx, app.pkg, app.apkPath) }
+            catch (t: Throwable) {
+                com.example.secmon.core.AppReport(app.pkg, app.label,
+                    listOf(com.example.secmon.core.AppCheck("Analyze",
+                        com.example.secmon.core.CheckStatus.BAD,
+                        "analysis failed safely: " + t.javaClass.simpleName)),
+                    "ERROR", com.example.secmon.core.CheckStatus.BAD)
+            }
         }
         val n = report?.checks?.size ?: 0
         shown = 0
