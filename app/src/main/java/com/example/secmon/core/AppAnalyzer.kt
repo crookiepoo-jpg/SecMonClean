@@ -135,32 +135,53 @@ object AppAnalyzer {
         if (suid != null)
             checks += AppCheck("Shared user ID", CheckStatus.WARN, "$suid (shares sandbox with other apps)")
 
-        // 11. Code surface — STREAM the zip (never materialize every entry name;
-        // that OOM'd CORE on huge apps). Count in one pass, O(1) memory.
+        // Social-media apps ship as a base APK + many split APKs. Analyze all
+        // of them, streaming, O(1) memory — never load file bytes or entry lists.
+        val apks = buildList {
+            add(apkPath)
+            @Suppress("DEPRECATION") app.splitSourceDirs?.let { addAll(it.toList()) }
+        }.filter { it.isNotBlank() }
+
+        // 11. Code surface across base + splits (one streaming pass each)
         runCatching {
-            ZipFile(File(apkPath)).use { z ->
-                var dex = 0; var so = 0; var total = 0
-                val e = z.entries()
-                while (e.hasMoreElements()) {
-                    val n = e.nextElement().name; total++
-                    if (n.endsWith(".dex")) dex++ else if (n.endsWith(".so")) so++
+            var dex = 0; var so = 0; var total = 0; var readable = 0
+            for (p in apks) runCatching {
+                ZipFile(File(p)).use { z ->
+                    readable++
+                    val e = z.entries()
+                    while (e.hasMoreElements()) {
+                        val n = e.nextElement().name; total++
+                        if (n.endsWith(".dex")) dex++ else if (n.endsWith(".so")) so++
+                    }
                 }
-                checks += AppCheck("Code surface", CheckStatus.INFO,
-                    "dex $dex · native libs $so · $total entries")
             }
+            checks += AppCheck("Code surface", CheckStatus.INFO,
+                "$readable/${apks.size} apk(s) · dex $dex · native libs $so · $total entries")
         }.onFailure { checks += AppCheck("Code surface", CheckStatus.INFO, "APK zip unreadable") }
 
-        // 12. APK integrity hash — streamed; skip on very large APKs to avoid a
-        // long freeze (hashing hundreds of MB).
+        // 12. Integrity fingerprint — derived from the zip CENTRAL DIRECTORY
+        // (per-entry name+CRC32+size) across base + all splits. Tamper-sensitive
+        // (any changed byte changes a CRC) but reads no file content, so it is
+        // fast and flat-memory even on 300MB+ split apps. Re-run to detect change.
         runCatching {
-            val mb = File(apkPath).length() / (1024L * 1024L)
-            if (mb > 200)
-                checks += AppCheck("APK integrity hash", CheckStatus.INFO,
-                    "APK ${mb}MB — hash skipped (too large); split-APK app")
-            else
-                checks += AppCheck("APK integrity hash", CheckStatus.INFO,
-                    "sha256 ${sha256File(apkPath).take(24)}… (compare to a known-good copy)")
-        }.onFailure { checks += AppCheck("APK integrity hash", CheckStatus.INFO, "APK file unreadable") }
+            val md = MessageDigest.getInstance("SHA-256")
+            var bytes = 0L
+            for (p in apks) runCatching {
+                ZipFile(File(p)).use { z ->
+                    val e = z.entries()
+                    while (e.hasMoreElements()) {
+                        val ze = e.nextElement()
+                        md.update(ze.name.toByteArray())
+                        md.update(longBytes(ze.crc))
+                        md.update(longBytes(ze.size))
+                        if (ze.size > 0) bytes += ze.size
+                    }
+                }
+            }
+            val fp = md.digest().joinToString("") { "%02x".format(it) }
+            checks += AppCheck("Integrity fingerprint", CheckStatus.INFO,
+                "sha256 ${fp.take(24)}… · ${apks.size} apk(s) · ${bytes / (1024L * 1024L)}MB — re-run to detect tampering")
+        }.onFailure { checks += AppCheck("Integrity fingerprint", CheckStatus.INFO, "fingerprint unavailable") }
 
         val vs = when {
             checks.any { it.status == CheckStatus.BAD } -> CheckStatus.BAD
@@ -171,6 +192,12 @@ object AppAnalyzer {
             CheckStatus.BAD -> "SUSPECT"; CheckStatus.WARN -> "REVIEW"; else -> "CLEAN"
         }
         return AppReport(pkg, label, checks, verdict, vs)
+    }
+
+    private fun longBytes(v: Long): ByteArray {
+        val b = ByteArray(8)
+        for (i in 0..7) b[i] = (v shr (i * 8)).toByte()
+        return b
     }
 
     private fun sha256(b: ByteArray): String =
