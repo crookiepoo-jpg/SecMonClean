@@ -97,6 +97,29 @@ fun PacketLabView(state: AppState) {
         OutlinedTextField(query, { query = it },
             label = { Text("filter protocol / type / address / text") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
+        val talkers = state.packetEvents
+            .filter { it.address.count { c -> c == '.' } >= 3 }
+            .groupingBy { it.address }.eachCount().entries
+            .sortedByDescending { it.value }.take(12)
+        if (talkers.isNotEmpty()) {
+            SectionTitle("Who's on the wire (${talkers.size})")
+            Card(Modifier.fillMaxWidth()) {
+                talkers.forEach { (ip, n) ->
+                    val l = com.example.secmon.core.HostId.label(ip)
+                    val c = when (l.kind) {
+                        "your device" -> Mx.Phosphor
+                        "capture interface", "loopback", "infrastructure" -> Mx.Cyan
+                        "internet host" -> Mx.Amber
+                        else -> Mx.Text
+                    }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text("${l.name} · ${l.kind} — $n pkts", color = c,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$ip · ${l.why}", color = Mx.Dim, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
         SectionTitle("Packets (${rows.size}) — tap for detail")
         Card(Modifier.fillMaxWidth()) {
             if (rows.isEmpty())
@@ -109,16 +132,35 @@ fun PacketLabView(state: AppState) {
                     "bthci_evt" -> Mx.Cyan; "btatt" -> Mx.Phosphor
                     "live" -> Mx.Magenta; else -> Mx.Text
                 }
+                val isIp = e.address.count { it == '.' } >= 3
                 Column(Modifier.fillMaxWidth().clickable {
                     selected = if (selected == e.seq) null else e.seq
                 }.padding(vertical = 5.dp)) {
                     Text("#${e.seq} ${e.dir} ${e.proto} ${e.type}",
                         color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(e.summary, color = Mx.Dim, fontSize = 11.sp)
+                    if (isIp)
+                        Text("src: ${com.example.secmon.core.HostId.tag(e.address)}",
+                            color = Mx.Blue, fontSize = 10.sp)
                     if (selected == e.seq) {
                         if (e.detail.isNotBlank())
                             Text(e.detail, color = Mx.Cyan, fontSize = 11.sp)
                         Spacer(Modifier.height(3.dp))
+                        if (isIp) {
+                            val sl = com.example.secmon.core.HostId.label(e.address)
+                            Text("SOURCE — ${sl.name} · ${sl.kind}", color = Mx.Text,
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(sl.why, color = Mx.Dim, fontSize = 11.sp)
+                            val dstIp = e.summary.substringAfter("-> ", "")
+                                .substringBefore(" ").substringBefore(":").trim()
+                            if (dstIp.count { it == '.' } >= 3) {
+                                val dl = com.example.secmon.core.HostId.label(dstIp)
+                                Text("DEST — ${dl.name} · ${dl.kind}", color = Mx.Text,
+                                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(dl.why, color = Mx.Dim, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.height(3.dp))
+                        }
                         Text("What it means / what to do", color = Mx.Text,
                             fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text(com.example.secmon.core.CyberdeckLogic.interpret(e),
