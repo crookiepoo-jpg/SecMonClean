@@ -176,6 +176,37 @@ object MapLogic {
         val tileGroundM = 40075016.0 * cosLat / 2.0.pow(zoom.coerceIn(0, 19))
         return (half / range * tileGroundM).toFloat().coerceIn(64f, 8192f)
     }
+
+    /** Full (unfloored) global slippy-tile coordinate — for anchoring arbitrary
+     *  points to the same projection as the tiles so they scale/pan exactly. */
+    fun globalTile(latIn: Double, lonIn: Double, zoomIn: Int): Pair<Double, Double> {
+        val zoom = zoomIn.coerceIn(0, 19)
+        val lat = if (latIn.isFinite()) latIn.coerceIn(-85.05, 85.05) else 0.0
+        val lon = if (lonIn.isFinite()) lonIn.coerceIn(-180.0, 180.0) else 0.0
+        val n = 2.0.pow(zoom)
+        val x = (lon + 180.0) / 360.0 * n
+        val latRad = Math.toRadians(lat)
+        val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
+        return x to y
+    }
+
+    /** Screen pixel offset (from the user dot at centre) of a target lat/lon,
+     *  using the live tile scale. Markers plotted with this stay geographically
+     *  locked — they pan and zoom in exact register with the map. */
+    fun mapDeltaPx(userLat: Double, userLon: Double, tLat: Double, tLon: Double,
+                   zoom: Int, tilePx: Float): Pair<Float, Float> {
+        val (ux, uy) = globalTile(userLat, userLon, zoom)
+        val (tx, ty) = globalTile(tLat, tLon, zoom)
+        return ((tx - ux) * tilePx).toFloat() to ((ty - uy) * tilePx).toFloat()
+    }
+
+    /** Screen pixels per ground metre at this latitude/zoom/tile size. */
+    fun pxPerMeter(lat: Double, zoom: Int, tilePx: Float): Float {
+        val cosLat = cos(Math.toRadians(if (lat.isFinite()) lat.coerceIn(-85.05, 85.05) else 0.0))
+            .coerceAtLeast(0.05)
+        val tileGroundM = 40075016.0 * cosLat / 2.0.pow(zoom.coerceIn(0, 19))
+        return (tilePx / tileGroundM).toFloat()
+    }
     fun ageLabel(lastSeen: Long, now: Long): String {
         val sec = ((now - lastSeen) / 1000).coerceAtLeast(0)
         return when { sec < 5 -> "now"; sec < 60 -> "${sec}s ago"

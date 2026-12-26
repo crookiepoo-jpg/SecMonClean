@@ -116,6 +116,8 @@ fun MapScreen(state: AppState) {
     var status by remember { mutableStateOf("Tap a ring/badge · pinch/drag · double-tap zoom") }
     var refreshing by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
+    // learning positioning: signal.id -> triangulated fix (refines every pass)
+    var fixes by remember { mutableStateOf<Map<String, com.example.secmon.core.GeoFix>>(emptyMap()) }
 
     val mapSignals by remember(state.signals, showMine) {
         derivedStateOf { if (showMine) state.signals else state.signals.filter { !it.approved } }
@@ -153,11 +155,34 @@ fun MapScreen(state: AppState) {
         val lan = MapLogic.nonRfCount(state.signals)
         status = "Scan updated: $rf RF · $lan LAN counted (not plotted)" +
             if (tileFailed) " · tiles FAILED (rings still live)" else ""
+        // ---- learning geospatial positioning: record this pass, refine fixes ----
+        val lf = loc
+        if (lf != null) {
+            withContext(Dispatchers.IO) {
+                visibleRf.forEach { s ->
+                    val d = s.estRangeM
+                    val rssi = s.rssi
+                    if (rssi != null && d.isFinite() && d in 1.0..350.0) {
+                        val w = when {
+                            rssi >= -50 -> 4.0; rssi >= -65 -> 3.0
+                            rssi >= -75 -> 2.0; rssi >= -85 -> 1.0; else -> 0.5
+                        }
+                        com.example.secmon.core.GeoMemory.record(
+                            ctx, OsintLogic.caseKey(s), lf.first, lf.second, d, w)
+                    }
+                }
+                val fx = HashMap<String, com.example.secmon.core.GeoFix>()
+                visibleRf.forEach { s ->
+                    com.example.secmon.core.GeoMemory.fix(ctx, OsintLogic.caseKey(s))
+                        ?.let { fx[s.id] = it } }
+                withContext(Dispatchers.Main) { fixes = fx }
+            }
+        }
         state.autoCopyIssues("osint-map", "refresh", listOf(
-            status, "range ${rangeM}m base $base zoom $zoom",
+            status, "range ${rangeM}m base $base zoom $zoom · ${fixes.size} triangulated",
             "nearest " + (MapLogic.nearest(MapLogic.rfSignals(state.signals), 1)
                 .firstOrNull()?.let { MapLogic.signalLine(it) } ?: "none"),
-            "range/RSSI only — direction unknown"))
+            "positioned via multilateration; others range-only"))
     }
     LaunchedEffect(loc, zoom, base) {
         val l = loc ?: return@LaunchedEffect
@@ -172,16 +197,31 @@ fun MapScreen(state: AppState) {
     Box(Modifier.fillMaxSize().carbonWeave(Mx.Bg)) {
         Canvas(Modifier.fillMaxSize()
             .onSizeChanged { canvasSize = it }
-            .pointerInput(clusters, pan, scale, canvasSize) {
+            .pointerInput(clusters, fixes, visibleRf, loc, rangeM, pan, scale, canvasSize) {
                 detectTapGestures(
                     onDoubleTap = {
                         rangeM = MapLogic.stepRange(rangeM, -1)
                         state.store.mapRangeM = rangeM
                         status = "Zoom in: range ${rangeM}m (double-tap)"
                     },
-                    onTap = { tap ->
+                    onTap = onTap@{ tap ->
                         val c = Offset(size.width / 2f, size.height / 2f) + pan
                         val half = minOf(size.width, size.height) / 2f * scale // IntSize in pointerInput: no minDimension
+                        // triangulated-fix markers first (precise points)
+                        val uf = loc
+                        val markerHit = if (uf != null && fixes.isNotEmpty()) {
+                            val tpx = MapLogic.tilePxFor(rangeM, half, uf.first, zoom)
+                            visibleRf.firstOrNull { s ->
+                                val gf = fixes[s.id] ?: return@firstOrNull false
+                                val (dxp, dyp) = MapLogic.mapDeltaPx(uf.first, uf.second, gf.lat, gf.lon, zoom, tpx)
+                                hypot(tap.x - (c.x + dxp), tap.y - (c.y + dyp)) < 40f
+                            }
+                        } else null
+                        if (markerHit != null) {
+                            selSignalId = markerHit.id; selCluster = null
+                            status = "Fix · ${MapLogic.signalLine(markerHit)}"
+                            return@onTap
+                        }
                         val badgeHit = clusters.firstOrNull { cl ->
                             val r = (half * cl.radiusFrac.toFloat()).coerceAtLeast(10f)
                             hypot(tap.x - c.x, tap.y - (c.y - r)) < 44f
@@ -254,6 +294,26 @@ fun MapScreen(state: AppState) {
                         color = col.toArgb(); textSize = 20f; isFakeBoldText = true
                         textAlign = Paint.Align.CENTER
                     })
+            }
+            // Triangulated signal fixes — geographically anchored; pan & zoom in register
+            val uf = loc
+            if (uf != null && fixes.isNotEmpty()) {
+                val tpx = MapLogic.tilePxFor(rangeM, half, uf.first, zoom)
+                val ppm = MapLogic.pxPerMeter(uf.first, zoom, tpx)
+                visibleRf.forEach { s ->
+                    val gf = fixes[s.id] ?: return@forEach
+                    val (dxp, dyp) = MapLogic.mapDeltaPx(uf.first, uf.second, gf.lat, gf.lon, zoom, tpx)
+                    val p = Offset(c.x + dxp, c.y + dyp)
+                    if (!p.x.isFinite() || !p.y.isFinite()) return@forEach
+                    val col = sourceColor(s.source)
+                    val accPx = (gf.accM.toFloat() * ppm).coerceIn(6f, half)
+                    val sel = selSignalId == s.id
+                    drawCircle(col.copy(alpha = 0.10f), accPx, p)
+                    drawCircle(col.copy(alpha = 0.55f), accPx, p, style = Stroke(if (sel) 3f else 1.5f))
+                    drawCircle(Mx.Bg.copy(alpha = 0.9f), if (sel) 9f else 6f, p)
+                    drawCircle(col, if (sel) 9f else 6f, p, style = Stroke(2.5f))
+                    drawCircle(col, 2.5f, p)
+                }
             }
             drawContext.canvas.nativeCanvas.drawText(
                 "${rangeM}m", c.x + half * 0.97f, c.y - 6f,
@@ -401,6 +461,26 @@ fun MapScreen(state: AppState) {
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("● ${sigWho(s)}", color = sigColor(s),
                         fontSize = CoreStyle.Detail, fontWeight = FontWeight.Bold)
+                    val gf = fixes[s.id]
+                    if (gf != null) {
+                        Text("📍 Positioned · ~${gf.accM.toInt()}m accuracy · ${gf.obs} obs · quality ${gf.quality}%",
+                            color = CoreStyle.DetectedColor, fontSize = CoreStyle.Detail,
+                            fontWeight = FontWeight.Bold)
+                        Text("Refines every pass — move around it to tighten the fix.",
+                            color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniChip("Open in Maps", false) {
+                                openGeo(ctx, "https://www.google.com/maps/search/?api=1&query=${gf.lat},${gf.lon}")
+                            }
+                            MiniChip("Street View", false) {
+                                openGeo(ctx, "google.streetview:cbll=${gf.lat},${gf.lon}",
+                                    "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${gf.lat},${gf.lon}")
+                            }
+                        }
+                    } else {
+                        Text("📍 Not yet positioned · ${com.example.secmon.core.GeoMemory.obsCount(ctx, key)}/3+ observations — move around it and it triangulates once the geometry is there.",
+                            color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail)
+                    }
                     if (s.source == Source.LAN) {
                         Text(HostId.label(s.label).why, color = CoreStyle.DetailColor,
                             fontSize = CoreStyle.Detail)
@@ -629,4 +709,15 @@ private fun downloadTile(url: String): Bitmap? {
             }
         }
     } catch (_: Throwable) { null } finally { runCatching { conn?.disconnect() } }
+}
+
+/** Open a position in Google Maps / Street View via intent (Tier-1, free, no API
+ *  key). Tries [primary]; if nothing handles it, falls back to [fallback]. */
+private fun openGeo(ctx: android.content.Context, primary: String, fallback: String? = null) {
+    fun go(u: String): Boolean = runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
+    if (!go(primary)) fallback?.let { go(it) }
 }
