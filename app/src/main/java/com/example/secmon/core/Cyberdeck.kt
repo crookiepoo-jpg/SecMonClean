@@ -183,6 +183,18 @@ object CyberdeckLogic {
             }
         } else if (link == 113 && pkt.size >= 16) { // Linux cooked
             ethertype = u16be(pkt, 14); off = 16
+        } else {
+            // DLT_RAW (101) / PCAPdroid / unknown link: the packet starts at
+            // (or very near) the IP header. Locate the IPv4/IPv6 version nibble
+            // in the first few bytes so a 1-byte link/pseudo prefix can't shift
+            // the whole parse (was mis-reading addresses, proto and length).
+            var i = 0
+            while (i <= 3 && i < pkt.size) {
+                val v = pkt[i].toInt() and 0xF0
+                if (v == 0x40) { ethertype = 0x0800; off = i; break }
+                if (v == 0x60) { ethertype = 0x86DD; off = i; break }
+                i++
+            }
         }
         return when (ethertype) {
             0x0806 -> { // ARP
