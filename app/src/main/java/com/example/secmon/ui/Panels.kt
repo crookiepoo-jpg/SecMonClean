@@ -45,6 +45,7 @@ fun PanelHost(state: AppState) {
             "sshkeys" -> SshKeysPanel(state)
             "persist" -> PersistPanel(state)
             "device" -> DeviceIntegrity(state)
+            "away" -> AwayPosture(state)
             "gateway" -> GatewayWatch(state)
             "tls" -> TlsCerts(state)
             "redirect" -> RedirectCheck(state)
@@ -583,6 +584,64 @@ private fun DeviceIntegrity(state: AppState) {
     }
 }
 
+/** Away / hostile-network posture — tunnel status + hardening when off-LAN. */
+@Composable
+private fun AwayPosture(state: AppState) {
+    val ctx = LocalContext.current
+    var report by remember { mutableStateOf<com.example.secmon.core.NetReport?>(null) }
+    var shown by remember { mutableStateOf(0) }
+    var scanNo by remember { mutableStateOf(0) }
+    LaunchedEffect(scanNo) {
+        report = null; shown = 0
+        report = withContext(Dispatchers.IO) { com.example.secmon.core.AwayGuard.analyze(ctx) }
+        val n = report?.checks?.size ?: 0
+        for (i in 1..n) { delay(120); shown = i }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SelectableText("Away / tunnel posture", Mx.Text, 16.sp) }
+        Chip("Back", false) { state.panel = null }
+    }
+    SelectableText("For when you're off your own LAN. Checks whether you're on an untrusted network, whether your traffic is tunnelled through verde (Tailscale exit node), and whether anything on this network is set up to intercept you. On-device, no root.", Mx.Dim, 11.sp)
+    Spacer(Modifier.height(10.dp))
+    val rep = report
+    if (rep == null) { Text("checking this network…", color = Mx.Cyan, fontSize = 13.sp); return }
+    val n = rep.checks.size
+    if (shown < n) Text("checking… $shown / $n", color = Mx.Cyan, fontSize = 12.sp,
+        modifier = Modifier.padding(bottom = 6.dp))
+    rep.checks.take(shown).forEach { ExpandableFinding("away", it) }
+    if (shown >= n) {
+        Spacer(Modifier.height(10.dp))
+        val c = statusColor(rep.verdictStatus)
+        val bad = rep.checks.count { it.status == CheckStatus.BAD }
+        val warn = rep.checks.count { it.status == CheckStatus.WARN }
+        Card(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                StatusDot(c); Spacer(Modifier.width(10.dp))
+                Text(rep.verdict, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("$bad critical · $warn to review", color = Mx.Dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Open Tailscale", false) {
+                val pm = ctx.packageManager
+                val i = pm.getLaunchIntentForPackage("com.tailscale.ipn")
+                if (i != null) runCatching { ctx.startActivity(
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                else runCatching { ctx.startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            Chip("Re-check", false) { scanNo++ }
+        }
+        Spacer(Modifier.height(8.dp))
+        CopyChip("Copy posture", "AWAY POSTURE " + rep.verdict + "\n" +
+            rep.checks.joinToString("\n") { "[" + it.status + "] " + it.name + ": " + it.detail })
+    }
+}
+
 /** Gateway / AP watch — rogue-AP / evil-twin / DHCP-redirect detection. */
 @Composable
 private fun GatewayWatch(state: AppState) {
@@ -725,7 +784,7 @@ private fun ExpandableFinding(scopeKey: String, c: com.example.secmon.core.AppCh
 private fun settingsLabel(scope: String): String = when {
     scope.startsWith("apk:") -> "App info / fix"
     scope == "device" || scope == "tls" -> "Security settings"
-    scope == "dns" || scope == "gateway" -> "Wi-Fi / DNS settings"
+    scope == "dns" || scope == "gateway" || scope == "away" -> "Wi-Fi / network settings"
     else -> "Open Settings"
 }
 private fun openSettingsFor(ctx: android.content.Context, scope: String) {
@@ -735,7 +794,7 @@ private fun openSettingsFor(ctx: android.content.Context, scope: String) {
             android.net.Uri.parse("package:" + scope.removePrefix("apk:")))
         scope == "device" || scope == "tls" ->
             android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
-        scope == "dns" || scope == "gateway" ->
+        scope == "dns" || scope == "gateway" || scope == "away" ->
             android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
         else -> android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
     }.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)

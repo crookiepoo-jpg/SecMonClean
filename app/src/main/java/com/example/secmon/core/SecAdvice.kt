@@ -4,7 +4,23 @@ package com.example.secmon.core
  *  so each section's rows can expand with the same "what it means / what to do"
  *  detail. Falls back to AppAnalyzer.advice (APK checks) then a generic line. */
 object SecAdvice {
-    fun forCheck(name: String): String = when (name) {
+    fun forCheck(name: String): String {
+        if (name.startsWith("verde reachable"))
+            return "Whether verde answers over Tailscale from where you are. If yes, your exit node and mesh services work off-LAN. If no, Tailscale is down on this phone or on verde — reconnect it (Tailscale app) so you have a trusted tunnel to route through."
+        return forName(name)
+    }
+    private fun forName(name: String): String = when (name) {
+        // ---- Away / hostile-network ----
+        "Network location" ->
+            "Whether you're on your own LAN or an untrusted network. Away from home, treat the network as hostile: assume the Wi-Fi operator can see and tamper with anything that isn't tunnelled or end-to-end encrypted."
+        "Encrypted tunnel (VPN)" ->
+            "On an untrusted network, route everything through verde: open Tailscale, enable it, and pick verde as your exit node. Then all traffic egresses through your home line instead of the local Wi-Fi, which only sees encrypted Tailscale packets."
+        "Captive portal" ->
+            "A login/splash page the network forces before internet access. Portals can harvest anything you type — never enter real account passwords. If you must accept terms, do it, then bring up the verde tunnel before anything sensitive."
+        "Cleartext (HTTP) allowed" ->
+            "Whether unencrypted HTTP is permitted system-wide. On hostile Wi-Fi, cleartext is readable and injectable by the operator. Prefer HTTPS-only apps, and the verde tunnel removes the exposure entirely."
+        "Private DNS (DoT)" ->
+            "Encrypted DNS stops the local network from seeing or tampering with your lookups. Set a provider in Settings ▸ Network ▸ Private DNS, or rely on the verde tunnel which carries DNS inside it."
         // ---- Device integrity ----
         "USB debugging (ADB)", "Wireless debugging" ->
             "Debugging access to the device. Leave OFF unless you're actively developing — someone on USB or the LAN can use it to pull data or install apps. Turn off in Settings ▸ Developer options."
