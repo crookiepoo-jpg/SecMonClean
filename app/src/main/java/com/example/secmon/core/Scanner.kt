@@ -290,17 +290,19 @@ class Scanner(private val ctx: Context) {
                     sem.withPermit { if (portOpen(s.label, port, 280)) port else null }
                 } }.awaitAll().filterNotNull()
                 val mac = arp[s.label] ?: ""
+                val vendor = if (mac.isNotBlank()) EnumLogic.ouiVendor(mac) else ""
+                val guess = EnumLogic.deviceGuess(open, vendor)
                 val f = mutableListOf<Pair<String, String>>()
                 f += "ip" to s.label
+                f += "device" to guess
                 f += "mac" to mac.ifBlank { "not in ARP (Android may hide)" }
-                if (mac.isNotBlank()) f += "vendor" to EnumLogic.ouiVendor(mac)
+                if (mac.isNotBlank()) f += "vendor" to vendor
                 f += "reachable" to "ICMP/TCP echo answered"
                 f += "open_ports" to EnumLogic.portsText(open)
                 f += "subnet" to "${base}0/24"
                 f += "gateway" to dip(dhcp?.gateway ?: 0)
-                s.copy(detail = "host" +
-                    (if (mac.isNotBlank()) " · MAC $mac · ${EnumLogic.ouiVendor(mac)}" else "") +
-                    " · ports " + EnumLogic.portsText(open),
+                s.copy(detail = guess +
+                    (if (mac.isNotBlank()) " · MAC $mac" else ""),
                     confidence = if (mac.isNotBlank()) 90 else 75, fields = f)
             } }
             val merged = portJobs.awaitAll()

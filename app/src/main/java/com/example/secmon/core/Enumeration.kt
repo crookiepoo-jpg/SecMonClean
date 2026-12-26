@@ -308,6 +308,34 @@ object EnumLogic {
         49152 -> "upnp-ephemeral"; 62078 -> "iphone-sync"
         else -> "port$p"
     }
+    /** v4.1.33 Best-guess device type from open ports + OUI vendor, so a
+     *  bare IP says WHAT it likely is and WHY. Heuristic only, no payload. */
+    fun deviceGuess(ports: List<Int>, vendor: String): String {
+        val has = { p: Int -> p in ports }
+        val type = when {
+            has(554) -> "IP camera / NVR"
+            has(9100) || has(515) || has(631) -> "printer"
+            has(8008) || has(8009) || has(7000) -> "Chromecast / Google TV / AirPlay"
+            has(32400) -> "Plex media server"
+            has(445) || has(139) || has(548) || has(2049) -> "NAS / file server / PC"
+            has(62078) -> "iPhone / iPad"
+            has(5555) -> "Android / dev device (ADB open)"
+            has(1883) -> "IoT / MQTT hub"
+            has(53) && (has(80) || has(443)) -> "router / DNS appliance"
+            has(23) -> "legacy IoT / router (telnet open)"
+            has(3389) || has(5900) -> "remote-desktop host (PC)"
+            has(22) || has(8022) -> "server / SBC (SSH)"
+            has(80) || has(443) || has(8080) || has(8081) -> "web-serving device"
+            ports.isEmpty() -> "host (no common ports open)"
+            else -> "network host"
+        }
+        val vend = if (vendor.isBlank() || vendor.lowercase().startsWith("unknown"))
+            "" else " · $vendor"
+        val why = if (ports.isEmpty()) "" else
+            " · open " + ports.take(6).joinToString(",") { "$it/${portService(it)}" }
+        return type + vend + why
+    }
+
     val LAN_PORTS = listOf(21, 22, 23, 53, 80, 135, 139, 443, 445,
         515, 548, 554, 631, 1883, 2049, 3000, 3306, 3389, 5000, 5060,
         5432, 5555, 5900, 6379, 7000, 8008, 8009, 8022, 8080, 8081,

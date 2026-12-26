@@ -401,9 +401,17 @@ fun MapScreen(state: AppState) {
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("● ${sigWho(s)}", color = sigColor(s),
                         fontSize = CoreStyle.Detail, fontWeight = FontWeight.Bold)
-                    if (s.source == Source.LAN)
+                    if (s.source == Source.LAN) {
                         Text(HostId.label(s.label).why, color = CoreStyle.DetailColor,
                             fontSize = CoreStyle.Detail)
+                        if (s.fields.isNotEmpty()) {
+                            Text("Enumeration:", color = CoreStyle.WayInColor,
+                                fontSize = CoreStyle.Detail, fontWeight = FontWeight.Bold)
+                            s.fields.forEach { (k, v) ->
+                                Text("$k: $v", color = CoreStyle.DetailColor,
+                                    fontSize = CoreStyle.Detail) }
+                        }
+                    }
                     MapLogic.detailLines(s, now).drop(1).forEach {
                         Text(it, color = CoreStyle.BodyColor, fontSize = CoreStyle.Detail) }
                     OsintLogic.identityLines(s, state.identities).forEach {

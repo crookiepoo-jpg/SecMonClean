@@ -59,7 +59,10 @@ fun sigColor(s: com.example.secmon.core.Signal): Color = SrcPalette.color(sigCat
 /** Short who/what line for a signal, consistent with its category color. */
 fun sigWho(s: com.example.secmon.core.Signal): String {
     if (s.source == com.example.secmon.core.Source.LAN) {
-        val l = HostId.label(s.label); return "${l.name} · ${l.kind}"
+        val l = HostId.label(s.label)
+        if (l.cat == "MINE" || l.cat == "INFRA") return "${l.name} · ${l.kind}"
+        val dev = s.fields.firstOrNull { it.first == "device" }?.second
+        return dev ?: "${l.name} · ${l.kind}"
     }
     return when {
         s.approved -> "yours · ${s.source}"
