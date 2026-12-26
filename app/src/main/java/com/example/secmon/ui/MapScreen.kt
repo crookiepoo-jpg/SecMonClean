@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.secmon.core.Geo
+import com.example.secmon.core.HostId
 import com.example.secmon.core.MapLogic
 import com.example.secmon.core.OsintLogic
 import com.example.secmon.core.Signal
@@ -398,6 +399,11 @@ fun MapScreen(state: AppState) {
                     Text("CASE · ${s.source} · ${s.label}", color = CoreStyle.TitleColor,
                         fontSize = CoreStyle.RowTitle, fontWeight = FontWeight.Bold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("● ${sigWho(s)}", color = sigColor(s),
+                        fontSize = CoreStyle.Detail, fontWeight = FontWeight.Bold)
+                    if (s.source == Source.LAN)
+                        Text(HostId.label(s.label).why, color = CoreStyle.DetailColor,
+                            fontSize = CoreStyle.Detail)
                     MapLogic.detailLines(s, now).drop(1).forEach {
                         Text(it, color = CoreStyle.BodyColor, fontSize = CoreStyle.Detail) }
                     OsintLogic.identityLines(s, state.identities).forEach {
@@ -478,17 +484,20 @@ fun MapScreen(state: AppState) {
                 modifier = Modifier.fillMaxWidth().clickable { readoutOpen = !readoutOpen }
                     .padding(vertical = 2.dp))
             if (readoutOpen) {
+                SourceLegend(Modifier.fillMaxWidth().padding(vertical = 4.dp))
                 Text("Nearest (tap = case):", color = CoreStyle.WayInColor,
                     fontSize = CoreStyle.Detail, fontWeight = FontWeight.Bold)
                 if (nearest.isEmpty()) EmptyText("No RF in enabled layers — toggle WiFi/BLE/Cell or ↻ Scan")
-                nearest.forEach { s -> SignalRow(s) { selSignalId = s.id; selCluster = null } }
+                nearest.forEach { s -> SignalRow(s) {
+                    selSignalId = s.id; selCluster = null; readoutOpen = false } }
                 if (showLan) {
                     Text("LAN/hosts counted, not plotted (tap = case):",
                         color = CoreStyle.WayInColor, fontSize = CoreStyle.Detail,
                         fontWeight = FontWeight.Bold)
                     if (lanSignals.isEmpty()) EmptyText("No LAN hosts this scan")
                     lanSignals.take(6).forEach { s ->
-                        SignalRow(s) { selSignalId = s.id; selCluster = null } }
+                        SignalRow(s) {
+                            selSignalId = s.id; selCluster = null; readoutOpen = false } }
                     if (lanSignals.size > 6) Text("+${lanSignals.size - 6} more LAN in Digest/Network",
                         color = CoreStyle.DetailColor, fontSize = CoreStyle.Detail)
                 }
@@ -509,17 +518,21 @@ fun MapScreen(state: AppState) {
 
 @Composable
 private fun SignalRow(s: Signal, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(CoreStyle.ChipRadius))
+    val c = sigColor(s)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(CoreStyle.ChipRadius))
         .background(Mx.Surface2.copy(alpha = 0.85f))
         .border(1.dp, Mx.Line, RoundedCornerShape(CoreStyle.ChipRadius))
-        .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("● ", color = sourceColor(s.source), fontSize = CoreStyle.Body)
-        Text(MapLogic.signalLine(s), color = CoreStyle.BodyColor,
-            fontSize = CoreStyle.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f))
-        Text("›", color = CoreStyle.DetectedColor, fontSize = CoreStyle.Body,
-            fontWeight = FontWeight.Bold)
+        .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("● ", color = c, fontSize = CoreStyle.Body)
+            Text(MapLogic.signalLine(s), color = CoreStyle.BodyColor,
+                fontSize = CoreStyle.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+            Text("›", color = CoreStyle.DetectedColor, fontSize = CoreStyle.Body,
+                fontWeight = FontWeight.Bold)
+        }
+        Text(sigWho(s), color = c, fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

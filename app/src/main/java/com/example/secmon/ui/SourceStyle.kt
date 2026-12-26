@@ -33,10 +33,46 @@ object SrcPalette {
     }
     fun colorForIp(ip: String): Color = color(HostId.cat(ip))
     val LEGEND: List<Pair<String, String>> = listOf(
-        "MINE" to "Your device", "TAILNET" to "Tailnet",
-        "INFRA" to "Infra/capture", "LAN" to "LAN device",
-        "DISCOVERY" to "Discovery", "EXTERNAL" to "Internet",
+        "MINE" to "Yours", "TAILNET" to "Tailnet",
+        "INFRA" to "Infra/gateway", "LAN" to "Local/nearby",
+        "DISCOVERY" to "Discovery", "EXTERNAL" to "Internet/outside",
         "UNKNOWN" to "Unknown")
+}
+
+/** Canonical category for ANY signal (RF or network), so BLE/WiFi/Cell and
+ *  IP hosts share the one color system. Approved = yours; LAN hosts resolve
+ *  through HostId (mesh/gateway/unknown); unidentified RF reads as a nearby
+ *  local device until examined. */
+fun sigCat(s: com.example.secmon.core.Signal): String {
+    if (s.approved) return "MINE"
+    return when (s.source) {
+        com.example.secmon.core.Source.TAILSCALE -> "TAILNET"
+        com.example.secmon.core.Source.VERDE, com.example.secmon.core.Source.TV -> "MINE"
+        com.example.secmon.core.Source.MDNS, com.example.secmon.core.Source.SSDP -> "DISCOVERY"
+        com.example.secmon.core.Source.LAN -> HostId.cat(s.label)
+        com.example.secmon.core.Source.WIFI, com.example.secmon.core.Source.BLE,
+        com.example.secmon.core.Source.CELL -> "LAN"
+    }
+}
+fun sigColor(s: com.example.secmon.core.Signal): Color = SrcPalette.color(sigCat(s))
+
+/** Short who/what line for a signal, consistent with its category color. */
+fun sigWho(s: com.example.secmon.core.Signal): String {
+    if (s.source == com.example.secmon.core.Source.LAN) {
+        val l = HostId.label(s.label); return "${l.name} · ${l.kind}"
+    }
+    return when {
+        s.approved -> "yours · ${s.source}"
+        s.source == com.example.secmon.core.Source.TAILSCALE -> "tailnet host"
+        s.source == com.example.secmon.core.Source.VERDE -> "verde node"
+        s.source == com.example.secmon.core.Source.TV -> "TV node"
+        s.source == com.example.secmon.core.Source.MDNS -> "mDNS service advertiser"
+        s.source == com.example.secmon.core.Source.SSDP -> "SSDP / UPnP advertiser"
+        s.source == com.example.secmon.core.Source.BLE -> "unidentified BLE device nearby"
+        s.source == com.example.secmon.core.Source.WIFI -> "unidentified Wi-Fi AP / device nearby"
+        s.source == com.example.secmon.core.Source.CELL -> "cell tower / modem"
+        else -> "unidentified"
+    }
 }
 
 /** Colored dot + "name · kind" tag for one source IP. Reusable everywhere. */
