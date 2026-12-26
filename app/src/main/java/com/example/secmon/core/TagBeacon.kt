@@ -40,8 +40,10 @@ object TagLogic {
             m.startsWith("004c:12") || " 004c:12" in m ->
                 TagVerdict("FindMy/AirTag-like tag", true, "WARNING",
                     "Apple FindMy-type frame — identify/approve if yours")
-            "fd5a" in s || "smarttag" in n -> TagVerdict("Samsung SmartTag-like", true,
-                "WARNING", "SmartThings Find service/name")
+            "fd5a" in s || "fd5a:" in d || "smarttag" in n -> TagVerdict("Samsung Find-network beacon", true,
+                "WARNING", "fd5a SmartThings Find — Samsung device/tag broadcasting a rotating find-network ID")
+            "fef3" in s || "fef3:" in d -> TagVerdict("Google Find-network beacon", true, "WARNING",
+                "fef3 Google Find My Device network — a device or tag broadcasting a rotating find-network ID; if not yours and it stays close, treat as a tracker")
             "tile" in n || "airtag" in n -> TagVerdict("Tracker tag (named)", true,
                 "WARNING", "tracker name in advertisement")
             "fe9f" in s || "fe9f:" in d -> TagVerdict("Tracker-like tag", true, "WARNING",

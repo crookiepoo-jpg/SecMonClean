@@ -12,7 +12,7 @@ import android.location.LocationManager
  *  signal scan, Contain, or CellGuard. */
 object TrackerWatch {
     private val TAG_TOKENS = listOf("airtag", "find my", "findmy", "smarttag",
-        "fd5a", "tile", "fe9f", "fd6f", "tracker", " tag")
+        "fd5a", "fef3", "find-network", "tile", "fe9f", "tracker", " tag")
 
     private fun isTracker(s: Signal): Boolean {
         val t = (s.label + " " + s.detail).lowercase()
@@ -49,8 +49,12 @@ object TrackerWatch {
             val durMin = ((h.last - h.first) / 60000).toInt()
             val places = h.places.size
             val tag = isTracker(s)
+            val close = (s.rssi ?: -100) >= -70        // ~3 m or nearer
+            val veryClose = (s.rssi ?: -100) >= -60     // ~1.5 m or nearer
             val status = when {
                 tag && (places >= 2 || durMin >= 20) -> CheckStatus.BAD
+                tag && veryClose -> CheckStatus.BAD      // tracker-type right on you, unapproved
+                tag && close -> CheckStatus.WARN
                 places >= 2 -> CheckStatus.WARN
                 tag && durMin >= 10 -> CheckStatus.WARN
                 durMin >= 45 && h.count >= 10 -> CheckStatus.WARN
@@ -58,10 +62,12 @@ object TrackerWatch {
             }
             if (status == CheckStatus.BAD || status == CheckStatus.WARN) followers++
             val why = buildString {
-                append(if (tag) "tracker-type device" else "unknown ${s.source}")
+                append(if (tag) "tracker / find-network beacon" else "unknown ${s.source}")
                 append(" · seen ${h.count}× over ${durMin}m")
                 if (places >= 2) append(" · at $places locations (moved WITH you)")
-                append(" · ${h.maxRssi} dBm")
+                append(" · now ${s.rssi ?: "?"} dBm (peak ${h.maxRssi})")
+                if (veryClose) append(" · ON/NEXT TO YOU (<~1.5m)")
+                else if (close) append(" · very close (<~3m)")
                 append(when (status) {
                     CheckStatus.BAD -> " → likely FOLLOWING you. If it isn't yours: on iPhone/Android use the official 'unknown tracker' scan to make it beep, inspect your bag/car/clothing, and if you feel unsafe contact police — don't just discard it."
                     CheckStatus.WARN -> " → persistent unknown; move a few hundred metres and re-scan — if it's still here it's following you."
