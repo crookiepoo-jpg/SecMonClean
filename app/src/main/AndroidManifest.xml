@@ -49,6 +49,9 @@
         <service android:name=".core.StatusFloatService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating connections status overlay over other apps, user-started" />
         </service>
+        <service android:name=".core.DebugFloatService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating debug log console overlay over other apps, user-started" />
+        </service>
         <receiver android:name=".core.StatusWidgetProvider" android:exported="true" android:label="CORE Status">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -176,6 +176,8 @@ fun HomeScreen(state: AppState, go: (String) -> Unit) {
             Tool("nfc", "NFC") { go("nfc") },
             Tool("float", "Float") { com.example.secmon.core.Notify.toast(ctx,
                 com.example.secmon.core.StatusFloat.start(ctx)) },
+            Tool("exec", "Debug float") { com.example.secmon.core.Notify.toast(ctx,
+                com.example.secmon.core.DebugFloat.toggle(ctx)) },
             Tool("push", "Push node") { state.runPush() },
             Tool("copy", "Copy issues") { state.copyLastIssues() },
         ))
