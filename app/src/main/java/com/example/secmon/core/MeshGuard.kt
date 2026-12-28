@@ -123,12 +123,12 @@ object MeshGuardLogic {
      *  Camera removed (DVR is the source). ADB flagged only. */
     val RESTART_CMD: String =
         "export PATH=\"\$HOME/bin:\$PATH\"; " +
-        "echo 'ADB flagged only, left running'; " +
-        // Check first, fix only what is down, one try, real exit code.
-        // Full `core repair` only when core-tools has no contain command.
-        "if grep -q '^def contain(' \"\$HOME/bin/core\" 2>/dev/null; " +
-        "then \"\$HOME/bin/core\" contain; " +
-        "else echo 'WARN no core contain — running full core repair'; core repair; fi"
+        "echo 'repair: verde sshd+node, samsung bridge (TV optional, ADB flagged only)'; " +
+        "ssh -p 8022 -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new " +
+        "u0_a316@100.86.112.88 'pgrep -x sshd >/dev/null || sshd; ~/bin/verde-node restart' 2>&1 | tail -2; " +
+        "\"\$HOME/bin/core\" bridge repair 2>&1 | tail -1; " +
+        "sleep 2; curl -s http://127.0.0.1:18788/health >/dev/null 2>&1 " +
+        "&& echo 'REPAIR OK: node reachable' || echo 'REPAIR: node not reachable yet (check Tailscale)'"
     fun restartPlan(): List<String> = listOf(
         "core contain: node tunnel 18788 repaired only if down, via Tailscale SSH :8022 (no LAN path)",
         "TV SimpleSSHD :2222 checked only (TV sshd :8022 = manual core repair)",

@@ -463,13 +463,13 @@ class AppState(ctxIn: Context) {
         }
     }
     /** RESTART NODE: Bridge node restart over the Tailscale SSH lane,
-     *  manual one pass, no guard command. Prefers `core node restart`,
-     *  falls back to the legacy `core cam restart` alias if core-tools
-     *  on-device hasn't been renamed yet. */
+     *  manual one pass, no guard command. Restarts verde's node via
+     *  verde-node over Tailscale SSH :8022 (cam removed, DVR is source). */
     fun verdeRestartNode(): String {
         val out = enqueueRemedy(
-            "core node restart 2>/dev/null || core cam restart || " +
-            "~/bin/core node restart 2>/dev/null || ~/bin/core cam restart",
+            "ssh -p 8022 -o BatchMode=yes -o ConnectTimeout=8 " +
+            "-o StrictHostKeyChecking=accept-new u0_a316@100.86.112.88 " +
+            "'pgrep -x sshd >/dev/null || sshd; ~/bin/verde-node restart'",
             "Restart node (manual)")
         verdeState = verdeState.copy(banner = "RESTART NODE queued · $out")
         return verdeState.banner
@@ -758,9 +758,11 @@ class AppState(ctxIn: Context) {
         // in screenshots. Manual one pass, no loop.
         val out = enqueueRemedy(
             "export PATH=\"\$HOME/bin:\$PATH\"; " +
-            "core node push && { core node restart 2>/dev/null || core cam restart; }",
+            "ssh -p 8022 -o BatchMode=yes -o ConnectTimeout=8 " +
+            "-o StrictHostKeyChecking=accept-new u0_a316@100.86.112.88 " +
+            "'~/bin/verde-node restart'",
             "Push")
-        execFeedback = "Push queued (verde-node v1.5.0 via Tailscale SSH, manual) · $out"
+        execFeedback = "Push queued (verde-node restart via Tailscale SSH, manual) · $out"
         return execFeedback
     }
     // Verde Live: home connections/positioning, Termux verde-live engine
