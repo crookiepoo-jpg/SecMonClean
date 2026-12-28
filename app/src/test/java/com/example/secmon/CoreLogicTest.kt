@@ -779,7 +779,7 @@ class CoreLogicTest {
         assertTrue(ConsolidatedLogic.describe().contains("scan|contain"))
         // restart+verify: node tunnel + TV sshd :8022, ADB left running
         val cmd = MeshGuardLogic.RESTART_CMD
-        assertTrue(cmd.contains("core repair"))
+        assertTrue(cmd.contains("verde-node restart"))
         assertTrue(cmd.contains("\$HOME/bin:\$PATH"))  // shell vars literal, not Kotlin templates
         assertFalse(cmd.contains("192.168.4.26"))  // no LAN path
         assertFalse(cmd.contains("am start"))  // TV video never interrupted
