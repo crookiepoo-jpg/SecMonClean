@@ -1193,4 +1193,13 @@ class CoreLogicTest {
         assertTrue(rec.device.contains("Roku"))
         assertTrue(rec.confidence >= 96)
     }
+
+    @Test fun digestTargetCopy() {
+        val r = DigestRow("LAN", "UPnP 192.168.4.23", "Linux UPnP http://192.168.4.23:8008/ssdp/device-desc.xml", wayIn = "identify", detected = "SSDP")
+        assertEquals("http://192.168.4.23:8008/ssdp/device-desc.xml", HubDigest.targetOf(r))
+        assertEquals("http://192.168.4.23:8008/ssdp/device-desc.xml", HubDigest.urlOf(r))
+        assertTrue(HubDigest.fullText(r).contains("target: http://192.168.4.23:8008"))
+        val ip = DigestRow("LAN", "mDNS 192.168.4.161", "Party Room _airplay._tcp :7000")
+        assertEquals("192.168.4.161", HubDigest.targetOf(ip))
+    }
 }

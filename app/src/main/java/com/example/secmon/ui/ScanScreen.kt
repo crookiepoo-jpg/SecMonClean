@@ -3,6 +3,8 @@ package com.example.secmon.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
@@ -104,6 +106,7 @@ fun ScanScreen(state: AppState, initialSeg: String = "digest") {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DigestView(state: AppState) {
     var expanded by remember { mutableStateOf<String?>(null) }
@@ -213,12 +216,16 @@ fun DigestView(state: AppState) {
                 } else {
                 secRows.forEachIndexed { i, r ->
                     val key = "$section-$i-${r.label}"
-                    Column(Modifier.fillMaxWidth().clickable {
-                        expanded = if (expanded == key) null else key
-                    }.padding(vertical = 5.dp)) {
+                    Column(Modifier.fillMaxWidth().combinedClickable(
+                        onClick = { expanded = if (expanded == key) null else key },
+                        onLongClick = {
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("CORE target", HubDigest.targetOf(r)))
+                            android.widget.Toast.makeText(ctx, "Copied target: ${HubDigest.targetOf(r)}", android.widget.Toast.LENGTH_SHORT).show()
+                        }).padding(vertical = 5.dp)) {
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text((if (r.severity == "CRITICAL") "! " else "") + r.label,
+                            Text((if (expanded == key) "▾ " else "▸ ") + (if (r.severity == "CRITICAL") "! " else "") + r.label,
                                 color = sectionColor(section), fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 modifier = Modifier.weight(1f))
@@ -227,13 +234,32 @@ fun DigestView(state: AppState) {
                                 color = severityColor(r.severity), fontSize = 12.sp)
                         }
                         if (r.detail.isNotBlank())
-                            Text(r.detail, color = Mx.Dim, fontSize = 11.sp, maxLines = 2)
+                            SelectableText(r.detail, color = Mx.Dim, fontSize = 11.sp)
                         Text(HubDigest.compactMeta(r),
                             color = Mx.Cyan, fontSize = 10.sp, maxLines = 1)
                         if (section == "BLE") RssiMeter(key, r.rssi, state.scanning)
                         if (expanded == key) {
-                            Text("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
-                            Text("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
+                            SelectableText("target: ${HubDigest.targetOf(r)}", color = Mx.Phosphor, fontSize = 12.sp)
+                            SelectableText("detected: ${r.detected}", color = Mx.Cyan, fontSize = 11.sp)
+                            SelectableText("way-in: ${r.wayIn}", color = Mx.Amber, fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BigButton("Copy target", {
+                                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("CORE target", HubDigest.targetOf(r)))
+                                    android.widget.Toast.makeText(ctx, "Copied target", android.widget.Toast.LENGTH_SHORT).show()
+                                }, Modifier.weight(1f))
+                                BigButton("Copy all", {
+                                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("CORE digest row", HubDigest.fullText(r)))
+                                    android.widget.Toast.makeText(ctx, "Copied row", android.widget.Toast.LENGTH_SHORT).show()
+                                }, Modifier.weight(1f))
+                                HubDigest.urlOf(r)?.let { url ->
+                                    BigButton("Open URL", {
+                                        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                    }, Modifier.weight(1f))
+                                }
+                            }
+                            Text("Long-press row = copy target · long-press text = highlight/copy", color = Mx.Dim, fontSize = 10.sp)
                             if (r.enumText.isNotBlank()) {
                                 Text("FULL ENUMERATION", color = Mx.Cyan,
                                     fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -253,7 +279,7 @@ fun DigestView(state: AppState) {
                 state.signals.filter { it.source == Source.BLE }
                     .sortedByDescending { it.rssi ?: -999 }.forEach { s ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Text("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
+                            SelectableText("${s.label} · ${s.detail}" + if (s.approved) " · mine" else "",
                                 color = Mx.Text, fontSize = 12.sp)
                             RssiMeter(s.id, s.rssi, state.scanning)
                             if (s.fields.isNotEmpty())

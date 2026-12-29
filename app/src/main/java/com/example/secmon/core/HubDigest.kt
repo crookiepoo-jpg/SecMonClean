@@ -217,6 +217,27 @@ object HubDigest {
     fun compactMeta(r: DigestRow): String =
         "${r.section} · detected: ${r.detected} · tap way-in"
 
+    /** v4.1.52 copy target: first URL, else first IPv4/host:port, else label. */
+    fun targetOf(r: DigestRow): String {
+        val hay = listOf(r.label, r.detail, r.enumText).joinToString(" ")
+        Regex("https?://[^\\s·]+").find(hay)?.let { return it.value.trimEnd('.', ',', ')') }
+        Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?\\b").find(hay)?.let { return it.value }
+        Regex("\\b[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\\b").find(hay)?.let { return it.value }
+        return r.label.removePrefix("UPnP ").removePrefix("mDNS ").trim()
+    }
+    fun urlOf(r: DigestRow): String? =
+        Regex("https?://[^\\s·]+").find(listOf(r.label, r.detail, r.enumText).joinToString(" "))
+            ?.value?.trimEnd('.', ',', ')')
+    fun fullText(r: DigestRow): String = buildString {
+        appendLine(r.label)
+        if (r.detail.isNotBlank()) appendLine(r.detail)
+        appendLine("section: ${r.section}")
+        appendLine("detected: ${r.detected}")
+        appendLine("way-in: ${r.wayIn}")
+        appendLine("target: ${targetOf(r)}")
+        if (r.enumText.isNotBlank()) { appendLine("FULL ENUMERATION"); append(r.enumText) }
+    }.trim()
+
     fun summaryLine(signals: List<Signal>, rows: List<DigestRow>): String {
         fun n(src: Source) = signals.count { it.source == src }
         return "${verdict(rows)} · BLE ${n(Source.BLE)} · WiFi ${n(Source.WIFI)} · " +
