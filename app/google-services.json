@@ -1,0 +1,8 @@
+{
+  "project_info": {"project_number": "500048191891", "project_id": "core-1db76"},
+  "client": [{
+    "client_info": {"mobilesdk_app_id": "1:500048191891:android:4f06ba99daa1b4d7e10866", "android_client_info": {"package_name": "com.example.secmon"}},
+    "api_key": [{"current_key": "AIzaSyCg3SPQPoVi6ncBWvG3L6_aaiBrYPtHo8Y"}]
+  }],
+  "configuration_version": "1"
+}

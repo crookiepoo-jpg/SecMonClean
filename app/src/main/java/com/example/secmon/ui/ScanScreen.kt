@@ -144,6 +144,23 @@ fun DigestView(state: AppState) {
         ScreenHeader("DIGEST", pillText = HubDigest.verdict(rows),
             pillColor = severityColor(HubDigest.verdict(rows)))
         Text(HubDigest.summaryLine(state.signals, rows), color = Mx.Dim, fontSize = 12.sp)
+        var fcmToken by remember { mutableStateOf(ctx.getSharedPreferences("core_fcm", android.content.Context.MODE_PRIVATE).getString("token", "") ?: "") }
+        LaunchedEffect(Unit) {
+            runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { t -> fcmToken = t
+                    ctx.getSharedPreferences("core_fcm", android.content.Context.MODE_PRIVATE).edit().putString("token", t).apply() } }
+        }
+        Spacer(Modifier.height(6.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text("FCM push pipe: " + if (fcmToken.isBlank()) "registering…" else "registered · token …" + fcmToken.takeLast(6),
+                color = Mx.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Alerts reach Samsung on cellular/CGNAT. Token is private — copy only to your sender.", color = Mx.Dim, fontSize = 11.sp)
+            BigButton("Copy FCM token", {
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("CORE FCM token", fcmToken))
+                android.widget.Toast.makeText(ctx, "Copied FCM token", android.widget.Toast.LENGTH_SHORT).show()
+            }, Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricBox("BLE", "${state.signals.count { it.source == Source.BLE }}",
