@@ -151,6 +151,25 @@ fun DigestView(state: AppState) {
                     ctx.getSharedPreferences("core_fcm", android.content.Context.MODE_PRIVATE).edit().putString("token", t).apply() } }
         }
         Spacer(Modifier.height(6.dp))
+        var shizukuOut by remember { mutableStateOf("") }
+        Card(Modifier.fillMaxWidth()) {
+            val shizukuUp = runCatching { rikka.shizuku.Shizuku.pingBinder() }.getOrDefault(false)
+            Text("Shizuku shell pipe: " + if (shizukuUp) "server UP" else "server down — start Shizuku app",
+                color = Mx.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Shell-uid privilege without root: settings/dumpsys/pm/appops.", color = Mx.Dim, fontSize = 11.sp)
+            BigButton("Shizuku: run id (shell proof)", {
+                shizukuOut = runCatching {
+                    if (rikka.shizuku.Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        rikka.shizuku.Shizuku.requestPermission(7001); "permission requested — approve, tap again"
+                    } else {
+                        val proc = rikka.shizuku.Shizuku.newProcess(arrayOf("sh", "-c", "id; settings get global adb_enabled"), null, null)
+                        proc.inputStream.bufferedReader().readText().trim().ifBlank { "exit " + proc.waitFor() }
+                    }
+                }.getOrElse { "ERROR " + it.message }
+            }, Modifier.fillMaxWidth())
+            if (shizukuOut.isNotBlank()) Text(shizukuOut, color = Mx.Text, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(6.dp))
         Card(Modifier.fillMaxWidth()) {
             Text("FCM push pipe: " + if (fcmToken.isBlank()) "registering…" else "registered · token …" + fcmToken.takeLast(6),
                 color = Mx.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
